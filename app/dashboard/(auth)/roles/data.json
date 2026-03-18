@@ -1,0 +1,81 @@
+{
+  "roles": [
+    {
+      "id": "role-001",
+      "name": "Super Admin",
+      "description": "Accès complet à toutes les fonctionnalités",
+      "permissions": ["users.read", "users.write", "users.delete", "roles.read", "roles.write", "roles.delete", "billing.read", "billing.write", "settings.read", "settings.write", "ai.read", "ai.write", "files.read", "files.write", "files.delete"],
+      "users_count": 2,
+      "is_active": true,
+      "created_at": "2025-06-01T10:00:00.000000",
+      "updated_at": "2026-03-10T14:30:00.000000"
+    },
+    {
+      "id": "role-002",
+      "name": "Admin",
+      "description": "Gestion des utilisateurs et paramètres",
+      "permissions": ["users.read", "users.write", "roles.read", "billing.read", "settings.read", "settings.write", "ai.read", "ai.write", "files.read", "files.write"],
+      "users_count": 5,
+      "is_active": true,
+      "created_at": "2025-06-01T10:00:00.000000",
+      "updated_at": "2026-02-20T09:15:00.000000"
+    },
+    {
+      "id": "role-003",
+      "name": "Manager",
+      "description": "Supervision d'équipe et rapports",
+      "permissions": ["users.read", "billing.read", "ai.read", "ai.write", "files.read", "files.write"],
+      "users_count": 12,
+      "is_active": true,
+      "created_at": "2025-08-15T08:00:00.000000",
+      "updated_at": "2026-01-05T11:00:00.000000"
+    },
+    {
+      "id": "role-004",
+      "name": "Éditeur",
+      "description": "Création et modification de contenu",
+      "permissions": ["ai.read", "ai.write", "files.read", "files.write"],
+      "users_count": 23,
+      "is_active": true,
+      "created_at": "2025-09-01T12:00:00.000000",
+      "updated_at": "2026-03-01T16:45:00.000000"
+    },
+    {
+      "id": "role-005",
+      "name": "Lecteur",
+      "description": "Accès en lecture seule",
+      "permissions": ["users.read", "billing.read", "ai.read", "files.read"],
+      "users_count": 45,
+      "is_active": true,
+      "created_at": "2025-09-01T12:00:00.000000",
+      "updated_at": "2025-12-15T10:30:00.000000"
+    },
+    {
+      "id": "role-006",
+      "name": "Invité",
+      "description": "Accès limité temporaire",
+      "permissions": ["ai.read", "files.read"],
+      "users_count": 8,
+      "is_active": false,
+      "created_at": "2026-01-10T14:00:00.000000",
+      "updated_at": "2026-03-15T08:00:00.000000"
+    }
+  ],
+  "all_permissions": [
+    { "key": "users.read", "label": "Voir les utilisateurs", "group": "Utilisateurs" },
+    { "key": "users.write", "label": "Modifier les utilisateurs", "group": "Utilisateurs" },
+    { "key": "users.delete", "label": "Supprimer les utilisateurs", "group": "Utilisateurs" },
+    { "key": "roles.read", "label": "Voir les rôles", "group": "Rôles" },
+    { "key": "roles.write", "label": "Modifier les rôles", "group": "Rôles" },
+    { "key": "roles.delete", "label": "Supprimer les rôles", "group": "Rôles" },
+    { "key": "billing.read", "label": "Voir la facturation", "group": "Facturation" },
+    { "key": "billing.write", "label": "Modifier la facturation", "group": "Facturation" },
+    { "key": "settings.read", "label": "Voir les paramètres", "group": "Paramètres" },
+    { "key": "settings.write", "label": "Modifier les paramètres", "group": "Paramètres" },
+    { "key": "ai.read", "label": "Utiliser l'IA (lecture)", "group": "IA" },
+    { "key": "ai.write", "label": "Utiliser l'IA (écriture)", "group": "IA" },
+    { "key": "files.read", "label": "Voir les fichiers", "group": "Fichiers" },
+    { "key": "files.write", "label": "Modifier les fichiers", "group": "Fichiers" },
+    { "key": "files.delete", "label": "Supprimer les fichiers", "group": "Fichiers" }
+  ]
+}

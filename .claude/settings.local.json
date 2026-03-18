@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/frontend/src/app/front-office/**)",
+      "Read(//c/frontend/src/app/back_office/**)"
+    ]
+  }
+}

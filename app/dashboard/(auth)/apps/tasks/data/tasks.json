@@ -1,0 +1,105 @@
+{
+  "unitTasks": [
+    {
+      "id": "ut-001",
+      "name": "Import données CRM",
+      "user": "Sophie B.",
+      "scheduledDate": "23/02/2026 14:00",
+      "lastExecution": "20/02",
+      "nextExecution": null,
+      "status": "terminee"
+    },
+    {
+      "id": "ut-002",
+      "name": "Migration base legacy",
+      "user": "Thomas R.",
+      "scheduledDate": "25/02/2026 10:00",
+      "lastExecution": null,
+      "nextExecution": "25/02",
+      "status": "planifiee"
+    },
+    {
+      "id": "ut-003",
+      "name": "Audit sécurité annuel",
+      "user": "Alice M.",
+      "scheduledDate": "01/03/2026 09:00",
+      "lastExecution": null,
+      "nextExecution": "01/03",
+      "status": "planifiee"
+    },
+    {
+      "id": "ut-004",
+      "name": "Export comptable 2025",
+      "user": "Marc L.",
+      "scheduledDate": "28/02/2026 16:00",
+      "lastExecution": null,
+      "nextExecution": "28/02",
+      "status": "planifiee"
+    },
+    {
+      "id": "ut-005",
+      "name": "Nettoyage comptes inactifs",
+      "user": "Julie D.",
+      "scheduledDate": "03/03/2026 11:00",
+      "lastExecution": null,
+      "nextExecution": "03/03",
+      "status": "planifiee"
+    }
+  ],
+  "recurringTasks": [
+    {
+      "id": "rt-001",
+      "name": "Export CSV mensuel",
+      "user": "Thomas R.",
+      "frequency": "1er du mois",
+      "lastExecution": "01/02",
+      "nextExecution": "01/03",
+      "status": "actif"
+    },
+    {
+      "id": "rt-002",
+      "name": "Backup BDD",
+      "user": "Alice M.",
+      "frequency": "Quotidien à 2h",
+      "lastExecution": "22/02",
+      "nextExecution": "23/02",
+      "status": "actif"
+    },
+    {
+      "id": "rt-003",
+      "name": "Sync Salesforce",
+      "user": "Julie D.",
+      "frequency": "Toutes les 6h",
+      "lastExecution": "22/02",
+      "nextExecution": "22/02",
+      "status": "erreur"
+    },
+    {
+      "id": "rt-004",
+      "name": "Nettoyage fichiers temp",
+      "user": "Marc L.",
+      "frequency": "Tous les dimanches",
+      "lastExecution": "16/02",
+      "nextExecution": "23/02",
+      "status": "actif"
+    },
+    {
+      "id": "rt-005",
+      "name": "Rapport hebdomadaire",
+      "user": "Alice M.",
+      "frequency": "Tous les lundis 8h",
+      "lastExecution": "17/02",
+      "nextExecution": "24/02",
+      "status": "actif"
+    },
+    {
+      "id": "rt-006",
+      "name": "Renouvellement certificats SSL",
+      "user": "Thomas R.",
+      "frequency": "Tous les 3 mois",
+      "lastExecution": "15/01",
+      "nextExecution": "15/04",
+      "status": "actif"
+    }
+  ]
+}

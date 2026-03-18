@@ -1,0 +1,55 @@
+stages:
+  - security
+  - build
+  - deploy
+
+variables:
+  DOCKER_IMAGE: jaido-front
+  DOCKER_TAG: $CI_COMMIT_SHORT_SHA
+
+# 1. Analyse de securite
+security_check:
+  stage: security
+  tags:
+    - server-ai-runner
+  image: node:22-alpine
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - node_modules/
+  script:
+    - npm ci --ignore-scripts
+    - npm audit --audit-level=high || true
+    - npm outdated || true
+  allow_failure: true
+
+# 2. Build de l'image Docker
+build_image:
+  stage: build
+  tags:
+    - server-ai-runner
+  image: docker:29
+  variables:
+    DOCKER_HOST: unix:///var/run/docker.sock
+  script:
+    - docker build -t $DOCKER_IMAGE:$DOCKER_TAG -t $DOCKER_IMAGE:latest .
+
+# 3. Deploy
+deploy:
+  stage: deploy
+  tags:
+    - server-ai-runner
+  image: docker:29
+  variables:
+    DOCKER_HOST: unix:///var/run/docker.sock
+  script:
+    - docker stop $DOCKER_IMAGE || true
+    - docker rm $DOCKER_IMAGE || true
+    - docker run -d
+      --name $DOCKER_IMAGE
+      --restart unless-stopped
+      -p 3003:3000
+      $DOCKER_IMAGE:$DOCKER_TAG
+  only:
+    - develop
+    - main
