@@ -3,9 +3,9 @@ import { DashboardContent } from "@/app/dashboard/(auth)/default/components/dash
 
 export async function generateMetadata() {
   return generateMeta({
-    title: "Tableau de bord",
+    title: "Tableau de bord Admin",
     description:
-      "Votre tableau de bord personnel Jaido - Vue d'ensemble de votre activité, tâches, événements et plus.",
+      "Panneau d'administration Jaido - KPIs, monitoring système, activité utilisateurs et alertes en temps réel.",
     canonical: "/default"
   });
 }

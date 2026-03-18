@@ -121,36 +121,20 @@ export const navItems: NavGroup[] = [
       {
         title: "Tableau de bord",
         titleKey: "nav.dashboard",
-        href: "/dashboard/finance",
+        href: "/dashboard/default",
         icon: HomeIcon
       },
-      { title: "Users",
-        titleKey: "nav.users",
-        href: "/dashboard/pages/users",
-        icon: UsersIcon },
       {
-        title: "Credits",
-        titleKey: "nav.credits",
-        href: "/dashboard/payment",
-        icon: CreditCardIcon,
+        title: "Admin Support",
+        titleKey: "nav.admin_support",
+        href: "/dashboard/admin-support",
+        icon: LifeBuoy
       },
       {
-        title: "Subscriptions",
-        titleKey: "nav.subs",
-        href: "/dashboard/subscription",
-        icon: ZapIcon
-      },
-      {
-        title: "Promo codes",
-        titleKey: "nav.promo",
-        href: "/dashboard/apps/api-keys",
-        icon: TagIcon
-      },
-      {
-        title: "Rôles",
-        titleKey: "nav.roles",
-        href: "/dashboard/roles",
-        icon: ShieldCheckIcon
+        title: "Admin Boîte à Idées",
+        titleKey: "nav.admin_ideas",
+        href: "/dashboard/admin-ideas",
+        icon: LightbulbIcon
       },
       //       {
       //   title: "Gestionnaire de fichiers",

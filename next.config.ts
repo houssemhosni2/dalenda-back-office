@@ -5,6 +5,8 @@ config();
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  reactStrictMode: true,
+  devIndicators: false,
   images: {
     remotePatterns: [
       {
