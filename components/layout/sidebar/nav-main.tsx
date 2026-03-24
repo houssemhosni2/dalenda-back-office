@@ -136,6 +136,12 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/admin-ideas",
         icon: LightbulbIcon
       },
+      {
+        title: "Admin Communauté",
+        titleKey: "nav.admin_community",
+        href: "/dashboard/admin-community",
+        icon: MessageSquareHeartIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",
