@@ -160,6 +160,18 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/admin-credits",
         icon: CreditCardIcon
       },
+      {
+        title: "Factures",
+        titleKey: "nav.invoices_admin",
+        href: "/dashboard/admin-invoices",
+        icon: BadgeDollarSignIcon
+      },
+      {
+        title: "Plans",
+        titleKey: "nav.plans_admin",
+        href: "/dashboard/admin-plans",
+        icon: ComponentIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",
