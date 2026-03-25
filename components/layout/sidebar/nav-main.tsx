@@ -142,6 +142,12 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/admin-community",
         icon: MessageSquareHeartIcon
       },
+      {
+        title: "Codes Promo",
+        titleKey: "nav.promo_codes",
+        href: "/dashboard/promo-codes",
+        icon: TagIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",
