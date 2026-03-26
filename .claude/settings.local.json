@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Read(//c/frontend/src/app/front-office/**)",
-      "Read(//c/frontend/src/app/back_office/**)"
+      "Read(//c/frontend/src/app/back_office/**)",
+      "Bash(ls -la \"/c/Users/houss/Desktop/jaido-front-end-back-office-houssem/app/dashboard/\\(auth\\)/admin-users/components/\")"
     ]
   }
 }

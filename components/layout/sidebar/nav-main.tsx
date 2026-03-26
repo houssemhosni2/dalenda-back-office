@@ -172,6 +172,24 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/admin-plans",
         icon: ComponentIcon
       },
+      {
+        title: "Rôles & Permissions",
+        titleKey: "nav.roles_admin",
+        href: "/dashboard/admin-roles",
+        icon: ShieldCheckIcon
+      },
+      {
+        title: "Abonnements",
+        titleKey: "nav.subscriptions_admin",
+        href: "/dashboard/admin-subscriptions",
+        icon: ZapIcon
+      },
+      {
+        title: "Automatisations",
+        titleKey: "nav.automations_admin",
+        href: "/dashboard/admin-automations",
+        icon: BrainCircuitIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",
