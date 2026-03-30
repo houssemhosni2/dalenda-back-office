@@ -39,6 +39,7 @@ deploy:
   script:
     - docker stop $DOCKER_IMAGE || true
     - docker rm $DOCKER_IMAGE || true
+    - docker ps -q --filter "publish=3001" | xargs -r docker rm -f || true  # 👈 ajouté
     - docker run -d
       --name $DOCKER_IMAGE
       --restart unless-stopped

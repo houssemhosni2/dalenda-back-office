@@ -197,6 +197,12 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/admin-storage",
         icon: HardDriveIcon
       },
+      {
+        title: "Paramètres",
+        titleKey: "nav.settings_admin",
+        href: "/dashboard/admin-settings",
+        icon: SettingsIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",
