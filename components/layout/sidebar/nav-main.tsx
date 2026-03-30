@@ -80,7 +80,8 @@ import {
   PencilIcon,
   SparklesIcon,
   TagIcon,
-  ShieldCheckIcon
+  ShieldCheckIcon,
+  HardDriveIcon
 } from "lucide-react";
 import { LocaleLink as Link } from "@/components/locale-link";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -189,6 +190,12 @@ export const navItems: NavGroup[] = [
         titleKey: "nav.automations_admin",
         href: "/dashboard/admin-automations",
         icon: BrainCircuitIcon
+      },
+      {
+        title: "Fichiers & Stockage",
+        titleKey: "nav.storage_admin",
+        href: "/dashboard/admin-storage",
+        icon: HardDriveIcon
       },
       //       {
       //   title: "Gestionnaire de fichiers",
