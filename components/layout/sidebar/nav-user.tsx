@@ -69,7 +69,7 @@ export function NavUser() {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
-                <a href="/dashboard/pages/settings">
+                <a href="/dashboard/admin-settings">
                   <SettingsIcon />
                   {t("user_menu.settings")}
                 </a>

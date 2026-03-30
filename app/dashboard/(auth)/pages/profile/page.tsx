@@ -27,7 +27,7 @@ export default function Page() {
         <h1 className="text-xl font-bold tracking-tight lg:text-2xl">Profile Page</h1>
         <div className="flex items-center space-x-2">
           <Button asChild>
-            <Link href="/dashboard/pages/settings">
+            <Link href="/dashboard/admin-settings">
               <Settings />
               Settings
             </Link>
