@@ -36,6 +36,8 @@
     "automations_admin": "Automatisations",
     "storage_admin": "Fichiers & Stockage",
     "settings_admin": "Paramètres",
+    "llm_manager": "LLM Manager",
+    "llm_clients": "LLM Clients",
     "coming": "Bientôt",
     "new": "Nouveau",
     "done": "Terminé",

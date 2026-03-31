@@ -197,6 +197,18 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/admin-storage",
         icon: HardDriveIcon
       },
+      {
+        title: "LLM Manager",
+        titleKey: "nav.llm_manager",
+        href: "/dashboard/llm-manager",
+        icon: BrainIcon
+      },
+      {
+        title: "LLM Clients",
+        titleKey: "nav.llm_clients",
+        href: "/dashboard/llm-clients",
+        icon: SparklesIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",
