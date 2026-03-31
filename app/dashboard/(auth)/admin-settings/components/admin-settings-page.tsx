@@ -11,6 +11,7 @@ import {
   ZapIcon,
   SlidersHorizontalIcon,
   BellIcon,
+  HardDriveIcon,
   ScaleIcon,
   SaveIcon,
   CheckIcon,
@@ -354,94 +355,221 @@ function AppearanceTab({ s, set }: { s: SettingsState; set: (k: keyof SettingsSt
 }
 
 function SecurityTab({ s, set }: { s: SettingsState; set: (k: keyof SettingsState, v: any) => void }) {
+  const planColors: Record<string, { label: string; color: string; bg: string; border: string; icon: string }> = {
+    free: { label: "Free", color: "text-slate-600", bg: "bg-slate-50 dark:bg-slate-900/30", border: "border-slate-200 dark:border-slate-800", icon: "bg-slate-500" },
+    starter: { label: "Starter", color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/20", border: "border-blue-200 dark:border-blue-900/50", icon: "bg-blue-500" },
+    pro: { label: "Pro", color: "text-violet-600", bg: "bg-violet-50 dark:bg-violet-900/20", border: "border-violet-200 dark:border-violet-900/50", icon: "bg-violet-500" },
+    enterprise: { label: "Enterprise", color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-900/20", border: "border-amber-200 dark:border-amber-900/50", icon: "bg-amber-500" },
+  };
+
+  type PlanSecurity = {
+    twoFactor: string;
+    sessionDuration: string;
+    maxLoginAttempts: string;
+    lockoutDuration: string;
+    maxSessions: string;
+    passwordMinLength: string;
+    passwordRenewalDays: string;
+    passwordRequireUpper: boolean;
+    passwordRequireNumber: boolean;
+    passwordRequireSpecial: boolean;
+  };
+
+  const [planConfigs, setPlanConfigs] = useState<Record<string, PlanSecurity>>({
+    free: { twoFactor: "disabled", sessionDuration: "1", maxLoginAttempts: "5", lockoutDuration: "15", maxSessions: "1", passwordMinLength: "6", passwordRenewalDays: "", passwordRequireUpper: false, passwordRequireNumber: false, passwordRequireSpecial: false },
+    starter: { twoFactor: "optional", sessionDuration: "8", maxLoginAttempts: "5", lockoutDuration: "15", maxSessions: "3", passwordMinLength: "8", passwordRenewalDays: "", passwordRequireUpper: true, passwordRequireNumber: true, passwordRequireSpecial: false },
+    pro: { twoFactor: "optional", sessionDuration: "24", maxLoginAttempts: "10", lockoutDuration: "5", maxSessions: "5", passwordMinLength: "8", passwordRenewalDays: "90", passwordRequireUpper: true, passwordRequireNumber: true, passwordRequireSpecial: false },
+    enterprise: { twoFactor: "required", sessionDuration: "168", maxLoginAttempts: "10", lockoutDuration: "5", maxSessions: "10", passwordMinLength: "12", passwordRenewalDays: "60", passwordRequireUpper: true, passwordRequireNumber: true, passwordRequireSpecial: true },
+  });
+
+  const [activePlan, setActivePlan] = useState("free");
+
+  const updatePlan = (key: keyof PlanSecurity, value: any) => {
+    setPlanConfigs(prev => ({ ...prev, [activePlan]: { ...prev[activePlan], [key]: value } }));
+    set("twoFactor", value); // trigger hasChanges
+  };
+
+  const cfg = planConfigs[activePlan];
+  const pcfg = planColors[activePlan];
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <FieldGroup label="Authentification 2FA">
-          <Select value={s.twoFactor} onValueChange={v => set("twoFactor", v)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="disabled">Désactivé</SelectItem>
-              <SelectItem value="optional">Optionnel</SelectItem>
-              <SelectItem value="required">Obligatoire</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldGroup>
-        <FieldGroup label="Durée de session">
-          <Select value={s.sessionDuration} onValueChange={v => set("sessionDuration", v)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="30min">30 minutes</SelectItem>
-              <SelectItem value="1h">1 heure</SelectItem>
-              <SelectItem value="8h">8 heures</SelectItem>
-              <SelectItem value="24h">24 heures</SelectItem>
-              <SelectItem value="7d">7 jours</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldGroup>
-        <FieldGroup label="Tentatives max avant verrouillage">
-          <Select value={s.maxLoginAttempts} onValueChange={v => set("maxLoginAttempts", v)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="3">3 tentatives</SelectItem>
-              <SelectItem value="5">5 tentatives</SelectItem>
-              <SelectItem value="10">10 tentatives</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldGroup>
-        <FieldGroup label="Durée de verrouillage">
-          <Select value={s.lockoutDuration} onValueChange={v => set("lockoutDuration", v)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="5min">5 minutes</SelectItem>
-              <SelectItem value="15min">15 minutes</SelectItem>
-              <SelectItem value="30min">30 minutes</SelectItem>
-              <SelectItem value="1h">1 heure</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldGroup>
-        <FieldGroup label="Sessions simultanées max">
-          <Select value={s.maxSessions} onValueChange={v => set("maxSessions", v)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="1">1 appareil</SelectItem>
-              <SelectItem value="3">3 appareils</SelectItem>
-              <SelectItem value="5">5 appareils</SelectItem>
-              <SelectItem value="unlimited">Illimité</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldGroup>
-        <FieldGroup label="Renouvellement mot de passe">
-          <Select value={s.passwordRenewalDays} onValueChange={v => set("passwordRenewalDays", v)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="30">Tous les 30 jours</SelectItem>
-              <SelectItem value="60">Tous les 60 jours</SelectItem>
-              <SelectItem value="90">Tous les 90 jours</SelectItem>
-              <SelectItem value="never">Jamais</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldGroup>
+      {/* Plan selector */}
+      <div>
+        <p className="text-sm font-medium mb-3">Configuration par plan</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {Object.entries(planColors).map(([key, plan]) => (
+            <button
+              key={key}
+              onClick={() => setActivePlan(key)}
+              className={`relative rounded-xl border-2 p-4 text-left transition-all ${
+                activePlan === key
+                  ? `${plan.border} ${plan.bg} shadow-sm`
+                  : "border-transparent bg-muted/30 hover:bg-muted/50"
+              }`}
+            >
+              {activePlan === key && (
+                <motion.div layoutId="plan-indicator" className={`absolute top-2 right-2 h-2 w-2 rounded-full ${plan.icon}`} />
+              )}
+              <div className={`h-8 w-8 rounded-lg ${plan.icon} flex items-center justify-center mb-2`}>
+                <ShieldCheckIcon className="h-4 w-4 text-white" />
+              </div>
+              <p className={`text-sm font-semibold ${plan.color}`}>{plan.label}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                {planConfigs[key].twoFactor === "required" ? "2FA obligatoire" : planConfigs[key].twoFactor === "optional" ? "2FA optionnel" : "2FA désactivé"}
+              </p>
+            </button>
+          ))}
+        </div>
       </div>
 
-      <FieldGroup label="Force du mot de passe" description="Règles minimum pour les mots de passe utilisateur">
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <span className="text-xs w-32">Longueur min :</span>
-            <Select value={s.passwordMinLength} onValueChange={v => set("passwordMinLength", v)}>
-              <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {["6", "8", "10", "12", "16"].map(v => <SelectItem key={v} value={v}>{v} caractères</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <ToggleRow label="Majuscules requises" description="Au moins une lettre majuscule" checked={s.passwordRequireUpper} onChange={v => set("passwordRequireUpper", v)} />
-          <ToggleRow label="Chiffres requis" description="Au moins un chiffre" checked={s.passwordRequireNumber} onChange={v => set("passwordRequireNumber", v)} />
-          <ToggleRow label="Caractères spéciaux requis" description="Au moins un caractère spécial (!@#$...)" checked={s.passwordRequireSpecial} onChange={v => set("passwordRequireSpecial", v)} />
-        </div>
-      </FieldGroup>
+      {/* Plan-specific config */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activePlan}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.2 }}
+        >
+          <Card className={`${pcfg.border} border-2 overflow-hidden`}>
+            <div className={`h-1.5 ${pcfg.icon}`} />
+            <CardContent className="p-6 space-y-6">
+              <div className="flex items-center gap-2">
+                <div className={`h-6 w-6 rounded-lg ${pcfg.icon} flex items-center justify-center`}>
+                  <ShieldCheckIcon className="h-3.5 w-3.5 text-white" />
+                </div>
+                <h3 className={`font-semibold ${pcfg.color}`}>Sécurité — {pcfg.label}</h3>
+              </div>
 
-      <FieldGroup label="IP Whitelist (optionnel)" description="Seules ces IPs pourront accéder au panneau admin. Une par ligne.">
+              {/* Auth section */}
+              <div className="space-y-4">
+                <h4 className="text-xs font-semibold text-muted-foreground tracking-wider">AUTHENTIFICATION</h4>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <FieldGroup label="2FA">
+                    <Select value={cfg.twoFactor} onValueChange={v => updatePlan("twoFactor", v)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="disabled">Désactivé</SelectItem>
+                        <SelectItem value="optional">Optionnel</SelectItem>
+                        <SelectItem value="required">Obligatoire</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FieldGroup>
+                  <FieldGroup label="Durée de session">
+                    <div className="flex items-center gap-2">
+                      <Input type="number" value={cfg.sessionDuration} onChange={e => updatePlan("sessionDuration", e.target.value)} className="w-20" />
+                      <span className="text-xs text-muted-foreground">heures</span>
+                    </div>
+                  </FieldGroup>
+                  <FieldGroup label="Sessions simultanées">
+                    <Input type="number" value={cfg.maxSessions} onChange={e => updatePlan("maxSessions", e.target.value)} placeholder="Illimité si vide" />
+                  </FieldGroup>
+                </div>
+              </div>
+
+              {/* Protection section */}
+              <div className="space-y-4">
+                <h4 className="text-xs font-semibold text-muted-foreground tracking-wider">PROTECTION</h4>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <FieldGroup label="Tentatives max avant verrouillage">
+                    <Input type="number" value={cfg.maxLoginAttempts} onChange={e => updatePlan("maxLoginAttempts", e.target.value)} />
+                  </FieldGroup>
+                  <FieldGroup label="Durée de verrouillage">
+                    <div className="flex items-center gap-2">
+                      <Input type="number" value={cfg.lockoutDuration} onChange={e => updatePlan("lockoutDuration", e.target.value)} className="w-20" />
+                      <span className="text-xs text-muted-foreground">minutes</span>
+                    </div>
+                  </FieldGroup>
+                </div>
+              </div>
+
+              {/* Password section */}
+              <div className="space-y-4">
+                <h4 className="text-xs font-semibold text-muted-foreground tracking-wider">MOT DE PASSE</h4>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <FieldGroup label="Longueur minimum">
+                    <div className="flex items-center gap-2">
+                      <Input type="number" value={cfg.passwordMinLength} onChange={e => updatePlan("passwordMinLength", e.target.value)} className="w-20" />
+                      <span className="text-xs text-muted-foreground">caractères</span>
+                    </div>
+                  </FieldGroup>
+                  <FieldGroup label="Renouvellement obligatoire">
+                    <div className="flex items-center gap-2">
+                      <Input type="number" value={cfg.passwordRenewalDays} onChange={e => updatePlan("passwordRenewalDays", e.target.value)} className="w-20" placeholder="—" />
+                      <span className="text-xs text-muted-foreground">jours (vide = jamais)</span>
+                    </div>
+                  </FieldGroup>
+                </div>
+                <div className="space-y-2">
+                  <ToggleRow label="Majuscules requises" description="Au moins une lettre majuscule" checked={cfg.passwordRequireUpper} onChange={v => updatePlan("passwordRequireUpper", v)} />
+                  <ToggleRow label="Chiffres requis" description="Au moins un chiffre" checked={cfg.passwordRequireNumber} onChange={v => updatePlan("passwordRequireNumber", v)} />
+                  <ToggleRow label="Caractères spéciaux requis" description="Au moins un caractère spécial (!@#$...)" checked={cfg.passwordRequireSpecial} onChange={v => updatePlan("passwordRequireSpecial", v)} />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Comparison table */}
+      <Card className="border-border/50">
+        <CardContent className="p-5">
+          <h4 className="text-xs font-semibold text-muted-foreground tracking-wider mb-4">COMPARAISON DES PLANS</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-2 pr-4 font-medium text-muted-foreground">Paramètre</th>
+                  {Object.entries(planColors).map(([key, p]) => (
+                    <th key={key} className={`text-center py-2 px-3 font-semibold ${p.color}`}>{p.label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  { label: "2FA", key: "twoFactor" },
+                  { label: "Session (h)", key: "sessionDuration" },
+                  { label: "Sessions max", key: "maxSessions" },
+                  { label: "Tentatives max", key: "maxLoginAttempts" },
+                  { label: "Verrouillage (min)", key: "lockoutDuration" },
+                  { label: "MDP min (car.)", key: "passwordMinLength" },
+                  { label: "Renouvellement (j)", key: "passwordRenewalDays" },
+                ].map(row => (
+                  <tr key={row.key} className="border-b last:border-0">
+                    <td className="py-2 pr-4 text-muted-foreground">{row.label}</td>
+                    {Object.keys(planColors).map(plan => {
+                      const val = (planConfigs[plan] as any)[row.key];
+                      const display = val === "" || val === undefined ? "—" : val === "disabled" ? "Non" : val === "optional" ? "Optionnel" : val === "required" ? "Obligatoire" : String(val);
+                      return <td key={plan} className="text-center py-2 px-3 font-medium">{display}</td>;
+                    })}
+                  </tr>
+                ))}
+                {[
+                  { label: "Majuscules", key: "passwordRequireUpper" },
+                  { label: "Chiffres", key: "passwordRequireNumber" },
+                  { label: "Spéciaux", key: "passwordRequireSpecial" },
+                ].map(row => (
+                  <tr key={row.key} className="border-b last:border-0">
+                    <td className="py-2 pr-4 text-muted-foreground">{row.label}</td>
+                    {Object.keys(planColors).map(plan => {
+                      const val = (planConfigs[plan] as any)[row.key];
+                      return (
+                        <td key={plan} className="text-center py-2 px-3">
+                          {val ? <CheckIcon className="h-3.5 w-3.5 text-green-500 mx-auto" /> : <XIcon className="h-3.5 w-3.5 text-muted-foreground/30 mx-auto" />}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* IP Whitelist */}
+      <FieldGroup label="IP Whitelist (optionnel)" description="Seules ces IPs pourront accéder au panneau admin. Une par ligne. S'applique à tous les plans.">
         <Textarea value={s.ipWhitelist} onChange={e => set("ipWhitelist", e.target.value)} placeholder="192.168.1.1&#10;10.0.0.0/24" rows={3} className="font-mono text-xs" />
       </FieldGroup>
     </div>
@@ -539,50 +667,205 @@ function IntegrationsTab({ s, set }: { s: SettingsState; set: (k: keyof Settings
 }
 
 function LimitsTab({ s, set }: { s: SettingsState; set: (k: keyof SettingsState, v: any) => void }) {
+  const planColors: Record<string, { label: string; color: string; bg: string; border: string; icon: string }> = {
+    free: { label: "Free", color: "text-slate-600", bg: "bg-slate-50 dark:bg-slate-900/30", border: "border-slate-200 dark:border-slate-800", icon: "bg-slate-500" },
+    starter: { label: "Starter", color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/20", border: "border-blue-200 dark:border-blue-900/50", icon: "bg-blue-500" },
+    pro: { label: "Pro", color: "text-violet-600", bg: "bg-violet-50 dark:bg-violet-900/20", border: "border-violet-200 dark:border-violet-900/50", icon: "bg-violet-500" },
+    enterprise: { label: "Enterprise", color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-900/20", border: "border-amber-200 dark:border-amber-900/50", icon: "bg-amber-500" },
+  };
+
+  type PlanLimits = {
+    maxUpload: string;
+    rateLimit: string;
+    storage: string;
+    aiChat: string;
+    aiImages: string;
+    automations: string;
+    apiCalls: string;
+    workspaces: string;
+    members: string;
+    maxAiMessages: string;
+  };
+
+  const [planLimits, setPlanLimits] = useState<Record<string, PlanLimits>>({
+    free: { maxUpload: "10", rateLimit: "10", storage: "0.5", aiChat: "150", aiImages: "10", automations: "0", apiCalls: "0", workspaces: "1", members: "1", maxAiMessages: "20" },
+    starter: { maxUpload: "50", rateLimit: "30", storage: "5", aiChat: "3000", aiImages: "100", automations: "10", apiCalls: "0", workspaces: "3", members: "5", maxAiMessages: "50" },
+    pro: { maxUpload: "100", rateLimit: "100", storage: "25", aiChat: "", aiImages: "500", automations: "50", apiCalls: "10000", workspaces: "10", members: "25", maxAiMessages: "100" },
+    enterprise: { maxUpload: "500", rateLimit: "", storage: "100", aiChat: "", aiImages: "", automations: "", apiCalls: "", workspaces: "", members: "", maxAiMessages: "500" },
+  });
+
+  const [activePlan, setActivePlan] = useState("free");
+
+  const updatePlan = (key: keyof PlanLimits, value: string) => {
+    setPlanLimits(prev => ({ ...prev, [activePlan]: { ...prev[activePlan], [key]: value } }));
+    set("maxUploadSize", value); // trigger hasChanges
+  };
+
+  const cfg = planLimits[activePlan];
+  const pcfg = planColors[activePlan];
+
+  const limitFields: { key: keyof PlanLimits; label: string; unit: string; description: string; icon: React.ElementType; color: string }[] = [
+    { key: "maxUpload", label: "Taille max upload", unit: "Mo", description: "Par fichier", icon: UploadIcon, color: "text-blue-500" },
+    { key: "rateLimit", label: "Rate limit", unit: "req/h", description: "Requêtes par heure", icon: ZapIcon, color: "text-amber-500" },
+    { key: "storage", label: "Stockage", unit: "Go", description: "Espace total", icon: HardDriveIcon, color: "text-emerald-500" },
+    { key: "aiChat", label: "AI Chat", unit: "req/mois", description: "Requêtes par mois", icon: SparklesIcon, color: "text-violet-500" },
+    { key: "aiImages", label: "AI Images", unit: "/mois", description: "Générations par mois", icon: ImageIcon, color: "text-pink-500" },
+    { key: "automations", label: "Automatisations", unit: "workflows", description: "Workflows actifs", icon: ZapIcon, color: "text-orange-500" },
+    { key: "apiCalls", label: "Appels API", unit: "/jour", description: "Requêtes API par jour", icon: GlobeIcon, color: "text-cyan-500" },
+    { key: "workspaces", label: "Workspaces", unit: "espaces", description: "Espaces de travail", icon: DatabaseIcon, color: "text-indigo-500" },
+    { key: "members", label: "Membres", unit: "utilisateurs", description: "Par workspace", icon: UsersIcon, color: "text-rose-500" },
+    { key: "maxAiMessages", label: "Messages AI", unit: "/conv.", description: "Par conversation", icon: SparklesIcon, color: "text-purple-500" },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <FieldGroup label="Taille max upload" description="Par fichier">
-          <div className="flex items-center gap-2">
-            <Input value={s.maxUploadSize} onChange={e => set("maxUploadSize", e.target.value)} className="w-24" type="number" />
-            <span className="text-sm text-muted-foreground">Mo</span>
-          </div>
-        </FieldGroup>
-        <FieldGroup label="Rate limit global" description="Requêtes API par minute">
-          <div className="flex items-center gap-2">
-            <Input value={s.globalRateLimit} onChange={e => set("globalRateLimit", e.target.value)} className="w-24" type="number" />
-            <span className="text-sm text-muted-foreground">req/min</span>
-          </div>
-        </FieldGroup>
-        <FieldGroup label="Stockage global max" description="Capacité totale de la plateforme">
-          <div className="flex items-center gap-2">
-            <Input value={s.maxStorageGlobal} onChange={e => set("maxStorageGlobal", e.target.value)} className="w-24" type="number" />
-            <span className="text-sm text-muted-foreground">Go</span>
-          </div>
-        </FieldGroup>
-        <FieldGroup label="Rétention des logs" description="Durée de conservation">
-          <div className="flex items-center gap-2">
-            <Input value={s.logRetention} onChange={e => set("logRetention", e.target.value)} className="w-24" type="number" />
-            <span className="text-sm text-muted-foreground">jours</span>
-          </div>
-        </FieldGroup>
-        <FieldGroup label="Rétention backups" description="Nombre de jours gardés">
-          <div className="flex items-center gap-2">
-            <Input value={s.backupRetention} onChange={e => set("backupRetention", e.target.value)} className="w-24" type="number" />
-            <span className="text-sm text-muted-foreground">jours</span>
-          </div>
-        </FieldGroup>
-        <FieldGroup label="Max messages AI" description="Par conversation">
-          <div className="flex items-center gap-2">
-            <Input value={s.maxAiConversationLength} onChange={e => set("maxAiConversationLength", e.target.value)} className="w-24" type="number" />
-            <span className="text-sm text-muted-foreground">messages</span>
-          </div>
-        </FieldGroup>
+      {/* Plan selector */}
+      <div>
+        <p className="text-sm font-medium mb-3">Limites par plan</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {Object.entries(planColors).map(([key, plan]) => (
+            <button
+              key={key}
+              onClick={() => setActivePlan(key)}
+              className={`relative rounded-xl border-2 p-4 text-left transition-all ${
+                activePlan === key
+                  ? `${plan.border} ${plan.bg} shadow-sm`
+                  : "border-transparent bg-muted/30 hover:bg-muted/50"
+              }`}
+            >
+              {activePlan === key && (
+                <motion.div layoutId="limits-plan-indicator" className={`absolute top-2 right-2 h-2 w-2 rounded-full ${plan.icon}`} />
+              )}
+              <div className={`h-8 w-8 rounded-lg ${plan.icon} flex items-center justify-center mb-2`}>
+                <SlidersHorizontalIcon className="h-4 w-4 text-white" />
+              </div>
+              <p className={`text-sm font-semibold ${plan.color}`}>{plan.label}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                {planLimits[key].storage === "" ? "∞ Stockage" : planLimits[key].storage + " Go"}
+              </p>
+            </button>
+          ))}
+        </div>
       </div>
 
-      <FieldGroup label="Extensions de fichiers autorisées" description="Séparées par des virgules. Les fichiers avec d'autres extensions seront rejetés.">
-        <Textarea value={s.allowedExtensions} onChange={e => set("allowedExtensions", e.target.value)} rows={2} className="font-mono text-xs" />
-      </FieldGroup>
+      {/* Plan-specific limits */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activePlan}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.2 }}
+        >
+          <Card className={`${pcfg.border} border-2 overflow-hidden`}>
+            <div className={`h-1.5 ${pcfg.icon}`} />
+            <CardContent className="p-6 space-y-5">
+              <div className="flex items-center gap-2">
+                <div className={`h-6 w-6 rounded-lg ${pcfg.icon} flex items-center justify-center`}>
+                  <SlidersHorizontalIcon className="h-3.5 w-3.5 text-white" />
+                </div>
+                <h3 className={`font-semibold ${pcfg.color}`}>Limites — {pcfg.label}</h3>
+                <span className="text-[10px] text-muted-foreground ml-auto">Vide = illimité</span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {limitFields.map(field => {
+                  const val = cfg[field.key];
+                  const isUnlimited = val === "";
+                  return (
+                    <div key={field.key} className={`rounded-lg border p-3 transition-colors ${isUnlimited ? "bg-green-50/50 dark:bg-green-900/10 border-green-200 dark:border-green-900/30" : ""}`}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <field.icon className={`h-3.5 w-3.5 ${field.color}`} />
+                        <span className="text-xs font-medium">{field.label}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="number"
+                          value={val}
+                          onChange={e => updatePlan(field.key, e.target.value)}
+                          placeholder="∞"
+                          className={`w-24 text-sm font-semibold ${isUnlimited ? "placeholder:text-green-500" : ""}`}
+                        />
+                        <span className="text-xs text-muted-foreground">{field.unit}</span>
+                      </div>
+                      <p className="text-[10px] text-muted-foreground mt-1">
+                        {isUnlimited ? <span className="text-green-600 font-medium">∞ Illimité</span> : field.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Global settings */}
+      <Card className="border-border/50">
+        <CardContent className="p-5 space-y-4">
+          <h4 className="text-xs font-semibold text-muted-foreground tracking-wider">PARAMÈTRES GLOBAUX (TOUS LES PLANS)</h4>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <FieldGroup label="Rétention des logs" description="Durée de conservation">
+              <div className="flex items-center gap-2">
+                <Input value={s.logRetention} onChange={e => set("logRetention", e.target.value)} className="w-24" type="number" />
+                <span className="text-xs text-muted-foreground">jours</span>
+              </div>
+            </FieldGroup>
+            <FieldGroup label="Rétention backups" description="Nombre de jours gardés">
+              <div className="flex items-center gap-2">
+                <Input value={s.backupRetention} onChange={e => set("backupRetention", e.target.value)} className="w-24" type="number" />
+                <span className="text-xs text-muted-foreground">jours</span>
+              </div>
+            </FieldGroup>
+            <FieldGroup label="Stockage global max" description="Capacité totale plateforme">
+              <div className="flex items-center gap-2">
+                <Input value={s.maxStorageGlobal} onChange={e => set("maxStorageGlobal", e.target.value)} className="w-24" type="number" />
+                <span className="text-xs text-muted-foreground">Go</span>
+              </div>
+            </FieldGroup>
+          </div>
+          <FieldGroup label="Extensions de fichiers autorisées" description="Séparées par des virgules. Les fichiers avec d'autres extensions seront rejetés.">
+            <Textarea value={s.allowedExtensions} onChange={e => set("allowedExtensions", e.target.value)} rows={2} className="font-mono text-xs" />
+          </FieldGroup>
+        </CardContent>
+      </Card>
+
+      {/* Comparison table */}
+      <Card className="border-border/50">
+        <CardContent className="p-5">
+          <h4 className="text-xs font-semibold text-muted-foreground tracking-wider mb-4">COMPARAISON DES PLANS</h4>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-2 pr-4 font-medium text-muted-foreground">Ressource</th>
+                  {Object.entries(planColors).map(([key, p]) => (
+                    <th key={key} className={`text-center py-2 px-3 font-semibold ${p.color}`}>{p.label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {limitFields.map(field => (
+                  <tr key={field.key} className="border-b last:border-0">
+                    <td className="py-2 pr-4 text-muted-foreground flex items-center gap-1.5">
+                      <field.icon className={`h-3 w-3 ${field.color}`} />
+                      {field.label}
+                    </td>
+                    {Object.keys(planColors).map(plan => {
+                      const val = planLimits[plan][field.key];
+                      return (
+                        <td key={plan} className="text-center py-2 px-3 font-medium">
+                          {val === "" ? <span className="text-green-600 font-bold">∞</span> : <span>{val} {field.unit}</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

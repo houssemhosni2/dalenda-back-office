@@ -19,6 +19,7 @@ import {
 import { LogOutIcon, SettingsIcon } from "lucide-react";
 import { DotsVerticalIcon } from "@radix-ui/react-icons";
 import { useTranslation } from "react-i18next";
+import { useRouter } from "next/navigation";
 
 const userData = {
   name: "Toby Belhome",
@@ -29,6 +30,7 @@ const userData = {
 export function NavUser() {
   const { isMobile } = useSidebar();
   const { t } = useTranslation();
+  const router = useRouter();
 
   return (
     <SidebarMenu>
@@ -76,7 +78,7 @@ export function NavUser() {
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/fr/dashboard/admin-login")}>
               <LogOutIcon />
               {t("user_menu.logout")}
             </DropdownMenuItem>
