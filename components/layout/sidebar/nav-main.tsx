@@ -209,6 +209,12 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/llm-clients",
         icon: SparklesIcon
       },
+      {
+        title: "IA Agent",
+        titleKey: "nav.ia_agent",
+        href: "/dashboard/ia-agent",
+        icon: BrainCircuitIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",
