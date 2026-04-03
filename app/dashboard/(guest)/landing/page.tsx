@@ -1,15 +1,15 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { motion, useScroll, useTransform, useInView, AnimatePresence } from "motion/react";
+import { motion, useScroll, useTransform, useInView } from "motion/react";
 import Link from "next/link";
 import {
   BrainCircuitIcon,
   SparklesIcon,
   ShieldCheckIcon,
   ZapIcon,
-  UsersIcon,
-  BarChart3Icon,
+  CalendarIcon,
+  MailIcon,
   MessageSquareIcon,
   ImageIcon,
   CodeIcon,
@@ -20,670 +20,607 @@ import {
   StarIcon,
   PlayIcon,
   ChevronDownIcon,
-  LayersIcon,
-  LockIcon,
-  CreditCardIcon,
-  BellIcon,
-  CalendarIcon,
-  FileTextIcon,
-  DatabaseIcon,
-  ActivityIcon,
-  TrendingUpIcon,
+  BarChart3Icon,
+  UsersIcon,
+  ClockIcon,
   MousePointerClickIcon,
+  SendIcon,
+  BotIcon,
+  Wand2Icon,
+  EyeIcon,
+  HeartIcon,
+  TrendingUpIcon,
+  LockIcon,
+  LayersIcon,
 } from "lucide-react";
 
 // ─── Animated Counter ─────────────────────────────────────────────────────────
 
-function AnimatedCounter({ target, suffix = "", prefix = "" }: { target: number; suffix?: string; prefix?: string }) {
+function Counter({ target, suffix = "" }: { target: number; suffix?: string }) {
   const [count, setCount] = useState(0);
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true });
-
   useEffect(() => {
     if (!isInView) return;
-    const duration = 2000;
-    const steps = 60;
-    const increment = target / steps;
     let current = 0;
+    const step = target / 50;
     const timer = setInterval(() => {
-      current += increment;
+      current += step;
       if (current >= target) { setCount(target); clearInterval(timer); }
       else setCount(Math.floor(current));
-    }, duration / steps);
+    }, 40);
     return () => clearInterval(timer);
   }, [isInView, target]);
-
-  return <span ref={ref}>{prefix}{count.toLocaleString()}{suffix}</span>;
+  return <span ref={ref}>{count.toLocaleString()}{suffix}</span>;
 }
 
-// ─── Floating Particle ────────────────────────────────────────────────────────
+// ─── Typewriter ───────────────────────────────────────────────────────────────
 
-function FloatingOrb({ size, color, x, y, delay }: { size: number; color: string; x: string; y: string; delay: number }) {
+function Typewriter({ texts }: { texts: string[] }) {
+  const [index, setIndex] = useState(0);
+  const [text, setText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const current = texts[index];
+    const timeout = setTimeout(() => {
+      if (!deleting) {
+        setText(current.slice(0, text.length + 1));
+        if (text.length === current.length) setTimeout(() => setDeleting(true), 2000);
+      } else {
+        setText(current.slice(0, text.length - 1));
+        if (text.length === 0) { setDeleting(false); setIndex((index + 1) % texts.length); }
+      }
+    }, deleting ? 30 : 80);
+    return () => clearTimeout(timeout);
+  }, [text, deleting, index, texts]);
+
+  return (
+    <span className="bg-gradient-to-r from-violet-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
+      {text}<span className="animate-pulse text-violet-400">|</span>
+    </span>
+  );
+}
+
+// ─── Floating Orb ─────────────────────────────────────────────────────────────
+
+function Orb({ size, color, x, y, delay }: { size: number; color: string; x: string; y: string; delay: number }) {
   return (
     <motion.div
       className="absolute rounded-full blur-3xl pointer-events-none"
       style={{ width: size, height: size, left: x, top: y, background: color }}
-      animate={{ y: [0, -30, 0, 30, 0], x: [0, 20, 0, -20, 0], scale: [1, 1.1, 1, 0.9, 1] }}
+      animate={{ y: [0, -25, 0, 25, 0], x: [0, 15, 0, -15, 0] }}
       transition={{ duration: 8 + delay, repeat: Infinity, ease: "easeInOut", delay }}
     />
   );
 }
 
-// ─── Feature Card ─────────────────────────────────────────────────────────────
+// ─── Section wrapper ──────────────────────────────────────────────────────────
 
-function FeatureCard({ icon: Icon, title, description, color, delay }: { icon: React.ElementType; title: string; description: string; color: string; delay: number }) {
+function Section({ children, className = "", id }: { children: React.ReactNode; className?: string; id?: string }) {
   const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-50px" });
-
+  const isInView = useInView(ref, { once: true, margin: "-80px" });
   return (
-    <motion.div
+    <motion.section
       ref={ref}
-      initial={{ opacity: 0, y: 40 }}
+      id={id}
+      initial={{ opacity: 0, y: 50 }}
       animate={isInView ? { opacity: 1, y: 0 } : {}}
-      transition={{ delay, duration: 0.6, ease: "easeOut" }}
-      className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-6 hover:bg-white/10 transition-all duration-500 hover:-translate-y-1"
+      transition={{ duration: 0.7, ease: "easeOut" }}
+      className={className}
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-      <div className={`relative flex h-12 w-12 items-center justify-center rounded-xl ${color} mb-4`}>
-        <Icon className="h-6 w-6 text-white" />
-      </div>
-      <h3 className="relative text-lg font-bold text-white mb-2">{title}</h3>
-      <p className="relative text-sm text-white/60 leading-relaxed">{description}</p>
-    </motion.div>
+      {children}
+    </motion.section>
   );
 }
 
-// ─── Agent Card (like ClickUp Super Agent) ────────────────────────────────────
+// ─── AI Demo Simulation ───────────────────────────────────────────────────────
 
-function AgentCard({ name, role, gradient, icon: Icon, stats, delay }: { name: string; role: string; gradient: string; icon: React.ElementType; stats: string; delay: number }) {
+function AiDemoSection() {
+  const [step, setStep] = useState(0);
+  const ref = useRef(null);
+  const isInView = useInView(ref, { once: true });
+
+  useEffect(() => {
+    if (!isInView) return;
+    const timers = [
+      setTimeout(() => setStep(1), 800),
+      setTimeout(() => setStep(2), 2200),
+      setTimeout(() => setStep(3), 3800),
+      setTimeout(() => setStep(4), 5500),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [isInView]);
+
+  const messages = [
+    { role: "user", text: "Planifie une réunion avec l'équipe marketing demain à 14h" },
+    { role: "ai", text: "Réunion créée pour demain 14h00. J'ai envoyé les invitations à Sofia, Karim et Nadia. Ordre du jour ajouté au calendrier." },
+    { role: "user", text: "Envoie un résumé du rapport Q4 à toute l'équipe" },
+    { role: "ai", text: "J'ai analysé le rapport (24 pages), créé un résumé en 5 points clés et envoyé par email à 12 membres. Temps : 3.2 secondes." },
+  ];
+
+  return (
+    <div ref={ref} className="relative max-w-2xl mx-auto">
+      {/* Terminal window */}
+      <div className="rounded-2xl border border-white/10 bg-black/60 backdrop-blur-xl overflow-hidden shadow-2xl shadow-violet-500/10">
+        {/* Title bar */}
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-white/5 bg-white/5">
+          <div className="flex gap-1.5">
+            <div className="h-3 w-3 rounded-full bg-red-500/80" />
+            <div className="h-3 w-3 rounded-full bg-amber-500/80" />
+            <div className="h-3 w-3 rounded-full bg-green-500/80" />
+          </div>
+          <div className="flex-1 text-center">
+            <span className="text-[10px] text-white/30 font-mono">jaido-super-agent — conversation</span>
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="p-6 space-y-4 min-h-[300px]">
+          {messages.map((msg, i) => (
+            step > i && (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 15, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.4 }}
+                className={`flex gap-3 ${msg.role === "user" ? "" : ""}`}
+              >
+                <div className={`flex-shrink-0 h-8 w-8 rounded-full flex items-center justify-center ${msg.role === "user" ? "bg-blue-500/20" : "bg-gradient-to-br from-violet-500 to-purple-600"}`}>
+                  {msg.role === "user" ? <UsersIcon className="h-4 w-4 text-blue-400" /> : <BrainCircuitIcon className="h-4 w-4 text-white" />}
+                </div>
+                <div className={`flex-1 rounded-xl px-4 py-3 text-sm leading-relaxed ${msg.role === "user" ? "bg-white/5 text-white/80" : "bg-violet-500/10 border border-violet-500/20 text-white/90"}`}>
+                  {msg.text}
+                  {msg.role === "ai" && (
+                    <div className="flex items-center gap-1 mt-2"><CheckIcon className="h-3 w-3 text-emerald-400" /><span className="text-[10px] text-emerald-400">Terminé</span></div>
+                  )}
+                </div>
+              </motion.div>
+            )
+          ))}
+          {step < 4 && step > 0 && (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex gap-3">
+              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center">
+                <BrainCircuitIcon className="h-4 w-4 text-white" />
+              </div>
+              <div className="flex items-center gap-1 px-4 py-3">
+                {[0, 1, 2].map(i => (
+                  <motion.div key={i} animate={{ scale: [1, 1.5, 1] }} transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.15 }}
+                    className="h-2 w-2 rounded-full bg-violet-400/60" />
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Testimonial Card ─────────────────────────────────────────────────────────
+
+function TestimonialCard({ name, role, text, delay }: { name: string; role: string; text: string; delay: number }) {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, margin: "-30px" });
-
   return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, scale: 0.8, rotateY: -15 }}
-      animate={isInView ? { opacity: 1, scale: 1, rotateY: 0 } : {}}
-      transition={{ delay, duration: 0.7, type: "spring" }}
-      whileHover={{ scale: 1.05, rotateY: 5 }}
-      className="relative group cursor-pointer"
-      style={{ perspective: 1000 }}
-    >
-      <div className={`absolute inset-0 rounded-2xl bg-gradient-to-br ${gradient} opacity-20 blur-xl group-hover:opacity-40 transition-opacity duration-500`} />
-      <div className="relative rounded-2xl border border-white/10 bg-black/40 backdrop-blur-xl p-6 overflow-hidden">
-        {/* Shine effect */}
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
-
-        <div className={`flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br ${gradient} mb-4 shadow-lg`}>
-          <Icon className="h-7 w-7 text-white" />
+    <motion.div ref={ref} initial={{ opacity: 0, y: 30 }} animate={isInView ? { opacity: 1, y: 0 } : {}} transition={{ delay, duration: 0.6 }}
+      className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-sm p-6 hover:bg-white/8 transition-all">
+      <div className="flex gap-1 mb-4">{[0,1,2,3,4].map(i => <StarIcon key={i} className="h-4 w-4 text-amber-400 fill-amber-400" />)}</div>
+      <p className="text-sm text-white/70 leading-relaxed mb-4">&quot;{text}&quot;</p>
+      <div className="flex items-center gap-3">
+        <div className="h-10 w-10 rounded-full bg-gradient-to-br from-violet-500 to-pink-500 flex items-center justify-center text-xs font-bold text-white">
+          {name.split(" ").map(n => n[0]).join("")}
         </div>
-        <h4 className="text-white font-bold text-lg">{name}</h4>
-        <p className="text-white/50 text-sm mt-1">{role}</p>
-        <div className="mt-4 flex items-center gap-2">
-          <div className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-emerald-400 text-xs font-medium">{stats}</span>
+        <div>
+          <p className="text-sm font-semibold text-white">{name}</p>
+          <p className="text-xs text-white/40">{role}</p>
         </div>
       </div>
     </motion.div>
   );
 }
 
-// ─── Pricing Card ─────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MAIN LANDING PAGE V2
+// ═══════════════════════════════════════════════════════════════════════════════
 
-function PricingCard({ name, price, features, popular, delay }: { name: string; price: string; features: string[]; popular?: boolean; delay: number }) {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-30px" });
-
-  return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, y: 40 }}
-      animate={isInView ? { opacity: 1, y: 0 } : {}}
-      transition={{ delay, duration: 0.6 }}
-      className={`relative rounded-2xl border p-8 ${popular ? "border-violet-500/50 bg-gradient-to-b from-violet-500/10 to-transparent scale-105" : "border-white/10 bg-white/5"}`}
-    >
-      {popular && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <span className="rounded-full bg-gradient-to-r from-violet-500 to-purple-500 px-4 py-1 text-xs font-bold text-white">Populaire</span>
-        </div>
-      )}
-      <h3 className="text-xl font-bold text-white">{name}</h3>
-      <div className="mt-4 mb-6">
-        <span className="text-4xl font-bold text-white">{price}</span>
-        {price !== "Sur devis" && <span className="text-white/50 text-sm">/mois</span>}
-      </div>
-      <ul className="space-y-3 mb-8">
-        {features.map((f, i) => (
-          <li key={i} className="flex items-center gap-2 text-sm text-white/70">
-            <CheckIcon className="h-4 w-4 text-emerald-400 flex-shrink-0" />
-            {f}
-          </li>
-        ))}
-      </ul>
-      <button className={`w-full rounded-xl py-3 text-sm font-bold transition-all ${popular ? "bg-gradient-to-r from-violet-500 to-purple-500 text-white hover:shadow-lg hover:shadow-violet-500/30" : "bg-white/10 text-white hover:bg-white/20"}`}>
-        Commencer
-      </button>
-    </motion.div>
-  );
-}
-
-// ─── Main Landing Page ────────────────────────────────────────────────────────
-
-export default function LandingPage() {
+export default function LandingPageV2() {
   const { scrollYProgress } = useScroll();
-  const heroOpacity = useTransform(scrollYProgress, [0, 0.15], [1, 0]);
-  const heroScale = useTransform(scrollYProgress, [0, 0.15], [1, 0.95]);
+  const heroY = useTransform(scrollYProgress, [0, 0.2], [0, -80]);
   const [mounted, setMounted] = useState(false);
-
   useEffect(() => setMounted(true), []);
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] text-white overflow-x-hidden">
-      {/* ═══════════════════════════════════════════════════════════════
-          NAVBAR
-      ═══════════════════════════════════════════════════════════════ */}
-      <motion.nav
-        initial={{ y: -20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.5 }}
-        className="fixed top-0 left-0 right-0 z-50 border-b border-white/5 bg-[#0a0a0f]/80 backdrop-blur-xl"
-      >
-        <div className="mx-auto max-w-7xl flex items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-purple-600">
-              <BrainCircuitIcon className="h-4 w-4 text-white" />
-            </div>
-            <span className="text-lg font-bold">Jaido</span>
+    <div className="min-h-screen bg-[#08080d] text-white overflow-x-hidden selection:bg-violet-500/30">
+
+      {/* ── NAVBAR ─────────────────────────────────────────────────── */}
+      <motion.nav initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 }}
+        className="fixed top-0 left-0 right-0 z-50 border-b border-white/5 bg-[#08080d]/70 backdrop-blur-2xl">
+        <div className="mx-auto max-w-7xl flex items-center justify-between px-6 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <motion.div animate={{ rotate: [0, 5, -5, 0] }} transition={{ duration: 6, repeat: Infinity }}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 shadow-lg shadow-violet-500/20">
+              <BrainCircuitIcon className="h-4.5 w-4.5 text-white" />
+            </motion.div>
+            <span className="text-lg font-bold tracking-tight">Jaido</span>
+            <span className="text-[10px] text-violet-400 font-medium bg-violet-500/10 rounded-full px-2 py-0.5">AI</span>
           </div>
-          <div className="hidden md:flex items-center gap-8 text-sm text-white/60">
+          <div className="hidden md:flex items-center gap-8 text-[13px] text-white/50">
+            <a href="#how" className="hover:text-white transition-colors">Comment ça marche</a>
             <a href="#features" className="hover:text-white transition-colors">Fonctions</a>
-            <a href="#agents" className="hover:text-white transition-colors">IA Agents</a>
+            <a href="#demo" className="hover:text-white transition-colors">Démo</a>
             <a href="#pricing" className="hover:text-white transition-colors">Tarifs</a>
           </div>
           <div className="flex items-center gap-3">
-            <Link href="/fr/dashboard/admin-login" className="text-sm text-white/60 hover:text-white transition-colors">Connexion</Link>
-            <Link href="/fr/dashboard/admin-login" className="rounded-lg bg-gradient-to-r from-violet-500 to-purple-600 px-5 py-2 text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30 transition-all">
-              Commencer
+            <Link href="/fr/dashboard/admin-login" className="text-[13px] text-white/50 hover:text-white transition-colors hidden sm:block">Connexion</Link>
+            <Link href="/fr/dashboard/admin-login"
+              className="rounded-full bg-gradient-to-r from-violet-500 to-purple-600 px-5 py-2 text-[13px] font-semibold hover:shadow-lg hover:shadow-violet-500/25 transition-all hover:-translate-y-0.5">
+              Essai gratuit
             </Link>
           </div>
         </div>
       </motion.nav>
 
-      {/* ═══════════════════════════════════════════════════════════════
-          HERO SECTION — Super Agent Style
-      ═══════════════════════════════════════════════════════════════ */}
-      <motion.section style={{ opacity: heroOpacity, scale: heroScale }} className="relative min-h-screen flex items-center pt-20 overflow-hidden">
-        {/* Background */}
+      {/* ── HERO ───────────────────────────────────────────────────── */}
+      <section className="relative min-h-screen flex items-center pt-20 overflow-hidden">
         <div className="absolute inset-0">
-          <FloatingOrb size={500} color="rgba(139, 92, 246, 0.12)" x="5%" y="15%" delay={0} />
-          <FloatingOrb size={400} color="rgba(59, 130, 246, 0.08)" x="75%" y="5%" delay={2} />
-          <FloatingOrb size={300} color="rgba(236, 72, 153, 0.08)" x="60%" y="65%" delay={4} />
-          <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.015)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.015)_1px,transparent_1px)] bg-[size:80px_80px]" />
+          <Orb size={500} color="rgba(139,92,246,0.1)" x="0%" y="10%" delay={0} />
+          <Orb size={400} color="rgba(59,130,246,0.07)" x="70%" y="0%" delay={2} />
+          <Orb size={300} color="rgba(236,72,153,0.06)" x="50%" y="60%" delay={4} />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(139,92,246,0.05),transparent_70%)]" />
+          <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.01)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.01)_1px,transparent_1px)] bg-[size:80px_80px]" />
         </div>
 
-        <div className="relative z-10 mx-auto max-w-7xl px-6 w-full grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-          {/* LEFT — Text content */}
+        <motion.div style={{ y: heroY }} className="relative z-10 mx-auto max-w-7xl px-6 w-full grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+          {/* Left */}
           <div>
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8 }}
-              className="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-4 py-1.5 mb-6">
-              <SparklesIcon className="h-3.5 w-3.5 text-violet-400" />
-              <span className="text-xs font-medium text-violet-300">Votre Secrétaire IA</span>
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }}
+              className="inline-flex items-center gap-2 rounded-full border border-violet-500/20 bg-violet-500/5 px-4 py-1.5 mb-8">
+              <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ duration: 2, repeat: Infinity }}
+                className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="text-[11px] font-medium text-white/60">Votre secrétaire IA — toujours en ligne</span>
             </motion.div>
 
-            <motion.h1 initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1, duration: 0.8 }}
-              className="text-5xl sm:text-6xl lg:text-7xl font-bold leading-[0.95] tracking-tight mb-6">
-              <span className="block">Jaido</span>
-              <span className="block mt-2 bg-gradient-to-r from-violet-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
-                Super Agent
-              </span>
+            <motion.h1 initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8, duration: 0.8 }}
+              className="text-[3.2rem] sm:text-6xl lg:text-[4.5rem] font-bold leading-[1.05] tracking-tight mb-6">
+              Déléguez.{" "}
+              <br className="hidden sm:block" />
+              <Typewriter texts={["Automatisez.", "Simplifiez.", "Accélérez.", "Dominez."]} />
             </motion.h1>
 
-            <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.3 }}
-              className="max-w-lg text-lg text-white/50 mb-8 leading-relaxed">
-              Votre assistant IA qui gère votre entreprise 24/7. Chat, images, code, modération, facturation — déléguez tout.
+            <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.2 }}
+              className="max-w-lg text-base text-white/40 mb-10 leading-relaxed">
+              Jaido est votre assistant IA qui gère réunions, emails, tâches et workflows.
+              Il travaille 24/7, ne dort jamais et coûte moins qu&apos;un café par jour.
             </motion.p>
 
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.6 }}
-              className="flex flex-col sm:flex-row gap-4 mb-10">
-              <Link href="/fr/dashboard/admin-login" className="group flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-8 py-4 text-base font-bold shadow-2xl shadow-violet-500/25 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5">
-                Créer votre agent
-                <ArrowRightIcon className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.5 }}
+              className="flex flex-col sm:flex-row gap-3 mb-12">
+              <Link href="/fr/dashboard/admin-login"
+                className="group relative flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 px-8 py-3.5 text-sm font-bold shadow-2xl shadow-violet-500/20 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5 overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
+                <span className="relative">Commencer gratuitement</span>
+                <ArrowRightIcon className="relative h-4 w-4 group-hover:translate-x-1 transition-transform" />
               </Link>
-              <button className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-8 py-4 text-base font-medium hover:bg-white/10 transition-all">
-                <PlayIcon className="h-4 w-4" /> Voir la démo
+              <button className="flex items-center justify-center gap-2 rounded-full border border-white/10 px-8 py-3.5 text-sm font-medium hover:bg-white/5 transition-all">
+                <PlayIcon className="h-3.5 w-3.5" /> Voir en 2 min
               </button>
             </motion.div>
 
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 2 }}
-              className="flex gap-10 flex-wrap">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.8 }}
+              className="flex gap-8">
               {[
-                { value: 12847, suffix: "+", label: "Utilisateurs" },
-                { value: 99, suffix: ".9%", label: "Uptime" },
-                { value: 10, suffix: "", label: "Agents IA" },
-              ].map((stat, i) => (
-                <div key={i}>
-                  <p className="text-2xl font-bold text-white"><AnimatedCounter target={stat.value} suffix={stat.suffix} /></p>
-                  <p className="text-xs text-white/40 mt-1">{stat.label}</p>
+                { icon: UsersIcon, value: "12K+", label: "Utilisateurs" },
+                { icon: ZapIcon, value: "2M+", label: "Tâches auto." },
+                { icon: StarIcon, value: "4.9", label: "Note" },
+              ].map((s, i) => (
+                <div key={i} className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-lg bg-white/5 flex items-center justify-center">
+                    <s.icon className="h-3.5 w-3.5 text-white/40" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-white">{s.value}</p>
+                    <p className="text-[10px] text-white/30">{s.label}</p>
+                  </div>
                 </div>
               ))}
             </motion.div>
           </div>
 
-          {/* RIGHT — Super Agent Character */}
-          <div className="relative flex items-center justify-center lg:justify-end">
-            {/* Glow behind character */}
-            <motion.div
-              animate={{ scale: [1, 1.1, 1], opacity: [0.3, 0.5, 0.3] }}
-              transition={{ duration: 4, repeat: Infinity }}
-              className="absolute w-[500px] h-[500px] rounded-full bg-gradient-to-br from-violet-500/20 via-purple-500/15 to-pink-500/20 blur-3xl"
-            />
+          {/* Right — Holographic AI Agent */}
+          <div className="relative flex items-center justify-center">
+            <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.6, duration: 1.2, type: "spring" }}
+              className="relative">
 
-            {/* Character container */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.8, duration: 1, type: "spring" }}
-              className="relative"
-            >
-              {/* Orbiting ring */}
-              <motion.div
-                animate={{ rotate: 360 }}
-                transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-                className="absolute inset-[-40px] rounded-full border border-violet-500/10"
-              >
-                <div className="absolute -top-1.5 left-1/2 h-3 w-3 rounded-full bg-violet-500 shadow-lg shadow-violet-500/50" />
-                <div className="absolute -bottom-1.5 left-1/2 h-2 w-2 rounded-full bg-pink-500 shadow-lg shadow-pink-500/50" />
+              {/* Hologram base glow */}
+              <motion.div animate={{ scale: [1, 1.15, 1], opacity: [0.2, 0.4, 0.2] }} transition={{ duration: 5, repeat: Infinity }}
+                className="absolute inset-[-60px] rounded-full bg-gradient-to-br from-violet-500/15 via-purple-500/10 to-cyan-500/15 blur-3xl" />
+
+              {/* Hologram rings */}
+              <motion.div animate={{ rotate: 360 }} transition={{ duration: 25, repeat: Infinity, ease: "linear" }}
+                className="absolute inset-[-50px] rounded-full border border-violet-500/10">
+                <motion.div animate={{ scale: [1, 1.5, 1] }} transition={{ duration: 2, repeat: Infinity }}
+                  className="absolute -top-1 left-1/2 h-2.5 w-2.5 rounded-full bg-violet-400 shadow-lg shadow-violet-400/60" />
+              </motion.div>
+              <motion.div animate={{ rotate: -360 }} transition={{ duration: 18, repeat: Infinity, ease: "linear" }}
+                className="absolute inset-[-90px] rounded-full border border-cyan-500/5">
+                <motion.div animate={{ scale: [1, 1.5, 1] }} transition={{ duration: 2.5, repeat: Infinity }}
+                  className="absolute top-1/2 -right-1 h-2 w-2 rounded-full bg-pink-400 shadow-lg shadow-pink-400/60" />
               </motion.div>
 
-              {/* Second orbit */}
-              <motion.div
-                animate={{ rotate: -360 }}
-                transition={{ duration: 15, repeat: Infinity, ease: "linear" }}
-                className="absolute inset-[-70px] rounded-full border border-pink-500/5"
-              >
-                <div className="absolute top-1/2 -right-1.5 h-2.5 w-2.5 rounded-full bg-cyan-400 shadow-lg shadow-cyan-400/50" />
-              </motion.div>
+              {/* Main Agent — Floating */}
+              <motion.div animate={{ y: [0, -15, 0] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}>
 
-              {/* Main Agent Body */}
-              <motion.div
-                animate={{ y: [0, -12, 0] }}
-                transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                className="relative"
-              >
-                {/* Head + Body */}
-                <div className="relative w-72 h-80 flex flex-col items-center">
-                  {/* Head glow */}
-                  <div className="absolute top-8 w-40 h-40 rounded-full bg-gradient-to-br from-violet-500/30 to-purple-600/30 blur-2xl" />
+                {/* Head */}
+                <div className="relative w-72 h-[340px] flex flex-col items-center">
+                  {/* Face */}
+                  <div className="relative z-10">
+                    <div className="w-40 h-40 rounded-full bg-gradient-to-b from-[#12122a] to-[#0c0c1a] border border-violet-500/15 flex items-center justify-center shadow-2xl shadow-violet-500/10 relative overflow-hidden">
+                      {/* Ambient light */}
+                      <div className="absolute inset-0 bg-gradient-to-tr from-violet-500/5 via-transparent to-cyan-500/5" />
 
-                  {/* Head */}
-                  <motion.div className="relative z-10">
-                    {/* Face circle */}
-                    <div className="w-36 h-36 rounded-full bg-gradient-to-b from-[#1a1a2e] to-[#16162a] border-2 border-violet-500/20 flex items-center justify-center relative overflow-hidden shadow-2xl shadow-violet-500/20">
-                      {/* Inner glow */}
-                      <div className="absolute inset-0 bg-gradient-to-br from-violet-500/5 to-transparent" />
-
-                      {/* Visor / Eyes — Gradient glasses like ClickUp */}
-                      <motion.div
-                        animate={{ scale: [1, 1.02, 1] }}
-                        transition={{ duration: 2, repeat: Infinity }}
-                        className="relative w-28 h-12 rounded-2xl overflow-hidden"
-                        style={{ background: "linear-gradient(135deg, #f97316, #ec4899, #8b5cf6, #3b82f6)" }}
-                      >
-                        {/* Shine sweep */}
-                        <motion.div
-                          animate={{ x: ["-100%", "200%"] }}
-                          transition={{ duration: 3, repeat: Infinity, repeatDelay: 2 }}
-                          className="absolute inset-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent skew-x-12"
-                        />
+                      {/* Visor — Gradient glasses */}
+                      <motion.div animate={{ scale: [1, 1.02, 1] }} transition={{ duration: 3, repeat: Infinity }}
+                        className="relative w-[120px] h-[48px] rounded-2xl overflow-hidden shadow-xl shadow-purple-500/20"
+                        style={{ background: "linear-gradient(135deg, #f97316, #ec4899, #8b5cf6, #3b82f6, #06b6d4)" }}>
+                        {/* Shine */}
+                        <motion.div animate={{ x: ["-100%", "250%"] }} transition={{ duration: 3, repeat: Infinity, repeatDelay: 3, ease: "easeInOut" }}
+                          className="absolute inset-0 w-1/4 bg-gradient-to-r from-transparent via-white/50 to-transparent skew-x-12" />
                         {/* Eyes */}
-                        <div className="absolute inset-0 flex items-center justify-center gap-8">
-                          <motion.div
-                            animate={{ scale: [1, 1.2, 1] }}
-                            transition={{ duration: 3, repeat: Infinity, delay: 0.5 }}
-                            className="w-4 h-5 rounded-full bg-white/90 shadow-lg shadow-white/30"
-                          />
-                          <motion.div
-                            animate={{ scale: [1, 1.2, 1] }}
-                            transition={{ duration: 3, repeat: Infinity, delay: 0.7 }}
-                            className="w-4 h-5 rounded-full bg-white/90 shadow-lg shadow-white/30"
-                          />
+                        <div className="absolute inset-0 flex items-center justify-center gap-10">
+                          <motion.div animate={{ scale: [1, 1.3, 1], opacity: [0.8, 1, 0.8] }} transition={{ duration: 3, repeat: Infinity }}
+                            className="w-3.5 h-4 rounded-full bg-white shadow-lg shadow-white/50" />
+                          <motion.div animate={{ scale: [1, 1.3, 1], opacity: [0.8, 1, 0.8] }} transition={{ duration: 3, repeat: Infinity, delay: 0.2 }}
+                            className="w-3.5 h-4 rounded-full bg-white shadow-lg shadow-white/50" />
                         </div>
                       </motion.div>
+
+                      {/* Smile */}
+                      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 w-8 h-4 border-b-2 border-white/10 rounded-b-full" />
                     </div>
 
-                    {/* Antenna / top glow */}
-                    <motion.div
-                      animate={{ opacity: [0.5, 1, 0.5], scale: [0.8, 1, 0.8] }}
+                    {/* Top indicator */}
+                    <motion.div animate={{ opacity: [0.4, 1, 0.4], boxShadow: ["0 0 10px rgba(139,92,246,0.3)", "0 0 25px rgba(139,92,246,0.6)", "0 0 10px rgba(139,92,246,0.3)"] }}
                       transition={{ duration: 2, repeat: Infinity }}
-                      className="absolute -top-3 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-violet-400 shadow-xl shadow-violet-400/60 flex items-center justify-center"
-                    >
-                      <div className="w-2 h-2 rounded-full bg-white" />
+                      className="absolute -top-3 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-gradient-to-br from-violet-400 to-purple-500 flex items-center justify-center">
+                      <SparklesIcon className="h-3 w-3 text-white" />
                     </motion.div>
-                  </motion.div>
+                  </div>
+
+                  {/* Neck */}
+                  <div className="w-6 h-4 bg-gradient-to-b from-[#12122a] to-[#0e0e1e] -mt-1 z-0" />
 
                   {/* Body */}
-                  <div className="relative -mt-4 z-0">
-                    <div className="w-44 h-36 rounded-3xl bg-gradient-to-b from-[#1a1a2e] to-[#0f0f1a] border border-violet-500/15 flex items-center justify-center shadow-2xl">
-                      {/* Chest glow */}
-                      <motion.div
-                        animate={{ opacity: [0.3, 0.7, 0.3], scale: [0.9, 1.1, 0.9] }}
-                        transition={{ duration: 3, repeat: Infinity }}
-                        className="w-16 h-16 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-xl shadow-violet-500/40"
-                      >
-                        <BrainCircuitIcon className="h-8 w-8 text-white" />
+                  <div className="relative -mt-1 z-0">
+                    <div className="w-48 h-[150px] rounded-[2rem] bg-gradient-to-b from-[#12122a] to-[#0a0a14] border border-violet-500/10 flex items-start justify-center pt-6 shadow-2xl">
+                      {/* Chest core */}
+                      <motion.div animate={{ opacity: [0.5, 1, 0.5], scale: [0.95, 1.05, 0.95] }} transition={{ duration: 3, repeat: Infinity }}
+                        className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-xl shadow-violet-500/30">
+                        <BrainCircuitIcon className="h-7 w-7 text-white" />
                       </motion.div>
+                      {/* Body lines */}
+                      <div className="absolute bottom-4 left-6 right-6 space-y-1.5">
+                        <div className="h-px bg-gradient-to-r from-transparent via-violet-500/15 to-transparent" />
+                        <div className="h-px bg-gradient-to-r from-transparent via-violet-500/10 to-transparent" />
+                      </div>
                     </div>
 
                     {/* Arms */}
-                    <motion.div
-                      animate={{ rotate: [0, -8, 0, 8, 0] }}
-                      transition={{ duration: 4, repeat: Infinity }}
-                      className="absolute -left-8 top-4 w-8 h-24 rounded-full bg-gradient-to-b from-[#1a1a2e] to-[#16162a] border border-violet-500/10"
-                    />
-                    <motion.div
-                      animate={{ rotate: [0, 8, 0, -8, 0] }}
-                      transition={{ duration: 4, repeat: Infinity }}
-                      className="absolute -right-8 top-4 w-8 h-24 rounded-full bg-gradient-to-b from-[#1a1a2e] to-[#16162a] border border-violet-500/10"
-                    />
+                    <motion.div animate={{ rotate: [-3, 5, -3] }} transition={{ duration: 5, repeat: Infinity }}
+                      className="absolute -left-7 top-3 w-7 h-[90px] rounded-full bg-gradient-to-b from-[#12122a] to-[#0e0e1e] border border-violet-500/5" />
+                    <motion.div animate={{ rotate: [3, -5, 3] }} transition={{ duration: 5, repeat: Infinity }}
+                      className="absolute -right-7 top-3 w-7 h-[90px] rounded-full bg-gradient-to-b from-[#12122a] to-[#0e0e1e] border border-violet-500/5" />
                   </div>
+
+                  {/* "Super Agent" badge */}
+                  <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.5, type: "spring" }}
+                    className="absolute -top-8 left-1/2 -translate-x-1/2">
+                    <div className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-violet-500/20 to-purple-500/20 backdrop-blur-xl border border-violet-500/30 px-5 py-2 shadow-2xl shadow-violet-500/10">
+                      <BrainCircuitIcon className="h-3.5 w-3.5 text-violet-400" />
+                      <span className="text-[11px] font-bold bg-gradient-to-r from-violet-300 to-purple-300 bg-clip-text text-transparent">SUPER AGENT</span>
+                    </div>
+                  </motion.div>
                 </div>
 
-                {/* Badge: Super Agent */}
-                <motion.div
-                  initial={{ opacity: 0, scale: 0 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 1.5, type: "spring" }}
-                  className="absolute top-2 left-1/2 -translate-x-1/2 -translate-y-full"
-                >
-                  <div className="flex items-center gap-1.5 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 px-4 py-1.5 shadow-2xl">
-                    <BrainCircuitIcon className="h-3.5 w-3.5 text-violet-400" />
-                    <span className="text-xs font-bold text-white">Super Agent</span>
-                  </div>
-                </motion.div>
-              </motion.div>
+                {/* Floating capability tags */}
+                {mounted && [
+                  { emoji: "📅", label: "PLANNING", sub: "Auto", x: -155, y: 30, d: 0.3 },
+                  { emoji: "✉️", label: "EMAILS", sub: "Smart", x: -145, y: 130, d: 0.9 },
+                  { emoji: "⚡", label: "WORKFLOWS", sub: "24/7", x: -130, y: 230, d: 1.5 },
+                  { emoji: "🎨", label: "CRÉATIF", sub: "DALL-E", x: 95, y: 20, d: 0.5 },
+                  { emoji: "💬", label: "CHAT", sub: "GPT-4o", x: 105, y: 120, d: 1.1 },
+                  { emoji: "🔒", label: "SÉCURISÉ", sub: "99.9%", x: 85, y: 220, d: 1.7 },
+                ].map((tag, i) => (
+                  <motion.div key={i}
+                    initial={{ opacity: 0, x: tag.x > 0 ? 30 : -30 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: 1.8 + tag.d }}
+                    className="absolute" style={{ left: tag.x > 0 ? undefined : tag.x, right: tag.x > 0 ? undefined : undefined, top: tag.y, ...(tag.x > 0 ? { right: -tag.x } : { left: 140 + tag.x }) }}>
+                    <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity, delay: tag.d }}>
+                      <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] backdrop-blur border border-white/[0.06] px-3 py-2">
+                        <span className="text-base">{tag.emoji}</span>
+                        <div>
+                          <p className="text-[9px] font-bold text-white/70 tracking-wider">{tag.label}</p>
+                          <p className="text-[8px] text-white/30">{tag.sub}</p>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                ))}
 
-              {/* Floating Tags around character */}
-              {/* Left tags */}
-              <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 1.8 }}
-                className="absolute left-[-140px] top-[15%]">
-                <motion.div animate={{ y: [0, -5, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 0.2 }}>
-                  <div className="flex items-center gap-2 rounded-xl bg-white/5 backdrop-blur border border-white/10 px-3 py-2 shadow-xl">
-                    <span className="text-lg">💬</span>
-                    <div>
-                      <p className="text-[10px] font-bold text-white uppercase tracking-wider">AI CHAT</p>
-                      <p className="text-[9px] text-white/40">24/7</p>
-                    </div>
-                  </div>
-                  <svg className="absolute -right-6 top-1/2 -translate-y-1/2 w-6 h-px"><line x1="0" y1="0" x2="24" y2="0" stroke="rgba(139,92,246,0.3)" strokeDasharray="4 4" /></svg>
-                </motion.div>
+                {/* Sparkle particles */}
+                {mounted && [0,1,2,3,4,5,6,7].map(i => (
+                  <motion.div key={i}
+                    animate={{ y: [0, -30 - i*5, 0], opacity: [0, 0.6, 0], scale: [0.5, 1, 0.5] }}
+                    transition={{ duration: 2 + i*0.2, repeat: Infinity, delay: i*0.4 }}
+                    className="absolute" style={{ left: `${15 + i*10}%`, top: `${20 + (i%4)*18}%` }}>
+                    <SparklesIcon className="h-2.5 w-2.5 text-violet-400/40" />
+                  </motion.div>
+                ))}
               </motion.div>
-
-              <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.1 }}
-                className="absolute left-[-160px] top-[50%]">
-                <motion.div animate={{ y: [0, -5, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 0.8 }}>
-                  <div className="flex items-center gap-2 rounded-xl bg-white/5 backdrop-blur border border-white/10 px-3 py-2 shadow-xl">
-                    <span className="text-lg">🛡️</span>
-                    <div>
-                      <p className="text-[10px] font-bold text-white uppercase tracking-wider">SÉCURITÉ</p>
-                      <p className="text-[9px] text-white/40">99.9%</p>
-                    </div>
-                  </div>
-                </motion.div>
-              </motion.div>
-
-              <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.4 }}
-                className="absolute left-[-130px] bottom-[10%]">
-                <motion.div animate={{ y: [0, -5, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 1.4 }}>
-                  <div className="flex items-center gap-2 rounded-xl bg-white/5 backdrop-blur border border-white/10 px-3 py-2 shadow-xl">
-                    <span className="text-lg">⚡</span>
-                    <div>
-                      <p className="text-[10px] font-bold text-white uppercase tracking-wider">AUTOMATISE</p>
-                      <p className="text-[9px] text-white/40">Tout</p>
-                    </div>
-                  </div>
-                </motion.div>
-              </motion.div>
-
-              {/* Right tags */}
-              <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 1.9 }}
-                className="absolute right-[-150px] top-[10%]">
-                <motion.div animate={{ y: [0, -5, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 0.5 }}>
-                  <div className="flex items-center gap-2 rounded-xl bg-white/5 backdrop-blur border border-white/10 px-3 py-2 shadow-xl">
-                    <span className="text-lg">🎨</span>
-                    <div>
-                      <p className="text-[10px] font-bold text-white uppercase tracking-wider">IMAGES</p>
-                      <p className="text-[9px] text-white/40">DALL-E 3</p>
-                    </div>
-                  </div>
-                </motion.div>
-              </motion.div>
-
-              <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.2 }}
-                className="absolute right-[-140px] top-[45%]">
-                <motion.div animate={{ y: [0, -5, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 1.1 }}>
-                  <div className="flex items-center gap-2 rounded-xl bg-white/5 backdrop-blur border border-white/10 px-3 py-2 shadow-xl">
-                    <span className="text-lg">💻</span>
-                    <div>
-                      <p className="text-[10px] font-bold text-white uppercase tracking-wider">CODE</p>
-                      <p className="text-[9px] text-white/40">Codestral</p>
-                    </div>
-                  </div>
-                </motion.div>
-              </motion.div>
-
-              <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.5 }}
-                className="absolute right-[-160px] bottom-[15%]">
-                <motion.div animate={{ y: [0, -5, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 1.7 }}>
-                  <div className="flex items-center gap-2 rounded-xl bg-white/5 backdrop-blur border border-white/10 px-3 py-2 shadow-xl">
-                    <span className="text-lg">🌍</span>
-                    <div>
-                      <p className="text-[10px] font-bold text-white uppercase tracking-wider">TRADUIT</p>
-                      <p className="text-[9px] text-white/40">5 langues</p>
-                    </div>
-                  </div>
-                </motion.div>
-              </motion.div>
-
-              {/* Particle sparkles */}
-              {mounted && [0,1,2,3,4,5].map(i => (
-                <motion.div
-                  key={i}
-                  animate={{ y: [0, -40, 0], opacity: [0, 1, 0], x: [0, (i%2===0?1:-1)*20, 0] }}
-                  transition={{ duration: 2 + i*0.3, repeat: Infinity, delay: i*0.5 }}
-                  className="absolute"
-                  style={{ left: `${20 + i*12}%`, top: `${30 + (i%3)*20}%` }}
-                >
-                  <SparklesIcon className="h-3 w-3 text-violet-400/60" />
-                </motion.div>
-              ))}
             </motion.div>
           </div>
-        </div>
-
-        {/* Scroll indicator */}
-        <motion.div animate={{ y: [0, 8, 0] }} transition={{ duration: 2, repeat: Infinity }}
-          className="absolute bottom-8 left-1/2 -translate-x-1/2">
-          <ChevronDownIcon className="h-6 w-6 text-white/20" />
         </motion.div>
-      </motion.section>
 
-      {/* ═══════════════════════════════════════════════════════════════
-          FEATURES SECTION
-      ═══════════════════════════════════════════════════════════════ */}
-      <section id="features" className="relative py-32 px-6">
-        <div className="mx-auto max-w-7xl">
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            className="text-center mb-16"
-          >
-            <span className="text-violet-400 text-sm font-semibold tracking-wider uppercase">Fonctionnalités</span>
-            <h2 className="text-4xl lg:text-5xl font-bold mt-3 mb-4">Tout ce dont vous avez besoin</h2>
-            <p className="text-white/50 max-w-xl mx-auto">Une plateforme complète pour gérer votre entreprise avec l&apos;intelligence artificielle.</p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            <FeatureCard icon={MessageSquareIcon} title="AI Chat" description="Chatbot intelligent qui comprend le contexte et répond en plusieurs langues." color="bg-gradient-to-br from-blue-500 to-cyan-500" delay={0} />
-            <FeatureCard icon={ImageIcon} title="Génération d'Images" description="Créez des visuels uniques à partir de simples descriptions textuelles." color="bg-gradient-to-br from-pink-500 to-rose-500" delay={0.1} />
-            <FeatureCard icon={CodeIcon} title="Assistant Code" description="Aide au développement, debugging et refactoring avec l'IA." color="bg-gradient-to-br from-emerald-500 to-green-500" delay={0.2} />
-            <FeatureCard icon={ShieldCheckIcon} title="Modération IA" description="Détection automatique de spam, contenu toxique et NSFW." color="bg-gradient-to-br from-red-500 to-orange-500" delay={0.3} />
-            <FeatureCard icon={GlobeIcon} title="Traduction Multi-langues" description="Traduction instantanée entre FR, EN, AR, ES, DE." color="bg-gradient-to-br from-indigo-500 to-blue-500" delay={0.4} />
-            <FeatureCard icon={ZapIcon} title="Automatisations" description="Workflows intelligents qui s'exécutent automatiquement." color="bg-gradient-to-br from-amber-500 to-orange-500" delay={0.5} />
-            <FeatureCard icon={BarChart3Icon} title="Analytics Temps Réel" description="Tableaux de bord avec KPIs, graphiques et alertes." color="bg-gradient-to-br from-violet-500 to-purple-500" delay={0.6} />
-            <FeatureCard icon={UsersIcon} title="Gestion d'Équipe" description="Rôles, permissions et collaboration en temps réel." color="bg-gradient-to-br from-cyan-500 to-teal-500" delay={0.7} />
-            <FeatureCard icon={LockIcon} title="Sécurité Enterprise" description="2FA, IP whitelist, audit logs et conformité RGPD." color="bg-gradient-to-br from-slate-500 to-gray-600" delay={0.8} />
-          </div>
-        </div>
+        <motion.div animate={{ y: [0, 8, 0] }} transition={{ duration: 2, repeat: Infinity }}
+          className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
+          <span className="text-[10px] text-white/20">Scroll</span>
+          <ChevronDownIcon className="h-4 w-4 text-white/20" />
+        </motion.div>
       </section>
 
-      {/* ═══════════════════════════════════════════════════════════════
-          AI AGENTS SECTION (inspired by ClickUp Super Agent)
-      ═══════════════════════════════════════════════════════════════ */}
-      <section id="agents" className="relative py-32 px-6 overflow-hidden">
-        {/* Background glow */}
-        <div className="absolute inset-0">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full bg-violet-500/5 blur-3xl" />
+      {/* ── HOW IT WORKS ───────────────────────────────────────────── */}
+      <Section id="how" className="py-32 px-6">
+        <div className="mx-auto max-w-5xl text-center mb-16">
+          <span className="text-violet-400 text-xs font-semibold tracking-[0.2em] uppercase">Comment ça marche</span>
+          <h2 className="text-4xl lg:text-5xl font-bold mt-4 mb-4">Trois étapes. C&apos;est tout.</h2>
+          <p className="text-white/40 max-w-lg mx-auto">Pas de configuration complexe. Parlez à Jaido comme à un collègue.</p>
         </div>
+        <div className="mx-auto max-w-4xl grid grid-cols-1 gap-8 md:grid-cols-3">
+          {[
+            { step: "01", icon: MousePointerClickIcon, title: "Demandez", desc: "Dites ce que vous voulez en langage naturel. Jaido comprend le contexte.", color: "from-blue-500 to-cyan-500" },
+            { step: "02", icon: BrainCircuitIcon, title: "L'IA agit", desc: "Jaido exécute : emails, planning, rapports, modération, code.", color: "from-violet-500 to-purple-500" },
+            { step: "03", icon: CheckIcon, title: "C'est fait", desc: "Résultat livré en secondes. Vous validez ou l'IA continue.", color: "from-emerald-500 to-green-500" },
+          ].map((item, i) => (
+            <motion.div key={i} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.15 }}
+              className="relative text-center group">
+              <div className={`mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${item.color} shadow-lg group-hover:scale-110 transition-transform`}>
+                <item.icon className="h-7 w-7 text-white" />
+              </div>
+              <span className="text-[10px] font-bold text-white/20 tracking-widest">{item.step}</span>
+              <h3 className="text-xl font-bold mt-1 mb-2 text-white">{item.title}</h3>
+              <p className="text-sm text-white/40 leading-relaxed">{item.desc}</p>
+              {i < 2 && <div className="hidden md:block absolute top-8 -right-4 w-8 border-t border-dashed border-white/10" />}
+            </motion.div>
+          ))}
+        </div>
+      </Section>
 
+      {/* ── FEATURES ───────────────────────────────────────────────── */}
+      <Section id="features" className="py-32 px-6 relative">
+        <div className="absolute inset-0"><Orb size={400} color="rgba(139,92,246,0.06)" x="80%" y="20%" delay={1} /></div>
         <div className="relative mx-auto max-w-7xl">
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            className="text-center mb-16"
-          >
-            <span className="text-emerald-400 text-sm font-semibold tracking-wider uppercase">Super Agents</span>
-            <h2 className="text-4xl lg:text-5xl font-bold mt-3 mb-4">
-              10 agents IA
-              <span className="bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent"> travaillent pour vous</span>
-            </h2>
-            <p className="text-white/50 max-w-xl mx-auto">Chaque agent est spécialisé, entraîné et optimisé pour sa tâche. Ils ne dorment jamais.</p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            <AgentCard name="Chat" role="Assistant conversationnel" gradient="from-blue-500 to-cyan-500" icon={MessageSquareIcon} stats="3 420 req/jour" delay={0} />
-            <AgentCard name="Vision" role="Génération d'images" gradient="from-pink-500 to-rose-500" icon={ImageIcon} stats="450 images/jour" delay={0.1} />
-            <AgentCard name="Guard" role="Modération contenu" gradient="from-red-500 to-orange-500" icon={ShieldCheckIcon} stats="99.9% précision" delay={0.2} />
-            <AgentCard name="Coder" role="Assistant développeur" gradient="from-emerald-500 to-green-500" icon={CodeIcon} stats="780 assists/jour" delay={0.3} />
-            <AgentCard name="Lingua" role="Traduction multi-langues" gradient="from-indigo-500 to-violet-500" icon={GlobeIcon} stats="5 langues" delay={0.4} />
+          <div className="text-center mb-16">
+            <span className="text-pink-400 text-xs font-semibold tracking-[0.2em] uppercase">Superpowers</span>
+            <h2 className="text-4xl lg:text-5xl font-bold mt-4 mb-4">Tout ce que fait votre agent</h2>
           </div>
-
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 mt-6">
-            <AgentCard name="Scan" role="Détection de spam" gradient="from-amber-500 to-orange-500" icon={ActivityIcon} stats="4 200 scans/jour" delay={0.5} />
-            <AgentCard name="Summary" role="Résumé de documents" gradient="from-violet-500 to-purple-500" icon={FileTextIcon} stats="180 docs/jour" delay={0.6} />
-            <AgentCard name="Embed" role="Vectorisation RAG" gradient="from-orange-500 to-red-500" icon={DatabaseIcon} stats="8 900 vec/jour" delay={0.7} />
-            <AgentCard name="Voice" role="Texte vers voix" gradient="from-teal-500 to-emerald-500" icon={BellIcon} stats="HD Quality" delay={0.8} />
-            <AgentCard name="Mail" role="Rédaction d'emails" gradient="from-cyan-500 to-blue-500" icon={CalendarIcon} stats="Ton adaptatif" delay={0.9} />
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════════════════
-          SOCIAL PROOF
-      ═══════════════════════════════════════════════════════════════ */}
-      <section className="py-20 px-6 border-t border-white/5">
-        <div className="mx-auto max-w-5xl">
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            className="grid grid-cols-2 gap-8 sm:grid-cols-4 text-center"
-          >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { value: 12847, label: "Utilisateurs", suffix: "+" },
-              { value: 2, label: "Requêtes IA", suffix: "M+" },
-              { value: 156, label: "Entreprises", suffix: "+" },
-              { value: 99, label: "Satisfaction", suffix: "%" },
-            ].map((stat, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1 }}
-              >
-                <p className="text-3xl lg:text-4xl font-bold bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">
-                  <AnimatedCounter target={stat.value} suffix={stat.suffix} />
-                </p>
-                <p className="text-sm text-white/40 mt-2">{stat.label}</p>
+              { icon: CalendarIcon, title: "Planning intelligent", desc: "Planifie réunions, détecte les conflits, envoie les invitations.", color: "bg-gradient-to-br from-blue-500 to-cyan-500" },
+              { icon: MailIcon, title: "Emails automatiques", desc: "Rédige, envoie et trie vos emails. Ton professionnel adapté.", color: "bg-gradient-to-br from-emerald-500 to-teal-500" },
+              { icon: Wand2Icon, title: "Automatisations", desc: "Workflows sans code. If this then that, mais en 100x plus puissant.", color: "bg-gradient-to-br from-violet-500 to-purple-500" },
+              { icon: MessageSquareIcon, title: "Chat IA avancé", desc: "GPT-4o, Claude, Mistral — le meilleur modèle pour chaque tâche.", color: "bg-gradient-to-br from-amber-500 to-orange-500" },
+              { icon: ImageIcon, title: "Génération d'images", desc: "DALL-E 3 intégré. Créez des visuels en une phrase.", color: "bg-gradient-to-br from-pink-500 to-rose-500" },
+              { icon: CodeIcon, title: "Assistant code", desc: "Debug, refactor, explique. Codestral et GPT-4o à votre service.", color: "bg-gradient-to-br from-green-500 to-emerald-500" },
+              { icon: ShieldCheckIcon, title: "Modération IA", desc: "Détecte spam, contenu toxique et NSFW automatiquement.", color: "bg-gradient-to-br from-red-500 to-orange-500" },
+              { icon: GlobeIcon, title: "Multi-langues", desc: "FR, EN, AR, ES, DE — traduction instantanée bidirectionnelle.", color: "bg-gradient-to-br from-indigo-500 to-blue-500" },
+            ].map((f, i) => (
+              <motion.div key={i} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.05 }}
+                className="group rounded-2xl border border-white/[0.06] bg-white/[0.02] p-5 hover:bg-white/[0.05] transition-all duration-300 hover:-translate-y-1">
+                <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${f.color} mb-3 group-hover:scale-110 transition-transform`}>
+                  <f.icon className="h-5 w-5 text-white" />
+                </div>
+                <h4 className="font-semibold text-white text-sm mb-1">{f.title}</h4>
+                <p className="text-xs text-white/40 leading-relaxed">{f.desc}</p>
               </motion.div>
             ))}
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════════════════════════
-          PRICING SECTION
-      ═══════════════════════════════════════════════════════════════ */}
-      <section id="pricing" className="relative py-32 px-6">
-        <div className="mx-auto max-w-6xl">
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            className="text-center mb-16"
-          >
-            <span className="text-amber-400 text-sm font-semibold tracking-wider uppercase">Tarifs</span>
-            <h2 className="text-4xl lg:text-5xl font-bold mt-3 mb-4">Simple et transparent</h2>
-            <p className="text-white/50 max-w-xl mx-auto">Pas de frais cachés. Commencez gratuitement et évoluez selon vos besoins.</p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-            <PricingCard name="Free" price="0€" delay={0} features={["150 requêtes AI/mois", "1 workspace", "0.5 Go stockage", "Chat Assistant"]} />
-            <PricingCard name="Starter" price="9€" delay={0.1} features={["3 000 requêtes AI/mois", "3 workspaces", "5 Go stockage", "5 Agents IA", "Support email"]} />
-            <PricingCard name="Pro" price="29€" delay={0.2} popular features={["Requêtes AI illimitées", "10 workspaces", "25 Go stockage", "10 Agents IA", "Support prioritaire", "API Access"]} />
-            <PricingCard name="Enterprise" price="Sur devis" delay={0.3} features={["Tout illimité", "Workspaces illimités", "100 Go stockage", "Agents personnalisés", "SLA 99.99%", "Account Manager"]} />
           </div>
         </div>
-      </section>
+      </Section>
 
-      {/* ═══════════════════════════════════════════════════════════════
-          FINAL CTA
-      ═══════════════════════════════════════════════════════════════ */}
-      <section className="relative py-32 px-6 overflow-hidden">
+      {/* ── AI DEMO ────────────────────────────────────────────────── */}
+      <Section id="demo" className="py-32 px-6 relative">
+        <div className="absolute inset-0"><Orb size={350} color="rgba(16,185,129,0.05)" x="10%" y="30%" delay={3} /></div>
+        <div className="relative mx-auto max-w-5xl">
+          <div className="text-center mb-16">
+            <span className="text-emerald-400 text-xs font-semibold tracking-[0.2em] uppercase">En action</span>
+            <h2 className="text-4xl lg:text-5xl font-bold mt-4 mb-4">Voyez votre agent travailler</h2>
+            <p className="text-white/40 max-w-md mx-auto">Une conversation réelle. Demandez. L&apos;IA exécute en temps réel.</p>
+          </div>
+          <AiDemoSection />
+        </div>
+      </Section>
+
+      {/* ── TESTIMONIALS ───────────────────────────────────────────── */}
+      <Section className="py-32 px-6">
+        <div className="mx-auto max-w-6xl">
+          <div className="text-center mb-16">
+            <span className="text-amber-400 text-xs font-semibold tracking-[0.2em] uppercase">Témoignages</span>
+            <h2 className="text-4xl lg:text-5xl font-bold mt-4 mb-4">Ils nous font confiance</h2>
+          </div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            <TestimonialCard name="Sofia Martin" role="CEO @ TechVibe" text="Jaido a remplacé 3 outils. Mon équipe gagne 2h par jour. L'IA de modération est incroyable." delay={0} />
+            <TestimonialCard name="Karim Benzaoui" role="CTO @ DataFlow" text="L'assistant code est bluffant. Il comprend notre codebase et propose des refactors pertinents." delay={0.1} />
+            <TestimonialCard name="Nadia Boukhris" role="Head of Ops @ ScaleUp" text="Les automatisations ont transformé nos processus. Ce qui prenait 3h se fait en 3 secondes." delay={0.2} />
+          </div>
+        </div>
+      </Section>
+
+      {/* ── PRICING ────────────────────────────────────────────────── */}
+      <Section id="pricing" className="py-32 px-6 relative">
+        <div className="mx-auto max-w-5xl">
+          <div className="text-center mb-16">
+            <span className="text-cyan-400 text-xs font-semibold tracking-[0.2em] uppercase">Tarifs</span>
+            <h2 className="text-4xl lg:text-5xl font-bold mt-4 mb-4">Moins qu&apos;un café par jour</h2>
+          </div>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {[
+              { name: "Starter", price: "9€", features: ["3 000 requêtes AI/mois", "3 workspaces", "5 Agents IA", "5 Go stockage", "Support email"], popular: false },
+              { name: "Pro", price: "29€", features: ["Requêtes illimitées", "10 workspaces", "10 Agents IA", "25 Go stockage", "Support prioritaire", "API Access"], popular: true },
+              { name: "Enterprise", price: "99€", features: ["Tout illimité", "Workspaces illimités", "Agents personnalisés", "100 Go stockage", "SLA 99.99%", "Account Manager"], popular: false },
+            ].map((plan, i) => (
+              <motion.div key={i} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.1 }}
+                className={`relative rounded-2xl border p-8 ${plan.popular ? "border-violet-500/40 bg-gradient-to-b from-violet-500/10 to-transparent scale-[1.02]" : "border-white/[0.06] bg-white/[0.02]"}`}>
+                {plan.popular && <div className="absolute -top-3 left-1/2 -translate-x-1/2"><span className="rounded-full bg-gradient-to-r from-violet-500 to-purple-500 px-4 py-1 text-[10px] font-bold text-white shadow-lg shadow-violet-500/20">Populaire</span></div>}
+                <h3 className="text-xl font-bold text-white">{plan.name}</h3>
+                <div className="mt-3 mb-6"><span className="text-4xl font-bold text-white">{plan.price}</span><span className="text-white/40 text-sm">/mois</span></div>
+                <ul className="space-y-3 mb-8">
+                  {plan.features.map((f, j) => <li key={j} className="flex items-center gap-2 text-sm text-white/60"><CheckIcon className="h-4 w-4 text-emerald-400 flex-shrink-0" />{f}</li>)}
+                </ul>
+                <Link href="/fr/dashboard/admin-login" className={`block text-center rounded-full py-3 text-sm font-bold transition-all ${plan.popular ? "bg-gradient-to-r from-violet-500 to-purple-500 text-white hover:shadow-lg hover:shadow-violet-500/25" : "bg-white/5 text-white hover:bg-white/10"}`}>
+                  Commencer
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </Section>
+
+      {/* ── FINAL CTA ──────────────────────────────────────────────── */}
+      <Section className="py-32 px-6 relative overflow-hidden">
         <div className="absolute inset-0">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-gradient-to-r from-violet-500/20 to-pink-500/20 blur-3xl" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full bg-gradient-to-r from-violet-500/15 to-pink-500/15 blur-3xl" />
         </div>
         <div className="relative mx-auto max-w-3xl text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-          >
-            <motion.div
-              animate={{ rotate: [0, 5, -5, 0] }}
-              transition={{ duration: 4, repeat: Infinity }}
-              className="inline-flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 mb-8 shadow-2xl shadow-violet-500/30"
-            >
-              <RocketIcon className="h-10 w-10 text-white" />
-            </motion.div>
-            <h2 className="text-4xl lg:text-5xl font-bold mb-4">Prêt à transformer votre entreprise ?</h2>
-            <p className="text-white/50 text-lg mb-8">Rejoignez les 12 000+ entreprises qui utilisent Jaido pour automatiser leur quotidien.</p>
-            <Link href="/fr/dashboard/admin-login" className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-10 py-4 text-lg font-bold shadow-2xl shadow-violet-500/25 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5">
-              Commencer maintenant
-              <ArrowRightIcon className="h-5 w-5" />
-            </Link>
+          <motion.div animate={{ rotate: [0, 3, -3, 0] }} transition={{ duration: 5, repeat: Infinity }}
+            className="inline-flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-violet-500 to-purple-600 mb-8 shadow-2xl shadow-violet-500/30">
+            <RocketIcon className="h-9 w-9 text-white" />
           </motion.div>
+          <h2 className="text-4xl lg:text-5xl font-bold mb-4">Votre agent vous attend</h2>
+          <p className="text-white/40 text-lg mb-8 max-w-md mx-auto">Rejoignez 12 000+ professionnels qui ont délégué leur quotidien à l&apos;IA.</p>
+          <Link href="/fr/dashboard/admin-login"
+            className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 px-10 py-4 text-lg font-bold shadow-2xl shadow-violet-500/20 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5">
+            Créer mon agent gratuitement
+            <ArrowRightIcon className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
+          </Link>
         </div>
-      </section>
+      </Section>
 
-      {/* ═══════════════════════════════════════════════════════════════
-          FOOTER
-      ═══════════════════════════════════════════════════════════════ */}
-      <footer className="border-t border-white/5 py-12 px-6">
+      {/* ── FOOTER ─────────────────────────────────────────────────── */}
+      <footer className="border-t border-white/5 py-10 px-6">
         <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-purple-600">
               <BrainCircuitIcon className="h-3.5 w-3.5 text-white" />
             </div>
-            <span className="font-bold">Jaido</span>
-            <span className="text-white/30 text-sm ml-2">© 2026</span>
+            <span className="font-bold text-sm">Jaido</span>
+            <span className="text-white/20 text-xs">© 2026</span>
           </div>
-          <div className="flex items-center gap-6 text-sm text-white/40">
+          <div className="flex items-center gap-6 text-xs text-white/30">
             <a href="#" className="hover:text-white transition-colors">Confidentialité</a>
             <a href="#" className="hover:text-white transition-colors">CGU</a>
             <a href="#" className="hover:text-white transition-colors">Contact</a>
+            <a href="#" className="hover:text-white transition-colors">Blog</a>
           </div>
         </div>
       </footer>

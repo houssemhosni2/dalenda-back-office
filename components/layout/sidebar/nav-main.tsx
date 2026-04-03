@@ -133,6 +133,13 @@ export const navItems: NavGroup[] = [
         newTab: true
       },
       {
+        title: "Landing V2",
+        titleKey: "nav.landing_v2",
+        href: "/dashboard/landing-v2",
+        icon: SparklesIcon,
+        newTab: true
+      },
+      {
         title: "Admin Support",
         titleKey: "nav.admin_support",
         href: "/dashboard/admin-support",
