@@ -423,30 +423,66 @@ export default function LandingPageV2() {
                 </div>
 
                 {/* Floating capability tags */}
-                {mounted && [
-                  { emoji: "📅", label: "PLANNING", sub: "Auto", x: -155, y: 30, d: 0.3 },
-                  { emoji: "✉️", label: "EMAILS", sub: "Smart", x: -145, y: 130, d: 0.9 },
-                  { emoji: "⚡", label: "WORKFLOWS", sub: "24/7", x: -130, y: 230, d: 1.5 },
-                  { emoji: "🎨", label: "CRÉATIF", sub: "DALL-E", x: 95, y: 20, d: 0.5 },
-                  { emoji: "💬", label: "CHAT", sub: "GPT-4o", x: 105, y: 120, d: 1.1 },
-                  { emoji: "🔒", label: "SÉCURISÉ", sub: "99.9%", x: 85, y: 220, d: 1.7 },
-                ].map((tag, i) => (
-                  <motion.div key={i}
-                    initial={{ opacity: 0, x: tag.x > 0 ? 30 : -30 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 1.8 + tag.d }}
-                    className="absolute" style={{ left: tag.x > 0 ? undefined : tag.x, right: tag.x > 0 ? undefined : undefined, top: tag.y, ...(tag.x > 0 ? { right: -tag.x } : { left: 140 + tag.x }) }}>
-                    <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity, delay: tag.d }}>
-                      <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] backdrop-blur border border-white/[0.06] px-3 py-2">
-                        <span className="text-base">{tag.emoji}</span>
-                        <div>
-                          <p className="text-[9px] font-bold text-white/70 tracking-wider">{tag.label}</p>
-                          <p className="text-[8px] text-white/30">{tag.sub}</p>
+                {mounted && (
+                  <>
+                    {/* Left tags */}
+                    <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.1 }}
+                      className="absolute" style={{ left: -15, top: 30 }}>
+                      <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 0.3 }}>
+                        <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] backdrop-blur border border-white/[0.06] px-3 py-2">
+                          <span className="text-base">{"📅"}</span>
+                          <div><p className="text-[9px] font-bold text-white/70 tracking-wider">PLANNING</p><p className="text-[8px] text-white/30">Auto</p></div>
                         </div>
-                      </div>
+                      </motion.div>
                     </motion.div>
-                  </motion.div>
-                ))}
+                    <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.4 }}
+                      className="absolute" style={{ left: -5, top: 130 }}>
+                      <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 0.9 }}>
+                        <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] backdrop-blur border border-white/[0.06] px-3 py-2">
+                          <span className="text-base">{"✉️"}</span>
+                          <div><p className="text-[9px] font-bold text-white/70 tracking-wider">EMAILS</p><p className="text-[8px] text-white/30">Smart</p></div>
+                        </div>
+                      </motion.div>
+                    </motion.div>
+                    <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.7 }}
+                      className="absolute" style={{ left: 10, top: 230 }}>
+                      <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 1.5 }}>
+                        <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] backdrop-blur border border-white/[0.06] px-3 py-2">
+                          <span className="text-base">{"⚡"}</span>
+                          <div><p className="text-[9px] font-bold text-white/70 tracking-wider">WORKFLOWS</p><p className="text-[8px] text-white/30">24/7</p></div>
+                        </div>
+                      </motion.div>
+                    </motion.div>
+                    {/* Right tags */}
+                    <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.2 }}
+                      className="absolute" style={{ right: -15, top: 20 }}>
+                      <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 0.5 }}>
+                        <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] backdrop-blur border border-white/[0.06] px-3 py-2">
+                          <span className="text-base">{"🎨"}</span>
+                          <div><p className="text-[9px] font-bold text-white/70 tracking-wider">CRÉATIF</p><p className="text-[8px] text-white/30">DALL-E</p></div>
+                        </div>
+                      </motion.div>
+                    </motion.div>
+                    <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.5 }}
+                      className="absolute" style={{ right: -5, top: 120 }}>
+                      <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 1.1 }}>
+                        <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] backdrop-blur border border-white/[0.06] px-3 py-2">
+                          <span className="text-base">{"💬"}</span>
+                          <div><p className="text-[9px] font-bold text-white/70 tracking-wider">CHAT</p><p className="text-[8px] text-white/30">GPT-4o</p></div>
+                        </div>
+                      </motion.div>
+                    </motion.div>
+                    <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 2.8 }}
+                      className="absolute" style={{ right: 10, top: 220 }}>
+                      <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 3, repeat: Infinity, delay: 1.7 }}>
+                        <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] backdrop-blur border border-white/[0.06] px-3 py-2">
+                          <span className="text-base">{"🔒"}</span>
+                          <div><p className="text-[9px] font-bold text-white/70 tracking-wider">SÉCURISÉ</p><p className="text-[8px] text-white/30">99.9%</p></div>
+                        </div>
+                      </motion.div>
+                    </motion.div>
+                  </>
+                )}
 
                 {/* Sparkle particles */}
                 {mounted && [0,1,2,3,4,5,6,7].map(i => (
