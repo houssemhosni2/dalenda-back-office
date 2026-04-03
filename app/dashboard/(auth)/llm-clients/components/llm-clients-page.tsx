@@ -33,6 +33,16 @@ import {
   MessageSquareIcon,
   CodeIcon,
   LayersIcon,
+  GitBranchIcon,
+  CircleCheckIcon,
+  CircleXIcon,
+  OctagonXIcon,
+  ArrowRightIcon,
+  ScanIcon,
+  BookOpenIcon,
+  MailIcon,
+  MicIcon,
+  ShieldCheckIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -126,7 +136,6 @@ function SortBtn({ label, sortKey, current, dir, onSort }: { label: string; sort
 // ─── Form Modal ───────────────────────────────────────────────────────────────
 
 function ClientFormModal({ client, onSave, onClose }: { client?: LlmClient; onSave: (data: Partial<LlmClient>) => void; onClose: () => void }) {
-  const [name, setName] = useState(client?.name ?? "");
   const [model, setModel] = useState(client?.model ?? "");
   const [provider, setProvider] = useState(client?.provider ?? "OpenAI");
   const [endpoint, setEndpoint] = useState(client?.endpoint ?? "");
@@ -141,10 +150,6 @@ function ClientFormModal({ client, onSave, onClose }: { client?: LlmClient; onSa
         </div>
         <div className="p-6 space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="text-xs font-medium text-muted-foreground">Nom *</label>
-              <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Jaido AI Chat" className="mt-1" />
-            </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground">Provider</label>
               <Select value={provider} onValueChange={setProvider}>
@@ -171,8 +176,10 @@ function ClientFormModal({ client, onSave, onClose }: { client?: LlmClient; onSa
         <div className="flex justify-end gap-3 border-t px-6 py-4">
           <Button variant="outline" onClick={onClose}>Annuler</Button>
           <Button onClick={() => {
-            if (!name.trim() || !model.trim()) { toast.error("Nom et modèle requis"); return; }
-            onSave({ name, model, provider, providerColor: providerColors[provider] || "from-slate-500 to-slate-600", endpoint, apiKey });
+            const m = model.trim();
+            if (!m) { toast.error("Le modèle est requis"); return; }
+            const autoName = `${provider} — ${m}`;
+            onSave({ name: autoName, model: m, provider, providerColor: providerColors[provider] || "from-slate-500 to-slate-600", endpoint, apiKey });
           }} className="gap-1"><CheckIcon className="h-4 w-4" /> {client ? "Enregistrer" : "Créer"}</Button>
         </div>
       </motion.div>
@@ -182,7 +189,169 @@ function ClientFormModal({ client, onSave, onClose }: { client?: LlmClient; onSa
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
+// ─── Logs Data ────────────────────────────────────────────────────────────────
+
+interface AiLog {
+  id: string;
+  timestamp: string;
+  agent: string;
+  agentIcon: React.ElementType;
+  agentColor: string;
+  user: string;
+  model: string;
+  tokens: number;
+  latency: string;
+  cost: string;
+  status: "success" | "error" | "blocked";
+  message: string;
+}
+
+const logsData: AiLog[] = [
+  { id: "log-1", timestamp: "14:32:15", agent: "Chat Assistant", agentIcon: MessageSquareIcon, agentColor: "text-blue-500", user: "Toby Belhome", model: "gpt-4o", tokens: 1240, latency: "320ms", cost: "$0.004", status: "success", message: "Conversation: aide sur la configuration d'automatisation" },
+  { id: "log-2", timestamp: "14:31:50", agent: "Spam Detector", agentIcon: ScanIcon, agentColor: "text-amber-500", user: "Hugo Petit", model: "mistral-small", tokens: 180, latency: "95ms", cost: "$0.0001", status: "success", message: "Post analysé — score: 0.02 (OK)" },
+  { id: "log-3", timestamp: "14:31:22", agent: "Image Generator", agentIcon: ImageIcon, agentColor: "text-pink-500", user: "Sofia Martin", model: "dall-e-3", tokens: 0, latency: "3.8s", cost: "$0.04", status: "success", message: "Image générée: 'Futuristic office design'" },
+  { id: "log-4", timestamp: "14:30:45", agent: "Moderation", agentIcon: ShieldCheckIcon, agentColor: "text-red-500", user: "Anonyme", model: "mistral-small", tokens: 210, latency: "88ms", cost: "$0.0001", status: "blocked", message: "Contenu bloqué — toxicité: 0.92 (haine)" },
+  { id: "log-5", timestamp: "14:29:30", agent: "Translation", agentIcon: GlobeIcon, agentColor: "text-indigo-500", user: "Karim Benzaoui", model: "llama-3.1-70b", tokens: 450, latency: "78ms", cost: "$0.0002", status: "success", message: "Traduction FR→EN: document marketing (450 tokens)" },
+  { id: "log-6", timestamp: "14:28:10", agent: "Code Assistant", agentIcon: CodeIcon, agentColor: "text-emerald-500", user: "Mattias Renard", model: "codestral", tokens: 2340, latency: "210ms", cost: "$0.003", status: "success", message: "Aide code: refactoring composant React" },
+  { id: "log-7", timestamp: "14:27:00", agent: "Chat Assistant", agentIcon: MessageSquareIcon, agentColor: "text-blue-500", user: "Nadia Boukhris", model: "gpt-4o", tokens: 890, latency: "280ms", cost: "$0.003", status: "error", message: "Erreur: timeout — requête annulée après 30s" },
+  { id: "log-8", timestamp: "14:26:30", agent: "Embedding", agentIcon: LayersIcon, agentColor: "text-orange-500", user: "Système", model: "text-embedding-3-large", tokens: 8192, latency: "42ms", cost: "$0.0008", status: "success", message: "Vectorisation: 15 documents (batch)" },
+  { id: "log-9", timestamp: "14:25:15", agent: "Spam Detector", agentIcon: ScanIcon, agentColor: "text-amber-500", user: "Anonyme", model: "mistral-small", tokens: 195, latency: "102ms", cost: "$0.0001", status: "success", message: "Post flaggé — score: 0.81 → masqué automatiquement" },
+  { id: "log-10", timestamp: "14:24:00", agent: "Summarizer", agentIcon: BookOpenIcon, agentColor: "text-violet-500", user: "Sofia Martin", model: "gpt-4o", tokens: 3200, latency: "1.9s", cost: "$0.01", status: "success", message: "Résumé: rapport-q4-2025.pdf (24 pages → 12 bullet points)" },
+];
+
+// ─── Routing Data ─────────────────────────────────────────────────────────────
+
+interface RoutingRule {
+  id: string;
+  name: string;
+  condition: string;
+  action: string;
+  isActive: boolean;
+  priority: number;
+  triggers: number;
+}
+
+const initialRouting: RoutingRule[] = [
+  { id: "rt-1", name: "Fallback OpenAI → Anthropic", condition: "Si OpenAI est down ou latence > 5s", action: "Basculer vers Claude Sonnet 4", isActive: true, priority: 1, triggers: 12 },
+  { id: "rt-2", name: "Fallback Anthropic → Groq", condition: "Si Anthropic est down", action: "Basculer vers Llama 3.1 70B (Groq)", isActive: true, priority: 2, triggers: 3 },
+  { id: "rt-3", name: "Plan Free → Modèle léger", condition: "Si utilisateur plan Free", action: "Router vers Mistral Small", isActive: true, priority: 3, triggers: 4560 },
+  { id: "rt-4", name: "Plan Enterprise → Premium", condition: "Si utilisateur plan Enterprise", action: "Router vers Claude Opus 4", isActive: true, priority: 4, triggers: 890 },
+  { id: "rt-5", name: "Heures creuses → Économique", condition: "Entre 00h et 06h", action: "Router vers Groq (Llama) pour réduire les coûts", isActive: false, priority: 5, triggers: 0 },
+  { id: "rt-6", name: "A/B Test Chat", condition: "50% des requêtes Chat", action: "GPT-4o vs Claude Sonnet (comparaison qualité)", isActive: false, priority: 6, triggers: 0 },
+];
+
+// ─── Logs Tab Component ───────────────────────────────────────────────────────
+
+function LogsTab() {
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [searchLogs, setSearchLogs] = useState("");
+
+  const filtered = useMemo(() => {
+    let list = [...logsData];
+    if (filterStatus !== "all") list = list.filter(l => l.status === filterStatus);
+    if (searchLogs) { const q = searchLogs.toLowerCase(); list = list.filter(l => l.agent.toLowerCase().includes(q) || l.user.toLowerCase().includes(q) || l.message.toLowerCase().includes(q)); }
+    return list;
+  }, [filterStatus, searchLogs]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Badge variant="outline" className="gap-1 w-fit"><div className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" /> En direct</Badge>
+        <div className="relative flex-1 max-w-md">
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input value={searchLogs} onChange={e => setSearchLogs(e.target.value)} placeholder="Rechercher agent, utilisateur, message..." className="pl-9" />
+        </div>
+        <div className="flex gap-2">
+          {["all", "success", "error", "blocked"].map(s => (
+            <Button key={s} variant={filterStatus === s ? "default" : "outline"} size="sm" className="text-xs h-7" onClick={() => setFilterStatus(s)}>
+              {s === "all" ? "Tous" : s === "success" ? "Succès" : s === "error" ? "Erreurs" : "Bloqués"}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      <Card className="border-border/50 overflow-hidden">
+        <div className="divide-y">
+          {filtered.map((log, i) => {
+            const Icon = log.agentIcon;
+            const StIcon = log.status === "success" ? CircleCheckIcon : log.status === "error" ? CircleXIcon : OctagonXIcon;
+            const stColor = log.status === "success" ? "text-green-500" : log.status === "error" ? "text-red-500" : "text-amber-500";
+            const stBg = log.status === "blocked" ? "bg-amber-50/50 dark:bg-amber-900/10" : log.status === "error" ? "bg-red-50/50 dark:bg-red-900/10" : "";
+            return (
+              <motion.div key={log.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.03 }} className={`flex items-center gap-3 px-4 py-3 hover:bg-muted/30 transition-colors ${stBg}`}>
+                <Icon className={`h-4 w-4 flex-shrink-0 ${log.agentColor}`} />
+                <span className="text-[10px] font-mono text-muted-foreground w-16 flex-shrink-0">{log.timestamp}</span>
+                <span className="text-xs w-24 flex-shrink-0 truncate font-medium">{log.user}</span>
+                <span className="text-xs flex-1 truncate">{log.message}</span>
+                <span className="text-[10px] text-muted-foreground flex-shrink-0">{log.tokens} tok</span>
+                <span className="text-[10px] text-muted-foreground flex-shrink-0 w-12">{log.latency}</span>
+                <span className="text-[10px] font-medium flex-shrink-0 w-14 text-right">{log.cost}</span>
+                <StIcon className={`h-3.5 w-3.5 flex-shrink-0 ${stColor}`} />
+              </motion.div>
+            );
+          })}
+        </div>
+        {filtered.length === 0 && (
+          <div className="py-12 text-center"><ActivityIcon className="mx-auto h-8 w-8 text-muted-foreground/30" /><p className="mt-2 text-sm text-muted-foreground">Aucun log pour ce filtre</p></div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ─── Routing Tab Component ────────────────────────────────────────────────────
+
+function RoutingTab({ rules, onToggle }: { rules: RoutingRule[]; onToggle: (id: string) => void }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <InfoIcon className="h-4 w-4 text-blue-500" />
+        <p className="text-sm text-muted-foreground">Règles de routage intelligent — l'IA bascule automatiquement selon les conditions définies.</p>
+      </div>
+      <div className="space-y-3">
+        {rules.sort((a, b) => a.priority - b.priority).map((rule, i) => (
+          <motion.div key={rule.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
+            <Card className={`border-border/50 overflow-hidden ${!rule.isActive ? "opacity-60" : ""}`}>
+              <CardContent className="p-4">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary flex-shrink-0">#{rule.priority}</div>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="text-sm font-medium">{rule.name}</h4>
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      <Badge variant="outline" className="text-[10px] gap-1"><AlertTriangleIcon className="h-2.5 w-2.5" /> {rule.condition}</Badge>
+                      <ArrowRightIcon className="h-3 w-3 text-muted-foreground" />
+                      <Badge className="bg-primary/10 text-primary text-[10px] gap-1"><ZapIcon className="h-2.5 w-2.5" /> {rule.action}</Badge>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-[10px] flex-shrink-0">{rule.triggers} triggers</Badge>
+                  <button onClick={() => onToggle(rule.id)} className={`h-6 w-11 rounded-full transition-colors flex-shrink-0 ${rule.isActive ? "bg-green-500" : "bg-muted"}`}>
+                    <div className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${rule.isActive ? "translate-x-5.5" : "translate-x-0.5"}`} />
+                  </button>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Tabs ────────────────────────────────────────────────────────────────
+
+const mainTabs = [
+  { id: "clients", label: "Clients", icon: SparklesIcon, badge: "9" },
+  { id: "logs", label: "Logs", icon: ActivityIcon },
+  { id: "routing", label: "Routing", icon: GitBranchIcon },
+];
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
+import React from "react";
+
 export function LlmClientsPage() {
+  const [activeTab, setActiveTab] = useState("clients");
+  const [routingRules, setRoutingRules] = useState(initialRouting);
   const [clients, setClients] = useState(initialClients);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
@@ -277,6 +446,27 @@ export function LlmClientsPage() {
         </div>
       </div>
 
+      {/* Tabs */}
+      <div className="border-b">
+        <div className="flex gap-1 overflow-x-auto">
+          {mainTabs.map(tab => (
+            <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`relative flex items-center gap-2 px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${activeTab === tab.id ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              <tab.icon className="h-4 w-4" />{tab.label}
+              {tab.badge && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 text-[10px] font-bold text-primary">{tab.badge}</span>}
+              {activeTab === tab.id && <motion.div layoutId="llm-tab" className="absolute inset-x-0 -bottom-px h-0.5 bg-primary rounded-full" />}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <AnimatePresence mode="wait">
+        <motion.div key={activeTab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
+          {activeTab === "logs" && <LogsTab />}
+          {activeTab === "routing" && <RoutingTab rules={routingRules} onToggle={(id) => setRoutingRules(prev => prev.map(r => r.id === id ? { ...r, isActive: !r.isActive } : r))} />}
+        </motion.div>
+      </AnimatePresence>
+
+      {activeTab === "clients" && <>
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         {[
@@ -331,7 +521,6 @@ export function LlmClientsPage() {
             <thead>
               <tr className="border-b bg-muted/30">
                 <th className="w-10 px-4 py-3"><input type="checkbox" className="rounded" checked={selectedIds.size === filtered.length && filtered.length > 0} onChange={() => { if (selectedIds.size === filtered.length) setSelectedIds(new Set()); else setSelectedIds(new Set(filtered.map(c => c.id))); }} /></th>
-                <th className="px-4 py-3 text-left"><SortBtn label="Nom" sortKey="name" current={sortKey} dir={sortDir} onSort={toggleSort} /></th>
                 <th className="px-4 py-3 text-left"><SortBtn label="Modèle" sortKey="model" current={sortKey} dir={sortDir} onSort={toggleSort} /></th>
                 <th className="px-4 py-3 text-left"><SortBtn label="Provider" sortKey="provider" current={sortKey} dir={sortDir} onSort={toggleSort} /></th>
                 <th className="px-4 py-3 text-left">Latence</th>
@@ -350,14 +539,11 @@ export function LlmClientsPage() {
                     <td className="px-4 py-3"><input type="checkbox" className="rounded" checked={selectedIds.has(client.id)} onChange={() => setSelectedIds(prev => { const next = new Set(prev); next.has(client.id) ? next.delete(client.id) : next.add(client.id); return next; })} /></td>
                     <td className="px-4 py-3">
                       <div>
-                        <p className="text-sm font-medium">{client.name}</p>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-mono">{client.model}</span>
+                          {client.isMultimodal && <Badge className="bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400 text-[8px] h-4">Multi</Badge>}
+                        </div>
                         <p className="text-[10px] text-muted-foreground font-mono">{client.id}</p>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-mono">{client.model}</span>
-                        {client.isMultimodal && <Badge className="bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400 text-[8px] h-4">Multi</Badge>}
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -421,6 +607,7 @@ export function LlmClientsPage() {
       <AnimatePresence>
         {formModal.open && <ClientFormModal client={formModal.client} onSave={handleSave} onClose={() => setFormModal({ open: false })} />}
       </AnimatePresence>
+      </>}
     </div>
   );
 }

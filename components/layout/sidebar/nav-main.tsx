@@ -126,6 +126,13 @@ export const navItems: NavGroup[] = [
         icon: HomeIcon
       },
       {
+        title: "Landing Page",
+        titleKey: "nav.landing_page",
+        href: "/dashboard/landing",
+        icon: ComponentIcon,
+        newTab: true
+      },
+      {
         title: "Admin Support",
         titleKey: "nav.admin_support",
         href: "/dashboard/admin-support",

@@ -4,7 +4,7 @@ stages:
   - deploy
 
 variables:
-  DOCKER_IMAGE: np
+  DOCKER_IMAGE: jaido-backoffice
   DOCKER_TAG: $CI_COMMIT_SHORT_SHA
 
 # 1. Analyse de securite

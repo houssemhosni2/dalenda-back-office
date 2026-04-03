@@ -175,8 +175,6 @@ const tabs = [
   { id: "agents", label: "Agents", icon: BrainCircuitIcon, badge: "10" },
   { id: "prompts", label: "Prompts", icon: FileTextIcon },
   { id: "guardrails", label: "Garde-fous", icon: ShieldCheckIcon },
-  { id: "logs", label: "Logs", icon: ActivityIcon },
-  { id: "routing", label: "Routing", icon: GitBranchIcon },
 ];
 
 // ─── KPI Cards ────────────────────────────────────────────────────────────────
@@ -646,8 +644,6 @@ export function IaAgentPage() {
           {activeTab === "agents" && <AgentsTab agents={agents} onToggle={handleToggleAgent} onSelect={setSelectedAgent} />}
           {activeTab === "prompts" && <PromptsTab agents={agents} onUpdatePrompt={handleUpdatePrompt} />}
           {activeTab === "guardrails" && <GuardRailsTab guardRails={guardRails} onToggle={handleToggleGuardRail} killSwitch={killSwitch} onKillSwitch={handleKillSwitch} />}
-          {activeTab === "logs" && <LogsTab logs={initialLogs} />}
-          {activeTab === "routing" && <RoutingTab rules={routingRules} onToggle={handleToggleRouting} />}
         </motion.div>
       </AnimatePresence>
     </div>
