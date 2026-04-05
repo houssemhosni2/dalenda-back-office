@@ -140,6 +140,27 @@ export const navItems: NavGroup[] = [
         newTab: true
       },
       {
+        title: "Landing V3",
+        titleKey: "nav.landing_v3",
+        href: "/dashboard/landing-v3",
+        icon: HomeIcon,
+        newTab: true
+      },
+      {
+        title: "Landing V4",
+        titleKey: "nav.landing_v4",
+        href: "/dashboard/landing-v4",
+        icon: ImageIcon,
+        newTab: true
+      },
+      {
+        title: "Landing V5",
+        titleKey: "nav.landing_v5",
+        href: "/dashboard/landing-v5",
+        icon: ZapIcon,
+        newTab: true
+      },
+      {
         title: "Admin Support",
         titleKey: "nav.admin_support",
         href: "/dashboard/admin-support",
