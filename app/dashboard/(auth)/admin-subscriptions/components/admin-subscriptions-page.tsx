@@ -624,15 +624,17 @@ export function AdminSubscriptionsPage() {
   }, [selectedIds]);
 
   const handleExport = () => {
-    const headers = ["ID", "Utilisateur", "Email", "Plan", "Prix", "Cycle", "Statut", "Début", "Fin"];
+    const sep = ";";
+    const bom = "\uFEFF";
+    const headers = ["ID", "Utilisateur", "Email", "Plan", "Prix", "Cycle", "Statut", "Debut", "Fin"];
     const rows = filtered.map(s => [s.id, s.userName, s.userEmail, planConfig[s.plan].label, `${s.price}€`, s.cycle, statusConfig[s.status].label, s.startDate, s.endDate]);
-    const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const csv = bom + [headers, ...rows].map(r => r.join(sep)).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `abonnements-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
-    toast.success("Export CSV téléchargé");
+    toast.success("Export CSV telecharge");
   };
 
   return (

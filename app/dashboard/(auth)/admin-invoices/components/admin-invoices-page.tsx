@@ -723,18 +723,20 @@ export function AdminInvoicesPage() {
   };
 
   const handleExport = () => {
-    const csv = [
-      ["Numéro", "Client", "Email", "Montant HT", "TVA", "Total TTC", "Statut", "Date émission", "Échéance", "Date paiement"].join(","),
-      ...filtered.map(inv => [inv.number, inv.userName, inv.userEmail, inv.amount, inv.tax, inv.total, inv.status, inv.issueDate, inv.dueDate, inv.paidDate || ""].join(","))
+    const sep = ";";
+    const bom = "\uFEFF";
+    const csv = bom + [
+      ["Numero", "Client", "Email", "Montant HT", "TVA", "Total TTC", "Statut", "Date emission", "Echeance", "Date paiement"].join(sep),
+      ...filtered.map(inv => [inv.number, inv.userName, inv.userEmail, inv.amount, inv.tax, inv.total, inv.status, inv.issueDate, inv.dueDate, inv.paidDate || ""].join(sep))
     ].join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `factures-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Export CSV téléchargé");
+    toast.success("Export CSV telecharge");
   };
 
   // KPIs

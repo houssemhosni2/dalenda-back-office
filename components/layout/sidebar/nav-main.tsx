@@ -126,6 +126,24 @@ export const navItems: NavGroup[] = [
         icon: HomeIcon
       },
       {
+        title: "Dashboard V2",
+        titleKey: "nav.dashboard_v2",
+        href: "/dashboard/dashboard-v2",
+        icon: GaugeIcon
+      },
+      {
+        title: "Dashboard V3",
+        titleKey: "nav.dashboard_v3",
+        href: "/dashboard/dashboard-v3",
+        icon: ActivityIcon
+      },
+      {
+        title: "Dashboard V4",
+        titleKey: "nav.dashboard_v4",
+        href: "/dashboard/dashboard-v4",
+        icon: ChartBarDecreasingIcon
+      },
+      {
         title: "Landing Page",
         titleKey: "nav.landing_page",
         href: "/dashboard/landing",

@@ -932,18 +932,20 @@ export function AdminUsersPage() {
   };
 
   const handleExport = () => {
-    const csv = [
-      ["ID", "Nom", "Email", "Rôle", "Plan", "Statut", "Inscrit le", "Dernière connexion"].join(","),
-      ...filtered.map(u => [u.id, u.name, u.email, u.role, u.plan, u.status, u.dateJoined, u.lastLogin].join(","))
+    const sep = ";";
+    const bom = "\uFEFF";
+    const csv = bom + [
+      ["ID", "Nom", "Email", "Role", "Plan", "Statut", "Inscrit le", "Derniere connexion"].join(sep),
+      ...filtered.map(u => [u.id, u.name, u.email, roleConfig[u.role].label, planConfig[u.plan].label, statusConfig[u.status].label, u.dateJoined, u.lastLogin].join(sep))
     ].join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `utilisateurs-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Export CSV téléchargé");
+    toast.success("Export CSV telecharge");
   };
 
   const SortHeader = ({ label, sortKeyName }: { label: string; sortKeyName: SortKey }) => (

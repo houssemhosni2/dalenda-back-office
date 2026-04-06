@@ -419,12 +419,14 @@ export function LlmClientsPage() {
   }, []);
 
   const handleExport = () => {
-    const headers = ["ID", "Nom", "Modèle", "Provider", "Statut", "Requêtes", "Latence", "Coût"];
+    const sep = ";";
+    const bom = "\uFEFF";
+    const headers = ["ID", "Nom", "Modele", "Provider", "Statut", "Requetes", "Latence", "Cout"];
     const rows = filtered.map(c => [c.id, c.name, c.model, c.provider, c.status, c.totalRequests, c.avgLatency, c.costTotal]);
-    const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const csv = bom + [headers, ...rows].map(r => r.join(sep)).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `llm-clients-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
-    toast.success("Export CSV téléchargé");
+    toast.success("Export CSV telecharge");
   };
 
   return (

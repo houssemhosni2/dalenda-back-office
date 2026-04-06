@@ -562,18 +562,20 @@ export function AdminCreditsPage() {
   }, [balances, transactions]);
 
   const handleExport = () => {
-    const csv = [
-      ["ID", "Utilisateur", "Email", "Type", "Montant", "Solde", "Raison", "Date", "Statut"].join(","),
-      ...filtered.map(t => [t.id, t.userName, t.userEmail, t.type, t.amount, t.balance, `"${t.reason}"`, t.date, t.status].join(","))
+    const sep = ";";
+    const bom = "\uFEFF";
+    const csv = bom + [
+      ["ID", "Utilisateur", "Email", "Type", "Montant", "Solde", "Raison", "Date", "Statut"].join(sep),
+      ...filtered.map(t => [t.id, t.userName, t.userEmail, t.type, t.amount, t.balance, t.reason, t.date, t.status].join(sep))
     ].join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `credits-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Export CSV téléchargé");
+    toast.success("Export CSV telecharge");
   };
 
   // KPIs
