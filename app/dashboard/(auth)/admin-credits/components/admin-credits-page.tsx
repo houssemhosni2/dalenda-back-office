@@ -561,7 +561,7 @@ export function AdminCreditsPage() {
     toast.success(`${data.amount} crédits ${data.type === "debit" || data.type === "expiry" ? "retirés de" : "ajoutés à"} ${user.name}`);
   }, [balances, transactions]);
 
-  const handleExport = () => {
+  const handleExportCSV = () => {
     const sep = ";";
     const bom = "\uFEFF";
     const csv = bom + [
@@ -576,6 +576,71 @@ export function AdminCreditsPage() {
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Export CSV telecharge");
+  };
+
+  const handleExportPDF = async () => {
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const date = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+    doc.setFillColor(99, 102, 241);
+    doc.rect(0, 0, pageW, 28, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(18);
+    doc.setFont("helvetica", "bold");
+    doc.text("Jaido - Transactions Credits", 14, 12);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Exporte le ${date} | ${filtered.length} transaction(s)`, 14, 20);
+
+    const headers = ["ID", "Utilisateur", "Type", "Montant", "Solde", "Raison", "Date", "Statut"];
+    const colWidths = [22, 35, 20, 20, 20, 60, 30, 22];
+    const startX = 14;
+    let y = 36;
+
+    doc.setFillColor(245, 245, 250);
+    doc.rect(startX - 2, y - 5, colWidths.reduce((a, b) => a + b, 0) + 4, 8, "F");
+    doc.setTextColor(100, 100, 120);
+    doc.setFontSize(7);
+    doc.setFont("helvetica", "bold");
+    let x = startX;
+    headers.forEach((h, i) => { doc.text(h, x, y); x += colWidths[i]; });
+
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    filtered.forEach((t, idx) => {
+      if (idx % 2 === 0) { doc.setFillColor(250, 250, 252); doc.rect(startX - 2, y - 4, colWidths.reduce((a, b) => a + b, 0) + 4, 7, "F"); }
+
+      const sc: Record<string, [number, number, number]> = { completed: [16, 185, 129], pending: [245, 158, 11], failed: [239, 68, 68], cancelled: [148, 163, 184] };
+      const c = sc[t.status] || [148, 163, 184];
+      doc.setFillColor(c[0], c[1], c[2]);
+      doc.circle(startX - 0.5, y - 1.5, 1, "F");
+
+      doc.setTextColor(30, 30, 40);
+      doc.setFontSize(7);
+      x = startX;
+      const amtPrefix = ["credit", "bonus", "refund"].includes(t.type) ? "+" : "-";
+      const row = [t.id, t.userName, t.type, `${amtPrefix}${t.amount}`, String(t.balance), t.reason.slice(0, 40), t.date, t.status];
+      row.forEach((cell, i) => { doc.text(String(cell), x, y); x += colWidths[i]; });
+      y += 7;
+      if (y > doc.internal.pageSize.getHeight() - 20) { doc.addPage(); y = 20; }
+    });
+
+    const totalPages = doc.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      const ph = doc.internal.pageSize.getHeight();
+      doc.setDrawColor(230, 230, 235);
+      doc.line(14, ph - 12, pageW - 14, ph - 12);
+      doc.setTextColor(160, 160, 170);
+      doc.setFontSize(7);
+      doc.text("Jaido - Back Office Admin", 14, ph - 7);
+      doc.text(`Page ${i}/${totalPages}`, pageW - 14, ph - 7, { align: "right" });
+    }
+
+    doc.save(`credits-transactions-${new Date().toISOString().slice(0, 10)}.pdf`);
+    toast.success("Export PDF telecharge");
   };
 
   // KPIs
@@ -607,8 +672,11 @@ export function AdminCreditsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExport}>
-            <DownloadIcon className="h-4 w-4" /> Exporter
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExportCSV}>
+            <DownloadIcon className="h-4 w-4" /> CSV
+          </Button>
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExportPDF}>
+            <DownloadIcon className="h-4 w-4" /> PDF
           </Button>
           <Button size="sm" className="gap-1.5" onClick={() => setShowAdjust(true)}>
             <PlusIcon className="h-4 w-4" /> Ajuster crédits

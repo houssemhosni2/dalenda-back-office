@@ -418,7 +418,7 @@ export function LlmClientsPage() {
     }));
   }, []);
 
-  const handleExport = () => {
+  const handleExportCSV = () => {
     const sep = ";";
     const bom = "\uFEFF";
     const headers = ["ID", "Nom", "Modele", "Provider", "Statut", "Requetes", "Latence", "Cout"];
@@ -427,6 +427,108 @@ export function LlmClientsPage() {
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `llm-clients-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     toast.success("Export CSV telecharge");
+  };
+
+  const handleExportPDF = async () => {
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const date = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+    // Header background
+    doc.setFillColor(99, 102, 241);
+    doc.rect(0, 0, pageW, 28, "F");
+
+    // Title
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(18);
+    doc.setFont("helvetica", "bold");
+    doc.text("Jaido - LLM Clients", 14, 12);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Exporte le ${date} | ${filtered.length} client(s)`, 14, 20);
+
+    // Stats summary
+    const activeCount = filtered.filter(c => c.status === "active").length;
+    const totalReqs = filtered.reduce((s, c) => s + c.todayRequests, 0);
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(9);
+    doc.text(`${activeCount} actifs | ${totalReqs.toLocaleString()} req. aujourd'hui`, pageW - 14, 12, { align: "right" });
+
+    // Table setup
+    const headers = ["ID", "Modele", "Provider", "Latence", "Requetes", "Cout total", "Cout/jour", "Statut"];
+    const colWidths = [22, 45, 25, 20, 28, 25, 22, 20];
+    const startX = 14;
+    let y = 36;
+
+    // Table header
+    doc.setFillColor(245, 245, 250);
+    doc.rect(startX - 2, y - 5, colWidths.reduce((a, b) => a + b, 0) + 4, 8, "F");
+    doc.setTextColor(100, 100, 120);
+    doc.setFontSize(7);
+    doc.setFont("helvetica", "bold");
+    let x = startX;
+    headers.forEach((h, i) => { doc.text(h, x, y); x += colWidths[i]; });
+
+    // Table rows
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    filtered.forEach((client, idx) => {
+      // Alternate row bg
+      if (idx % 2 === 0) {
+        doc.setFillColor(250, 250, 252);
+        doc.rect(startX - 2, y - 4, colWidths.reduce((a, b) => a + b, 0) + 4, 7, "F");
+      }
+
+      // Status color indicator
+      const statusColors: Record<string, [number, number, number]> = {
+        active: [16, 185, 129],
+        inactive: [148, 163, 184],
+        deleted: [239, 68, 68],
+      };
+      const sc = statusColors[client.status] || [148, 163, 184];
+      doc.setFillColor(sc[0], sc[1], sc[2]);
+      doc.circle(startX - 0.5, y - 1.5, 1, "F");
+
+      doc.setTextColor(30, 30, 40);
+      doc.setFontSize(7);
+      x = startX;
+      const row = [
+        client.id,
+        client.model,
+        client.provider,
+        client.avgLatency,
+        client.totalRequests.toLocaleString(),
+        client.costTotal,
+        client.costToday,
+        client.status === "active" ? "Actif" : client.status === "inactive" ? "Inactif" : "Supprime",
+      ];
+      row.forEach((cell, i) => { doc.text(String(cell), x, y); x += colWidths[i]; });
+
+      y += 7;
+
+      // Page break
+      if (y > doc.internal.pageSize.getHeight() - 20) {
+        doc.addPage();
+        y = 20;
+      }
+    });
+
+    // Footer
+    const totalPages = doc.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      const ph = doc.internal.pageSize.getHeight();
+      doc.setDrawColor(230, 230, 235);
+      doc.line(14, ph - 12, pageW - 14, ph - 12);
+      doc.setTextColor(160, 160, 170);
+      doc.setFontSize(7);
+      doc.text("Jaido - Back Office Admin", 14, ph - 7);
+      doc.text(`Page ${i}/${totalPages}`, pageW - 14, ph - 7, { align: "right" });
+    }
+
+    doc.save(`llm-clients-${new Date().toISOString().slice(0, 10)}.pdf`);
+    toast.success("Export PDF telecharge");
   };
 
   return (
@@ -443,7 +545,8 @@ export function LlmClientsPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" className="gap-1" onClick={handleExport}><DownloadIcon className="h-3.5 w-3.5" /> Export</Button>
+          <Button variant="outline" size="sm" className="gap-1" onClick={handleExportCSV}><DownloadIcon className="h-3.5 w-3.5" /> CSV</Button>
+          <Button variant="outline" size="sm" className="gap-1" onClick={handleExportPDF}><DownloadIcon className="h-3.5 w-3.5" /> PDF</Button>
           <Button size="sm" className="gap-1" onClick={() => setFormModal({ open: true })}><PlusIcon className="h-3.5 w-3.5" /> Nouveau client</Button>
         </div>
       </div>

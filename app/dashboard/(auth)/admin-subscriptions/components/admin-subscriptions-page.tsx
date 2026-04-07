@@ -623,7 +623,7 @@ export function AdminSubscriptionsPage() {
     toast.success(`${selectedIds.size} abonnement(s) modifié(s)`);
   }, [selectedIds]);
 
-  const handleExport = () => {
+  const handleExportCSV = () => {
     const sep = ";";
     const bom = "\uFEFF";
     const headers = ["ID", "Utilisateur", "Email", "Plan", "Prix", "Cycle", "Statut", "Debut", "Fin"];
@@ -635,6 +635,77 @@ export function AdminSubscriptionsPage() {
     a.download = `abonnements-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     toast.success("Export CSV telecharge");
+  };
+
+  const handleExportPDF = async () => {
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const date = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+    // Header
+    doc.setFillColor(99, 102, 241);
+    doc.rect(0, 0, pageW, 28, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(18);
+    doc.setFont("helvetica", "bold");
+    doc.text("Jaido - Abonnements", 14, 12);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Exporte le ${date} | ${filtered.length} abonnement(s)`, 14, 20);
+    const activeSubs = filtered.filter(s => s.status === "active" || s.status === "trial").length;
+    doc.text(`${activeSubs} actifs | MRR: ${filtered.filter(s => s.status === "active" && s.cycle === "monthly").reduce((a, s) => a + s.price, 0)}€`, pageW - 14, 12, { align: "right" });
+
+    // Table
+    const headers = ["ID", "Utilisateur", "Email", "Plan", "Prix", "Cycle", "Statut", "Debut", "Fin", "Usage"];
+    const colWidths = [22, 30, 45, 18, 18, 18, 18, 24, 24, 14];
+    const startX = 14;
+    let y = 36;
+
+    // Table header
+    doc.setFillColor(245, 245, 250);
+    doc.rect(startX - 2, y - 5, colWidths.reduce((a, b) => a + b, 0) + 4, 8, "F");
+    doc.setTextColor(100, 100, 120);
+    doc.setFontSize(7);
+    doc.setFont("helvetica", "bold");
+    let x = startX;
+    headers.forEach((h, i) => { doc.text(h, x, y); x += colWidths[i]; });
+
+    // Rows
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    filtered.forEach((sub, idx) => {
+      if (idx % 2 === 0) { doc.setFillColor(250, 250, 252); doc.rect(startX - 2, y - 4, colWidths.reduce((a, b) => a + b, 0) + 4, 7, "F"); }
+
+      const sc: Record<string, [number, number, number]> = { active: [16, 185, 129], trial: [59, 130, 246], paused: [251, 146, 60], cancelled: [239, 68, 68], expired: [148, 163, 184], pending: [245, 158, 11] };
+      const c = sc[sub.status] || [148, 163, 184];
+      doc.setFillColor(c[0], c[1], c[2]);
+      doc.circle(startX - 0.5, y - 1.5, 1, "F");
+
+      doc.setTextColor(30, 30, 40);
+      doc.setFontSize(7);
+      x = startX;
+      const row = [sub.id, sub.userName, sub.userEmail, planConfig[sub.plan].label, `${sub.price}€`, sub.cycle, statusConfig[sub.status].label, sub.startDate, sub.endDate, `${sub.usagePercent}%`];
+      row.forEach((cell, i) => { doc.text(String(cell), x, y); x += colWidths[i]; });
+      y += 7;
+      if (y > doc.internal.pageSize.getHeight() - 20) { doc.addPage(); y = 20; }
+    });
+
+    // Footer
+    const totalPages = doc.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      const ph = doc.internal.pageSize.getHeight();
+      doc.setDrawColor(230, 230, 235);
+      doc.line(14, ph - 12, pageW - 14, ph - 12);
+      doc.setTextColor(160, 160, 170);
+      doc.setFontSize(7);
+      doc.text("Jaido - Back Office Admin", 14, ph - 7);
+      doc.text(`Page ${i}/${totalPages}`, pageW - 14, ph - 7, { align: "right" });
+    }
+
+    doc.save(`abonnements-${new Date().toISOString().slice(0, 10)}.pdf`);
+    toast.success("Export PDF telecharge");
   };
 
   return (
@@ -651,8 +722,11 @@ export function AdminSubscriptionsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-2" onClick={handleExport}>
-            <DownloadIcon className="h-4 w-4" /> Exporter
+          <Button variant="outline" size="sm" className="gap-2" onClick={handleExportCSV}>
+            <DownloadIcon className="h-4 w-4" /> CSV
+          </Button>
+          <Button variant="outline" size="sm" className="gap-2" onClick={handleExportPDF}>
+            <DownloadIcon className="h-4 w-4" /> PDF
           </Button>
         </div>
       </div>

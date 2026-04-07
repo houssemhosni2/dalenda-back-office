@@ -931,7 +931,7 @@ export function AdminUsersPage() {
     toast.success("Utilisateur supprimé");
   };
 
-  const handleExport = () => {
+  const handleExportCSV = () => {
     const sep = ";";
     const bom = "\uFEFF";
     const csv = bom + [
@@ -946,6 +946,72 @@ export function AdminUsersPage() {
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Export CSV telecharge");
+  };
+
+  const handleExportPDF = async () => {
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const date = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+    doc.setFillColor(99, 102, 241);
+    doc.rect(0, 0, pageW, 28, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(18);
+    doc.setFont("helvetica", "bold");
+    doc.text("Jaido - Utilisateurs", 14, 12);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Exporte le ${date} | ${filtered.length} utilisateur(s)`, 14, 20);
+    const activeUsers = filtered.filter(u => u.status === "active").length;
+    doc.text(`${activeUsers} actifs | ${filtered.length} total`, pageW - 14, 12, { align: "right" });
+
+    const headers = ["ID", "Nom", "Email", "Role", "Plan", "Statut", "Inscrit le", "Derniere connexion"];
+    const colWidths = [20, 30, 50, 22, 20, 20, 24, 30];
+    const startX = 14;
+    let y = 36;
+
+    doc.setFillColor(245, 245, 250);
+    doc.rect(startX - 2, y - 5, colWidths.reduce((a, b) => a + b, 0) + 4, 8, "F");
+    doc.setTextColor(100, 100, 120);
+    doc.setFontSize(7);
+    doc.setFont("helvetica", "bold");
+    let x = startX;
+    headers.forEach((h, i) => { doc.text(h, x, y); x += colWidths[i]; });
+
+    y += 6;
+    doc.setFont("helvetica", "normal");
+    filtered.forEach((u, idx) => {
+      if (idx % 2 === 0) { doc.setFillColor(250, 250, 252); doc.rect(startX - 2, y - 4, colWidths.reduce((a, b) => a + b, 0) + 4, 7, "F"); }
+
+      const sc: Record<string, [number, number, number]> = { active: [16, 185, 129], suspended: [245, 158, 11], banned: [239, 68, 68], muted: [251, 146, 60], inactive: [148, 163, 184] };
+      const c = sc[u.status] || [148, 163, 184];
+      doc.setFillColor(c[0], c[1], c[2]);
+      doc.circle(startX - 0.5, y - 1.5, 1, "F");
+
+      doc.setTextColor(30, 30, 40);
+      doc.setFontSize(7);
+      x = startX;
+      const row = [u.id, u.name, u.email, roleConfig[u.role].label, planConfig[u.plan].label, statusConfig[u.status].label, u.dateJoined, u.lastLogin];
+      row.forEach((cell, i) => { doc.text(String(cell), x, y); x += colWidths[i]; });
+      y += 7;
+      if (y > doc.internal.pageSize.getHeight() - 20) { doc.addPage(); y = 20; }
+    });
+
+    const totalPages = doc.getNumberOfPages();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      const ph = doc.internal.pageSize.getHeight();
+      doc.setDrawColor(230, 230, 235);
+      doc.line(14, ph - 12, pageW - 14, ph - 12);
+      doc.setTextColor(160, 160, 170);
+      doc.setFontSize(7);
+      doc.text("Jaido - Back Office Admin", 14, ph - 7);
+      doc.text(`Page ${i}/${totalPages}`, pageW - 14, ph - 7, { align: "right" });
+    }
+
+    doc.save(`utilisateurs-${new Date().toISOString().slice(0, 10)}.pdf`);
+    toast.success("Export PDF telecharge");
   };
 
   const SortHeader = ({ label, sortKeyName }: { label: string; sortKeyName: SortKey }) => (
@@ -982,8 +1048,11 @@ export function AdminUsersPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExport}>
-            <DownloadIcon className="h-4 w-4" /> Exporter CSV
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExportCSV}>
+            <DownloadIcon className="h-4 w-4" /> CSV
+          </Button>
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExportPDF}>
+            <DownloadIcon className="h-4 w-4" /> PDF
           </Button>
           <Button size="sm" className="gap-1.5" onClick={() => { setEditingUser(undefined); setShowForm("add"); }}>
             <PlusIcon className="h-4 w-4" /> Ajouter un utilisateur
