@@ -39,6 +39,7 @@
     "llm_manager": "LLM Manager",
     "llm_clients": "LLM Clients",
     "ia_agent": "AI Agent",
+    "speech_to_text": "Speech to Text",
     "landing_page": "Landing Page",
     "landing_v2": "Landing V2",
     "landing_v3": "Landing V3",

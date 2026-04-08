@@ -268,6 +268,12 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/ia-agent",
         icon: BrainCircuitIcon
       },
+      {
+        title: "Speech to Text",
+        titleKey: "nav.speech_to_text",
+        href: "/dashboard/speech-to-text",
+        icon: SpeechIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",

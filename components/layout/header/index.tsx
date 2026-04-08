@@ -66,7 +66,9 @@ export function SiteHeader() {
           <div className="hidden sm:block">
             <LanguageSwitcher />
           </div>
-          <ThemeCustomizerPanel />
+          <div className="hidden sm:block">
+            <ThemeCustomizerPanel />
+          </div>
         </div>
       </div>
     </header>

@@ -4,6 +4,8 @@ import type { LucideIcon } from "lucide-react";
 export type IdeaStatus = "nouvelle" | "en_cours" | "planifiee" | "realisee" | "rejetee";
 export type IdeaCategory = "ia" | "automatisation" | "ux" | "integration" | "analytics" | "securite";
 
+export type IdeaTarget = "b2b" | "b2c" | "both";
+
 export interface AdminIdea {
   id: string;
   title: string;
@@ -23,7 +25,16 @@ export interface AdminIdea {
   assignedTo: string | null;
   featured: boolean;
   flagged: boolean;
+  target?: IdeaTarget;
+  publishDate?: string;
+  createdByAdmin?: boolean;
 }
+
+export const targetConfig: Record<IdeaTarget, { label: string; color: string; bg: string }> = {
+  b2b: { label: "B2B", color: "text-indigo-600", bg: "bg-indigo-500/10" },
+  b2c: { label: "B2C", color: "text-pink-600", bg: "bg-pink-500/10" },
+  both: { label: "B2B & B2C", color: "text-violet-600", bg: "bg-violet-500/10" },
+};
 
 export const statusConfig: Record<IdeaStatus, { label: string; color: string; bg: string; dot: string; next: IdeaStatus | null }> = {
   nouvelle: { label: "Nouvelle", color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/30", dot: "bg-blue-500", next: "en_cours" },

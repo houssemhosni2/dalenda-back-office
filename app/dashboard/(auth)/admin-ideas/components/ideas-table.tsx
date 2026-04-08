@@ -13,8 +13,17 @@ import {
   Flag,
   Star,
   Trash2,
-  Lightbulb
+  Lightbulb,
+  PlusIcon,
+  XIcon,
+  CalendarIcon,
+  CheckIcon,
+  ShieldCheckIcon,
+  UsersIcon,
+  BuildingIcon,
 } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,9 +41,11 @@ import {
   allIdeas as initialIdeas,
   statusConfig,
   categoryConfig,
+  targetConfig,
   type AdminIdea,
   type IdeaStatus,
-  type IdeaCategory
+  type IdeaCategory,
+  type IdeaTarget,
 } from "./ideas-shared-data";
 
 export function IdeasTable({ onViewIdea }: { onViewIdea: (id: string) => void }) {
@@ -43,6 +54,14 @@ export function IdeasTable({ onViewIdea }: { onViewIdea: (id: string) => void })
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"votes" | "recent" | "comments">("votes");
+  // Create form
+  const [showCreate, setShowCreate] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newSummary, setNewSummary] = useState("");
+  const [newCategory, setNewCategory] = useState<IdeaCategory>("ia");
+  const [newTarget, setNewTarget] = useState<IdeaTarget>("both");
+  const [newPublishDate, setNewPublishDate] = useState("");
+  const [newTags, setNewTags] = useState("");
 
   const filtered = useMemo(() => {
     let list = [...ideas];
@@ -87,6 +106,35 @@ export function IdeasTable({ onViewIdea }: { onViewIdea: (id: string) => void })
   };
 
   const categories = Object.keys(categoryConfig) as IdeaCategory[];
+
+  const handleCreate = () => {
+    if (!newTitle.trim()) { toast.error("Le titre est requis"); return; }
+    const newIdea: AdminIdea = {
+      id: `IDEA-${String(ideas.length + 1).padStart(3, "0")}`,
+      title: newTitle.trim(),
+      summary: newSummary.trim(),
+      author: "Admin",
+      authorEmail: "admin@jaido.fr",
+      authorInitials: "AD",
+      category: newCategory,
+      tags: newTags.split(",").map(t => t.trim()).filter(Boolean),
+      status: newPublishDate ? "planifiee" : "nouvelle",
+      votes: 0, comments: 0, views: 0,
+      createdAt: "Aujourd'hui",
+      updatedAt: "Aujourd'hui",
+      adminResponse: null,
+      assignedTo: null,
+      featured: false,
+      flagged: false,
+      target: newTarget,
+      publishDate: newPublishDate || undefined,
+      createdByAdmin: true,
+    };
+    setIdeas(prev => [newIdea, ...prev]);
+    setShowCreate(false);
+    setNewTitle(""); setNewSummary(""); setNewCategory("ia"); setNewTarget("both"); setNewPublishDate(""); setNewTags("");
+    toast.success(`Idée "${newIdea.title}" créée${newPublishDate ? ` — publication planifiée le ${newPublishDate}` : ""}`);
+  };
 
   return (
     <div className="space-y-4">
