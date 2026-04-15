@@ -274,6 +274,11 @@ export const navItems: NavGroup[] = [
         href: "/dashboard/speech-to-text",
         icon: SpeechIcon
       },
+      {
+        title: "Admin Formation",
+        href: "/dashboard/admin-formation",
+        icon: GraduationCapIcon
+      },
       //       {
       //   title: "Gestionnaire de fichiers",
       //   titleKey: "nav.file_manager",

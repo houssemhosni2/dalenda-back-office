@@ -178,7 +178,86 @@ export function IdeasTable({ onViewIdea }: { onViewIdea: (id: string) => void })
             <SelectItem value="recent">Plus récentes</SelectItem>
           </SelectContent>
         </Select>
+        <Button className="gap-1.5 ml-auto" onClick={() => setShowCreate(true)}>
+          <PlusIcon className="h-4 w-4" /> Créer une idée
+        </Button>
       </motion.div>
+
+      {/* Create Idea Modal */}
+      <AnimatePresence>
+        {showCreate && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setShowCreate(false)}>
+            <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }}
+              onClick={e => e.stopPropagation()} className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl border bg-background shadow-2xl">
+              <div className="flex items-center justify-between border-b px-6 py-4">
+                <div>
+                  <h2 className="font-semibold">Créer une idée (Admin)</h2>
+                  <p className="text-xs text-muted-foreground">L&apos;idée sera publiée au nom de l&apos;administration</p>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setShowCreate(false)}><XIcon className="h-4 w-4" /></Button>
+              </div>
+              <div className="p-6 space-y-4">
+                {/* Title */}
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground">Titre de l&apos;idée *</label>
+                  <Input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="Ex: Nouveau système de notifications..." className="mt-1" />
+                </div>
+
+                {/* Summary */}
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground">Description</label>
+                  <Textarea value={newSummary} onChange={e => setNewSummary(e.target.value)}
+                    placeholder="Décrivez l'idée en détail..." className="mt-1" rows={3} />
+                </div>
+
+                {/* Category + Target (side by side) */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">Catégorie</label>
+                    <Select value={newCategory} onValueChange={v => setNewCategory(v as IdeaCategory)}>
+                      <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {categories.map(c => <SelectItem key={c} value={c}>{categoryConfig[c].label}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">Cible</label>
+                    <div className="flex gap-2 mt-1">
+                      {(["b2b", "b2c", "both"] as IdeaTarget[]).map(t => (
+                        <button key={t} onClick={() => setNewTarget(t)}
+                          className={`flex-1 rounded-lg border py-2 text-xs font-medium transition-all ${newTarget === t ? `${targetConfig[t].bg} border-primary/30 ${targetConfig[t].color}` : "hover:bg-muted/50"}`}>
+                          {targetConfig[t].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Publish Date */}
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground">Date de publication (optionnel)</label>
+                  <Input type="date" value={newPublishDate} onChange={e => setNewPublishDate(e.target.value)} className="mt-1" />
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    {newPublishDate ? `Sera publiée le ${newPublishDate} avec le statut "Planifiée"` : "Si vide, l'idée sera publiée immédiatement avec le statut \"Nouvelle\""}
+                  </p>
+                </div>
+
+                {/* Tags */}
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground">Tags (séparés par des virgules)</label>
+                  <Input value={newTags} onChange={e => setNewTags(e.target.value)} placeholder="Ex: IA, Productivité, UX..." className="mt-1" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 border-t px-6 py-4">
+                <Button variant="outline" onClick={() => setShowCreate(false)}>Annuler</Button>
+                <Button onClick={handleCreate} className="gap-1.5"><CheckIcon className="h-4 w-4" /> Créer l&apos;idée</Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Table */}
       <Card>
@@ -227,7 +306,12 @@ export function IdeasTable({ onViewIdea }: { onViewIdea: (id: string) => void })
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge variant="outline" className={`text-[9px] ${cat.bg} ${cat.color}`}>{cat.label}</Badge>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <Badge variant="outline" className={`text-[9px] ${cat.bg} ${cat.color}`}>{cat.label}</Badge>
+                          {idea.target && <Badge variant="outline" className={`text-[9px] ${targetConfig[idea.target].bg} ${targetConfig[idea.target].color}`}>{targetConfig[idea.target].label}</Badge>}
+                          {idea.createdByAdmin && <Badge className="bg-primary/10 text-primary text-[8px] h-4">Admin</Badge>}
+                          {idea.publishDate && <Badge variant="outline" className="text-[8px] h-4 gap-0.5"><CalendarIcon className="h-2.5 w-2.5" />{idea.publishDate}</Badge>}
+                        </div>
                       </td>
                       <td className="px-3 py-3 text-center">
                         <span className="flex items-center justify-center gap-1 text-xs"><Heart className="h-3 w-3 text-rose-400" />{idea.votes}</span>
