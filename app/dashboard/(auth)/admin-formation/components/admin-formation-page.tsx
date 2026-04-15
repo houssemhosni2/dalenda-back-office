@@ -35,6 +35,12 @@ import {
   UploadCloudIcon,
   FileVideoIcon,
   VideoIcon,
+  PencilIcon,
+  UserIcon,
+  TrophyIcon,
+  MessageCircleIcon,
+  SendIcon,
+  ThumbsUpIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -74,6 +80,50 @@ interface Category {
   bg: string;
   count: number;
 }
+
+interface TeamMember {
+  id: string;
+  name: string;
+  initials: string;
+  role: string;
+  color: string;
+  avatar?: string;
+  completedFormations: string[];
+  inProgressFormations: { formationId: string; progress: number }[];
+}
+
+interface Comment {
+  id: string;
+  formationId: string;
+  authorId: string;
+  text: string;
+  date: string;
+  type: "comment" | "question" | "answer";
+  parentId?: string;
+}
+
+// ─── Team Members ────────────────────────────────────────────────────────────
+
+const teamMembers: TeamMember[] = [
+  { id: "tm1", name: "Sofia Martin", initials: "SM", role: "Product Manager", color: "bg-violet-500", completedFormations: ["f2", "f11", "f13"], inProgressFormations: [{ formationId: "f1", progress: 65 }, { formationId: "f5", progress: 80 }, { formationId: "f15", progress: 70 }] },
+  { id: "tm2", name: "Karim Benzaoui", initials: "KB", role: "Lead DevOps", color: "bg-blue-500", completedFormations: ["f1", "f4", "f13"], inProgressFormations: [{ formationId: "f6", progress: 45 }, { formationId: "f9", progress: 30 }] },
+  { id: "tm3", name: "Nadia Boukhris", initials: "NB", role: "Office Manager", color: "bg-emerald-500", completedFormations: ["f3", "f11"], inProgressFormations: [{ formationId: "f8", progress: 45 }, { formationId: "f14", progress: 55 }] },
+  { id: "tm4", name: "Mattias Renard", initials: "MR", role: "ML Engineer", color: "bg-indigo-500", completedFormations: ["f7", "f12"], inProgressFormations: [{ formationId: "f6", progress: 60 }, { formationId: "f1", progress: 40 }] },
+  { id: "tm5", name: "Lisa Kowalski", initials: "LK", role: "Security Analyst", color: "bg-pink-500", completedFormations: ["f8", "f9"], inProgressFormations: [{ formationId: "f5", progress: 25 }] },
+  { id: "tm6", name: "Toby Belhome", initials: "TB", role: "Admin", color: "bg-amber-500", completedFormations: [], inProgressFormations: [{ formationId: "f3", progress: 30 }, { formationId: "f10", progress: 90 }] },
+];
+
+// ─── Comments ────────────────────────────────────────────────────────────────
+
+const initialComments: Comment[] = [
+  { id: "c1", formationId: "f1", authorId: "tm1", text: "Module 4 sur les webhooks est excellent ! Très clair et bien expliqué.", date: "Il y a 2h", type: "comment" },
+  { id: "c2", formationId: "f1", authorId: "tm4", text: "Comment gérer les erreurs de timeout dans n8n ?", date: "Il y a 5h", type: "question" },
+  { id: "c3", formationId: "f1", authorId: "tm2", text: "Tu peux utiliser le noeud Error Trigger + un retry policy. Je l'explique dans le module 7.", date: "Il y a 4h", type: "answer", parentId: "c2" },
+  { id: "c4", formationId: "f5", authorId: "tm3", text: "La partie sur le few-shot prompting m'a beaucoup aidé pour mes emails.", date: "Hier", type: "comment" },
+  { id: "c5", formationId: "f5", authorId: "tm6", text: "Est-ce que ces techniques marchent aussi avec Claude ?", date: "Hier", type: "question" },
+  { id: "c6", formationId: "f5", authorId: "tm1", text: "Oui, les techniques sont universelles. J'ai ajouté des exemples Claude dans le module 3.", date: "Hier", type: "answer", parentId: "c5" },
+  { id: "c7", formationId: "f8", authorId: "tm1", text: "Le checklist sécurité est super utile. Je l'ai imprimé et affiché au bureau.", date: "Il y a 3 jours", type: "comment" },
+];
 
 // ─── Categories ──────────────────────────────────────────────────────────────
 
@@ -301,6 +351,13 @@ export function AdminFormationPage() {
   const [formationProgress, setFormationProgress] = useState<Record<string, number>>(
     Object.fromEntries(formations.map(f => [f.id, f.progress]))
   );
+  // Main view: formations | team | stats
+  const [mainView, setMainView] = useState<"formations" | "team" | "stats">("formations");
+  // Comments
+  const [comments, setComments] = useState<Comment[]>(initialComments);
+  const [newComment, setNewComment] = useState("");
+  // Edit formation
+  const [editingFormation, setEditingFormation] = useState<Formation | null>(null);
 
   const filteredFormations = allFormations.filter(f => {
     if (activeCategory !== "all" && f.category !== activeCategory) return false;
@@ -311,7 +368,8 @@ export function AdminFormationPage() {
 
   const totalHours = allFormations.reduce((acc, f) => acc + parseFloat(f.duration), 0);
   const completedCount = allFormations.filter(f => f.completed).length;
-  const avgProgress = Math.round(allFormations.reduce((acc, f) => acc + f.progress, 0) / formations.length);
+  const avgProgress = Math.round(allFormations.reduce((acc, f) => acc + f.progress, 0) / allFormations.length);
+  const totalCompletedByTeam = teamMembers.reduce((acc, m) => acc + m.completedFormations.length, 0);
 
   return (
     <div className="space-y-5">
@@ -347,6 +405,250 @@ export function AdminFormationPage() {
           </div>
         </div>
       </div>
+
+      {/* ══ MAIN VIEW TABS ═══════════════════════════════════════ */}
+      <div className="flex items-center gap-2 rounded-2xl border border-border/60 bg-muted/30 p-1.5">
+        {([
+          { id: "formations" as const, label: "Formations", icon: BookOpenIcon },
+          { id: "team" as const, label: "Suivi Équipe", icon: UsersIcon },
+          { id: "stats" as const, label: "Statistiques", icon: BarChart3Icon },
+        ]).map(tab => (
+          <motion.button key={tab.id} onClick={() => setMainView(tab.id)}
+            whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
+            className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all ${
+              mainView === tab.id
+                ? "bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-lg shadow-violet-500/25"
+                : "text-muted-foreground hover:text-foreground hover:bg-background/60"
+            }`}>
+            <tab.icon className="h-4 w-4" />
+            <span>{tab.label}</span>
+          </motion.button>
+        ))}
+      </div>
+
+      <AnimatePresence mode="wait">
+        <motion.div key={mainView} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.2 }}>
+
+      {/* ══ TEAM VIEW ══════════════════════════════════════════════ */}
+      {mainView === "team" && (
+        <div className="space-y-5">
+          {/* Team members grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {teamMembers.map((member, mi) => {
+              const totalFormations = allFormations.length;
+              const completedPct = Math.round((member.completedFormations.length / totalFormations) * 100);
+              return (
+                <motion.div key={member.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: mi * 0.06 }}>
+                  <Card className="border-border/50 overflow-hidden hover:shadow-lg transition-all">
+                    <div className={`h-1 ${member.color}`} />
+                    <CardContent className="p-5">
+                      {/* Header */}
+                      <div className="flex items-center gap-3 mb-4">
+                        <div className={`h-11 w-11 rounded-full ${member.color} flex items-center justify-center text-sm font-bold text-white`}>
+                          {member.initials}
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold">{member.name}</p>
+                          <p className="text-[10px] text-muted-foreground">{member.role}</p>
+                        </div>
+                        <div className="ml-auto text-right">
+                          <p className="text-lg font-bold">{completedPct}%</p>
+                          <p className="text-[9px] text-muted-foreground">complétion</p>
+                        </div>
+                      </div>
+
+                      {/* Progress bar */}
+                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden mb-3">
+                        <motion.div initial={{ width: 0 }} animate={{ width: `${completedPct}%` }} transition={{ duration: 0.8, delay: mi * 0.1 }}
+                          className={`h-full rounded-full ${member.color}`} />
+                      </div>
+
+                      {/* Stats row */}
+                      <div className="grid grid-cols-3 gap-2 mb-3">
+                        <div className="text-center rounded-lg bg-emerald-500/10 py-1.5">
+                          <p className="text-sm font-bold text-emerald-500">{member.completedFormations.length}</p>
+                          <p className="text-[8px] text-muted-foreground">Terminées</p>
+                        </div>
+                        <div className="text-center rounded-lg bg-amber-500/10 py-1.5">
+                          <p className="text-sm font-bold text-amber-500">{member.inProgressFormations.length}</p>
+                          <p className="text-[8px] text-muted-foreground">En cours</p>
+                        </div>
+                        <div className="text-center rounded-lg bg-muted/50 py-1.5">
+                          <p className="text-sm font-bold text-muted-foreground">{totalFormations - member.completedFormations.length - member.inProgressFormations.length}</p>
+                          <p className="text-[8px] text-muted-foreground">Non commencées</p>
+                        </div>
+                      </div>
+
+                      {/* In progress formations */}
+                      {member.inProgressFormations.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-wide">En cours</p>
+                          {member.inProgressFormations.map(ip => {
+                            const f = allFormations.find(f => f.id === ip.formationId);
+                            return f ? (
+                              <div key={ip.formationId} className="flex items-center gap-2">
+                                <span className="text-xs truncate flex-1">{f.title.slice(0, 30)}{f.title.length > 30 ? "..." : ""}</span>
+                                <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden">
+                                  <div className={`h-full rounded-full ${member.color}`} style={{ width: `${ip.progress}%` }} />
+                                </div>
+                                <span className="text-[9px] text-muted-foreground w-7 text-right">{ip.progress}%</span>
+                              </div>
+                            ) : null;
+                          })}
+                        </div>
+                      )}
+
+                      {/* Completed badges */}
+                      {member.completedFormations.length > 0 && (
+                        <div className="mt-3 pt-3 border-t">
+                          <p className="text-[9px] font-medium text-muted-foreground uppercase tracking-wide mb-1.5">Terminées</p>
+                          <div className="flex flex-wrap gap-1">
+                            {member.completedFormations.map(fId => {
+                              const f = allFormations.find(f => f.id === fId);
+                              return f ? (
+                                <Badge key={fId} className="bg-emerald-500/10 text-emerald-600 text-[8px] gap-0.5 h-4">
+                                  <CheckCircle2Icon className="h-2.5 w-2.5" /> {f.title.slice(0, 20)}{f.title.length > 20 ? "…" : ""}
+                                </Badge>
+                              ) : null;
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              );
+            })}
+          </div>
+
+          {/* Team leaderboard */}
+          <Card className="border-border/50">
+            <CardContent className="p-5">
+              <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
+                <TrophyIcon className="h-4 w-4 text-amber-500" /> Classement de l&apos;équipe
+              </h3>
+              <div className="space-y-2">
+                {[...teamMembers].sort((a, b) => b.completedFormations.length - a.completedFormations.length).map((m, i) => (
+                  <motion.div key={m.id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}
+                    className={`flex items-center gap-3 rounded-xl p-3 ${i === 0 ? "bg-amber-500/5 border border-amber-500/20" : "hover:bg-muted/30"}`}>
+                    <span className={`text-lg font-bold w-6 text-center ${i === 0 ? "text-amber-500" : i === 1 ? "text-muted-foreground" : i === 2 ? "text-amber-700" : "text-muted-foreground/50"}`}>
+                      {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `${i + 1}`}
+                    </span>
+                    <div className={`h-8 w-8 rounded-full ${m.color} flex items-center justify-center text-[10px] font-bold text-white`}>{m.initials}</div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">{m.name}</p>
+                      <p className="text-[10px] text-muted-foreground">{m.role}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold">{m.completedFormations.length}</p>
+                      <p className="text-[9px] text-muted-foreground">terminées</p>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* ══ STATS VIEW ═════════════════════════════════════════════ */}
+      {mainView === "stats" && (
+        <div className="space-y-5">
+          {/* KPI Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { label: "Taux de complétion", value: `${Math.round((totalCompletedByTeam / (allFormations.length * teamMembers.length)) * 100)}%`, icon: TrendingUpIcon, color: "text-emerald-500", bg: "bg-emerald-500/10", sub: "Moyenne équipe" },
+              { label: "Formations actives", value: `${allFormations.length}`, icon: BookOpenIcon, color: "text-violet-500", bg: "bg-violet-500/10", sub: `${completedCount} terminées par moi` },
+              { label: "Membres actifs", value: `${teamMembers.filter(m => m.inProgressFormations.length > 0).length}/${teamMembers.length}`, icon: UsersIcon, color: "text-blue-500", bg: "bg-blue-500/10", sub: "En formation" },
+              { label: "Commentaires", value: `${comments.length}`, icon: MessageCircleIcon, color: "text-pink-500", bg: "bg-pink-500/10", sub: `${comments.filter(c => c.type === "question").length} questions` },
+            ].map((kpi, ki) => (
+              <motion.div key={kpi.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: ki * 0.08 }}>
+                <Card className="border-border/50 hover:shadow-md transition-all">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${kpi.bg}`}>
+                        <kpi.icon className={`h-5 w-5 ${kpi.color}`} />
+                      </div>
+                      <p className="text-[10px] text-muted-foreground">{kpi.label}</p>
+                    </div>
+                    <p className="text-2xl font-bold">{kpi.value}</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">{kpi.sub}</p>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            ))}
+          </div>
+
+          {/* Completion by category */}
+          <Card className="border-border/50">
+            <CardContent className="p-5">
+              <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
+                <BarChart3Icon className="h-4 w-4 text-violet-500" /> Progression par catégorie
+              </h3>
+              <div className="space-y-3">
+                {dynamicCategories.filter(c => c.id !== "all").map(cat => {
+                  const catFormations = allFormations.filter(f => f.category === cat.id);
+                  const catCompleted = catFormations.filter(f => f.completed).length;
+                  const pct = catFormations.length > 0 ? Math.round((catCompleted / catFormations.length) * 100) : 0;
+                  return (
+                    <div key={cat.id} className="flex items-center gap-3">
+                      <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${cat.bg} flex-shrink-0`}>
+                        <cat.icon className={`h-4 w-4 ${cat.color}`} />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-medium">{cat.name}</span>
+                          <span className="text-[10px] text-muted-foreground">{catCompleted}/{catFormations.length} · {pct}%</span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                          <motion.div initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.8 }}
+                            className={`h-full rounded-full ${cat.bg.replace("/10", "")}`} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Recent activity */}
+          <Card className="border-border/50">
+            <CardContent className="p-5">
+              <h3 className="text-sm font-semibold mb-4 flex items-center gap-2">
+                <MessageCircleIcon className="h-4 w-4 text-pink-500" /> Activité récente
+              </h3>
+              <div className="space-y-3">
+                {comments.slice(0, 6).map((c, ci) => {
+                  const author = teamMembers.find(m => m.id === c.authorId);
+                  const formation = allFormations.find(f => f.id === c.formationId);
+                  return (
+                    <motion.div key={c.id} initial={{ opacity: 0, x: -5 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: ci * 0.05 }}
+                      className="flex items-start gap-3 rounded-xl p-3 hover:bg-muted/30 transition-all">
+                      <div className={`h-7 w-7 rounded-full ${author?.color || "bg-muted"} flex items-center justify-center text-[8px] font-bold text-white flex-shrink-0 mt-0.5`}>
+                        {author?.initials || "?"}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <span className="text-xs font-semibold">{author?.name}</span>
+                          <Badge variant="outline" className={`text-[8px] h-3.5 ${c.type === "question" ? "text-amber-500 border-amber-500/30" : c.type === "answer" ? "text-emerald-500 border-emerald-500/30" : ""}`}>
+                            {c.type === "question" ? "❓ Question" : c.type === "answer" ? "✅ Réponse" : "💬 Commentaire"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-foreground/70 line-clamp-1">{c.text}</p>
+                        <p className="text-[9px] text-muted-foreground mt-0.5">{formation?.title} · {c.date}</p>
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* ══ FORMATIONS VIEW ═══════════════════════════════════════ */}
+      {mainView === "formations" && (<>
 
       {/* ══ SEARCH + FILTERS ════════════════════════════════════════ */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
@@ -386,6 +688,11 @@ export function AdminFormationPage() {
           <PlusIcon className="h-3.5 w-3.5" /> Catégorie
         </motion.button>
       </div>
+
+      </>)}
+
+      </motion.div>
+      </AnimatePresence>
 
       {/* ══ NEW CATEGORY MODAL ══════════════════════════════════════ */}
       <AnimatePresence>
@@ -774,7 +1081,7 @@ export function AdminFormationPage() {
               </div>
 
               {/* Tags */}
-              <div className="px-6 pb-5">
+              <div className="px-6 pb-3">
                 <div className="flex flex-wrap gap-1.5">
                   {selectedFormation.tags.map(tag => (
                     <span key={tag} className="rounded-full bg-muted/50 border border-border/50 px-2.5 py-0.5 text-[10px] font-medium text-muted-foreground">{tag}</span>
@@ -782,9 +1089,99 @@ export function AdminFormationPage() {
                 </div>
               </div>
 
+              {/* Team progress on this formation */}
+              <div className="px-6 pb-4">
+                <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
+                  <UsersIcon className="h-4 w-4 text-blue-500" /> Progression de l&apos;équipe
+                </h3>
+                <div className="space-y-2">
+                  {teamMembers.map(m => {
+                    const completed = m.completedFormations.includes(selectedFormation.id);
+                    const inProgress = m.inProgressFormations.find(ip => ip.formationId === selectedFormation.id);
+                    const pct = completed ? 100 : inProgress?.progress || 0;
+                    if (pct === 0) return null;
+                    return (
+                      <div key={m.id} className="flex items-center gap-2.5">
+                        <div className={`h-6 w-6 rounded-full ${m.color} flex items-center justify-center text-[8px] font-bold text-white flex-shrink-0`}>{m.initials}</div>
+                        <span className="text-xs font-medium w-24 truncate">{m.name}</span>
+                        <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div className={`h-full rounded-full ${completed ? "bg-emerald-500" : m.color}`} style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className={`text-[10px] font-medium w-10 text-right ${completed ? "text-emerald-500" : "text-muted-foreground"}`}>
+                          {completed ? "✓ 100%" : `${pct}%`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {teamMembers.every(m => !m.completedFormations.includes(selectedFormation.id) && !m.inProgressFormations.find(ip => ip.formationId === selectedFormation.id)) && (
+                    <p className="text-[10px] text-muted-foreground text-center py-2">Aucun membre n&apos;a commencé cette formation</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Comments & Questions */}
+              <div className="px-6 pb-5 border-t pt-4">
+                <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
+                  <MessageCircleIcon className="h-4 w-4 text-pink-500" /> Discussion ({comments.filter(c => c.formationId === selectedFormation.id).length})
+                </h3>
+                <div className="space-y-2.5 max-h-[250px] overflow-y-auto pr-1">
+                  {comments.filter(c => c.formationId === selectedFormation.id).map(c => {
+                    const author = teamMembers.find(m => m.id === c.authorId);
+                    return (
+                      <motion.div key={c.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                        className={`flex items-start gap-2.5 rounded-xl p-3 ${c.type === "question" ? "bg-amber-500/5 border border-amber-500/15" : c.type === "answer" ? "bg-emerald-500/5 border border-emerald-500/15 ml-6" : "bg-muted/20"}`}>
+                        <div className={`h-6 w-6 rounded-full ${author?.color || "bg-muted"} flex items-center justify-center text-[8px] font-bold text-white flex-shrink-0 mt-0.5`}>
+                          {author?.initials || "?"}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 mb-0.5">
+                            <span className="text-[11px] font-semibold">{author?.name}</span>
+                            {c.type === "question" && <Badge className="bg-amber-500/10 text-amber-600 text-[8px] h-3.5">❓ Question</Badge>}
+                            {c.type === "answer" && <Badge className="bg-emerald-500/10 text-emerald-600 text-[8px] h-3.5">✅ Réponse</Badge>}
+                            <span className="text-[9px] text-muted-foreground ml-auto">{c.date}</span>
+                          </div>
+                          <p className="text-xs text-foreground/80">{c.text}</p>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+                {/* Add comment */}
+                <div className="flex items-center gap-2 mt-3 pt-3 border-t">
+                  <Input value={newComment} onChange={e => setNewComment(e.target.value)}
+                    placeholder="Écrire un commentaire ou poser une question..."
+                    className="flex-1 text-xs h-9"
+                    onKeyDown={e => {
+                      if (e.key === "Enter" && newComment.trim()) {
+                        const isQ = newComment.trim().endsWith("?");
+                        setComments(prev => [...prev, { id: `c-${Date.now()}`, formationId: selectedFormation.id, authorId: "tm6", text: newComment.trim(), date: "À l'instant", type: isQ ? "question" : "comment" }]);
+                        setNewComment("");
+                        toast.success(isQ ? "Question posée" : "Commentaire ajouté");
+                      }
+                    }} />
+                  <Button size="sm" className="h-9 w-9 p-0" disabled={!newComment.trim()} onClick={() => {
+                    const isQ = newComment.trim().endsWith("?");
+                    setComments(prev => [...prev, { id: `c-${Date.now()}`, formationId: selectedFormation.id, authorId: "tm6", text: newComment.trim(), date: "À l'instant", type: isQ ? "question" : "comment" }]);
+                    setNewComment("");
+                    toast.success(isQ ? "Question posée" : "Commentaire ajouté");
+                  }}>
+                    <SendIcon className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+
               {/* Footer */}
               <div className="border-t px-6 py-4 flex items-center justify-between bg-muted/20">
-                <Button variant="outline" onClick={() => setSelectedFormation(null)}>Fermer</Button>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" onClick={() => { setSelectedFormation(null); setPlayingVideo(null); }}>Fermer</Button>
+                  <Button variant="outline" className="gap-1.5 text-xs" onClick={() => {
+                    setEditingFormation(selectedFormation);
+                    setSelectedFormation(null);
+                    setPlayingVideo(null);
+                  }}>
+                    <PencilIcon className="h-3 w-3" /> Éditer
+                  </Button>
+                </div>
                 <Button className="gap-1.5 bg-gradient-to-r from-violet-500 to-purple-600 border-0"
                   onClick={() => { toast.success("Continuer la formation"); }}>
                   <PlayCircleIcon className="h-4 w-4" /> {selectedFormation.completed ? "Revoir" : "Continuer"}
@@ -1003,6 +1400,86 @@ export function AdminFormationPage() {
                     <CheckIcon className="h-4 w-4" /> Créer la formation
                   </Button>
                 </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ══ EDIT FORMATION MODAL ════════════════════════════════════ */}
+      <AnimatePresence>
+        {editingFormation && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto pt-[5vh]"
+            onClick={() => setEditingFormation(null)}>
+            <motion.div initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 10 }}
+              onClick={e => e.stopPropagation()}
+              className="w-full max-w-lg rounded-2xl border bg-background shadow-2xl overflow-hidden mb-10">
+              <div className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 border-b px-6 py-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/20"><PencilIcon className="h-4 w-4 text-amber-500" /></div>
+                  <div>
+                    <h2 className="font-semibold">Modifier la formation</h2>
+                    <p className="text-[10px] text-muted-foreground">{editingFormation.title}</p>
+                  </div>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setEditingFormation(null)}><XIcon className="h-4 w-4" /></Button>
+              </div>
+              <div className="p-6 space-y-4">
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground">Titre <span className="text-red-500">*</span></label>
+                  <Input value={editingFormation.title}
+                    onChange={e => setEditingFormation(prev => prev ? { ...prev, title: e.target.value } : null)}
+                    className="mt-1.5" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground">Description</label>
+                  <Textarea value={editingFormation.description}
+                    onChange={e => setEditingFormation(prev => prev ? { ...prev, description: e.target.value } : null)}
+                    className="mt-1.5 resize-none" rows={3} />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">Formateur</label>
+                    <Input value={editingFormation.instructor}
+                      onChange={e => setEditingFormation(prev => prev ? { ...prev, instructor: e.target.value } : null)}
+                      className="mt-1.5" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Niveau</label>
+                    <div className="flex gap-1.5">
+                      {(["debutant", "intermediaire", "avance"] as const).map(lvl => (
+                        <button key={lvl} onClick={() => setEditingFormation(prev => prev ? { ...prev, level: lvl } : null)}
+                          className={`flex-1 rounded-lg border py-2 text-[11px] font-medium text-center transition-all ${editingFormation.level === lvl
+                            ? `${levelConfig[lvl].bg} ${levelConfig[lvl].color} border-current shadow-sm`
+                            : "border-border/50 text-muted-foreground"}`}>
+                          {levelConfig[lvl].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Catégorie</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dynamicCategories.filter(c => c.id !== "all").map(cat => (
+                      <button key={cat.id} onClick={() => setEditingFormation(prev => prev ? { ...prev, category: cat.id } : null)}
+                        className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-medium transition-all ${editingFormation.category === cat.id ? `${cat.bg} ${cat.color} border-current` : "border-border/50 text-muted-foreground"}`}>
+                        <cat.icon className="h-3 w-3" /> {cat.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 border-t px-6 py-4">
+                <Button variant="outline" onClick={() => setEditingFormation(null)}>Annuler</Button>
+                <Button onClick={() => {
+                  setAllFormations(prev => prev.map(f => f.id === editingFormation.id ? editingFormation : f));
+                  toast.success(`Formation "${editingFormation.title}" mise à jour`);
+                  setEditingFormation(null);
+                }} className="gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 border-0">
+                  <CheckIcon className="h-4 w-4" /> Enregistrer
+                </Button>
               </div>
             </motion.div>
           </motion.div>

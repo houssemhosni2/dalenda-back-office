@@ -47,6 +47,8 @@ import {
   RefreshCwIcon,
   WifiOffIcon,
   UsersRoundIcon,
+  PauseIcon,
+  PlayIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -134,25 +136,28 @@ function AudioVisualizer({ isActive, bars = 40 }: { isActive: boolean; bars?: nu
 
 // ─── Mic Button ───────────────────────────────────────────────────────────────
 
-function MicButton({ isRecording, onClick, disabled }: { isRecording: boolean; onClick: () => void; disabled?: boolean }) {
+function MicButton({ isRecording, onClick, disabled, isPaused }: { isRecording: boolean; onClick: () => void; disabled?: boolean; isPaused?: boolean }) {
   return (
     <div className="relative">
-      {isRecording && (
+      {isRecording && !isPaused && (
         <>
           <motion.div animate={{ scale: [1, 1.8], opacity: [0.3, 0] }} transition={{ duration: 1.5, repeat: Infinity }} className="absolute inset-0 rounded-full bg-violet-500" />
           <motion.div animate={{ scale: [1, 2.2], opacity: [0.2, 0] }} transition={{ duration: 1.5, repeat: Infinity, delay: 0.3 }} className="absolute inset-0 rounded-full bg-pink-500" />
         </>
       )}
-      <motion.button onClick={onClick} whileHover={!disabled ? { scale: 1.05 } : {}} whileTap={!disabled ? { scale: 0.95 } : {}}
-        disabled={disabled}
+      <motion.button onClick={onClick}
+        whileHover={!disabled ? { scale: 1.05 } : {}}
+        whileTap={disabled ? { scale: 0.92 } : { scale: 0.95 }}
         className={`relative z-10 flex h-24 w-24 items-center justify-center rounded-full shadow-2xl transition-all ${
           isRecording
-            ? "bg-gradient-to-br from-red-500 to-red-600 shadow-red-500/30"
+            ? isPaused
+              ? "bg-gradient-to-br from-amber-500 to-orange-600 shadow-amber-500/30"
+              : "bg-gradient-to-br from-red-500 to-red-600 shadow-red-500/30"
             : disabled
-              ? "bg-muted cursor-not-allowed shadow-none"
+              ? "bg-muted/80 shadow-none"
               : "bg-gradient-to-br from-violet-500 to-purple-600 shadow-violet-500/30"
         }`}>
-        {isRecording ? <SquareIcon className="h-8 w-8 text-white" /> : <MicIcon className={`h-10 w-10 ${disabled ? "text-muted-foreground" : "text-white"}`} />}
+        {isRecording ? <SquareIcon className={`h-8 w-8 text-white ${isPaused ? "opacity-60" : ""}`} /> : <MicIcon className={`h-10 w-10 ${disabled ? "text-muted-foreground" : "text-white"}`} />}
       </motion.button>
     </div>
   );
@@ -220,8 +225,11 @@ const mockHistory: Transcription[] = [
 export function SpeechToTextPage() {
   const [activeTab, setActiveTab] = useState<"record" | "upload" | "history">("record");
   const [isRecording, setIsRecording] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [language, setLanguage] = useState("auto");
   const [transcriptionText, setTranscriptionText] = useState("");
+  const [showFullTranscription, setShowFullTranscription] = useState(false);
+  const [lastRecordingInfo, setLastRecordingInfo] = useState<{ duration: string; date: string; folder: string; subject: string } | null>(null);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [history, setHistory] = useState<Transcription[]>(mockHistory);
   const [searchHistory, setSearchHistory] = useState("");
@@ -242,6 +250,7 @@ export function SpeechToTextPage() {
   const [newFolderStorage, setNewFolderStorage] = useState<FolderStorage>("local");
   const [localPath, setLocalPath] = useState("");
   const [selectedMcp, setSelectedMcp] = useState("google-drive");
+  const [showMicError, setShowMicError] = useState(false);
   // Speakers
   const [speakerMode, setSpeakerMode] = useState<"auto" | "2" | "3" | "4+">("auto");
   const [speakerNames, setSpeakerNames] = useState<string[]>(["", "", ""]);
@@ -313,6 +322,7 @@ export function SpeechToTextPage() {
 
   const stopRecording = useCallback(() => {
     setIsRecording(false);
+    setIsPaused(false);
     if (intervalRef.current) clearInterval(intervalRef.current);
     if (timerRef.current) clearInterval(timerRef.current);
     const finalText = transcriptionText.trim() || simulatedPhrases.join("");
@@ -320,8 +330,9 @@ export function SpeechToTextPage() {
 
     if (finalText) {
       const folder = folders.find(f => f.id === selectedFolderId);
+      const dur = `${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, "0")}`;
       const newT: Transcription = {
-        id: `t-${Date.now()}`, text: finalText, language, duration: `${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, "0")}`,
+        id: `t-${Date.now()}`, text: finalText, language, duration: dur,
         date: "Maintenant", source: "mic", highlights: highlights.length > 0 ? highlights : undefined,
         folderId: selectedFolderId || undefined, subject: subject.trim() || undefined,
         storageType: folder?.storage || "local",
@@ -332,6 +343,9 @@ export function SpeechToTextPage() {
       if (selectedFolderId) {
         setFolders(prev => prev.map(f => f.id === selectedFolderId ? { ...f, count: f.count + 1 } : f));
       }
+      // Switch to full transcription view
+      setLastRecordingInfo({ duration: dur, date: "Maintenant", folder: folder?.name || "", subject: subject.trim() });
+      setShowFullTranscription(true);
     }
   }, [transcriptionText, language, recordingSeconds, highlights]);
 
@@ -578,11 +592,16 @@ export function SpeechToTextPage() {
         {/* Recording live indicator */}
         {isRecording && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-            className="mt-4 flex items-center gap-2 rounded-xl bg-white/15 backdrop-blur-sm border border-white/20 px-4 py-2.5 w-fit">
-            <motion.span animate={{ scale: [1, 1.3, 1], opacity: [1, 0.5, 1] }} transition={{ duration: 1, repeat: Infinity }}
-              className="h-2 w-2 rounded-full bg-red-400 shadow-lg shadow-red-400/50" />
-            <span className="text-sm font-semibold text-white">Enregistrement en cours</span>
-            <span className="text-white/60 text-xs">· <Timer isRunning={isRecording} /></span>
+            className={`mt-4 flex items-center gap-2 rounded-xl backdrop-blur-sm border px-4 py-2.5 w-fit ${isPaused ? "bg-amber-500/15 border-amber-400/20" : "bg-white/15 border-white/20"}`}>
+            {isPaused ? (
+              <motion.span animate={{ opacity: [1, 0.3, 1] }} transition={{ duration: 1.2, repeat: Infinity }}
+                className="h-2 w-2 rounded-full bg-amber-400" />
+            ) : (
+              <motion.span animate={{ scale: [1, 1.3, 1], opacity: [1, 0.5, 1] }} transition={{ duration: 1, repeat: Infinity }}
+                className="h-2 w-2 rounded-full bg-red-400 shadow-lg shadow-red-400/50" />
+            )}
+            <span className="text-sm font-semibold text-white">{isPaused ? "En pause" : "Enregistrement en cours"}</span>
+            <span className="text-white/60 text-xs">· <Timer isRunning={isRecording && !isPaused} /></span>
           </motion.div>
         )}
       </div>
@@ -614,6 +633,70 @@ export function SpeechToTextPage() {
           {/* ══ TAB: RECORD ════════════════════════════════════════════ */}
           {activeTab === "record" && (
             <div className="space-y-5">
+
+              {/* ══ FULL TRANSCRIPTION VIEW (after recording) ══════════ */}
+              {showFullTranscription && transcriptionText && !isRecording ? (
+                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
+                  {/* Result header */}
+                  <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }}
+                    className="rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/20 p-5 mb-5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                        <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.2 }}
+                          className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500 shadow-lg shadow-emerald-500/30">
+                          <CheckIcon className="h-6 w-6 text-white" />
+                        </motion.div>
+                        <div>
+                          <h2 className="font-bold text-lg">Transcription terminée</h2>
+                          <div className="flex items-center gap-3 mt-1">
+                            {lastRecordingInfo?.folder && (
+                              <span className="text-[11px] text-muted-foreground flex items-center gap-1">📁 {lastRecordingInfo.folder}</span>
+                            )}
+                            {lastRecordingInfo?.subject && (
+                              <span className="text-[11px] text-muted-foreground flex items-center gap-1">📝 {lastRecordingInfo.subject}</span>
+                            )}
+                            {lastRecordingInfo?.duration && (
+                              <span className="text-[11px] text-muted-foreground flex items-center gap-1"><ClockIcon className="h-3 w-3" /> {lastRecordingInfo.duration}</span>
+                            )}
+                            <span className="text-[11px] text-muted-foreground">{transcriptionText.split(" ").filter(Boolean).length} mots</span>
+                          </div>
+                        </div>
+                      </div>
+                      <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 }}>
+                        <Button onClick={() => {
+                          setShowFullTranscription(false);
+                          setTranscriptionText("");
+                          setRecordingSeconds(0);
+                          setHighlights([]);
+                          setExtractedTasks([]);
+                          setShowTasks(false);
+                          setShowTemplates(false);
+                          setSubject("");
+                          setSelectedFolderId("");
+                          setLastRecordingInfo(null);
+                        }}
+                          className="gap-2 bg-gradient-to-r from-violet-500 to-purple-600 border-0 shadow-lg shadow-violet-500/20">
+                          <MicIcon className="h-4 w-4" /> Nouveau vocal
+                        </Button>
+                      </motion.div>
+                    </div>
+                  </motion.div>
+
+                  {/* Transcription Viewer */}
+                  <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3, duration: 0.4 }}>
+                    <TranscriptionViewer text={transcriptionText} onTextChange={setTranscriptionText} isRecording={false} audioFile={uploadFile || undefined} />
+                  </motion.div>
+
+                  {/* Extract Tasks Button */}
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}
+                    className="flex gap-2">
+                    <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={extractTasks}>
+                      <ListChecksIcon className="h-3 w-3 text-emerald-500" /> Extraire tâches → Kanban
+                    </Button>
+                  </motion.div>
+                </motion.div>
+              ) : (
+              <>
 
               {/* ── Two-column layout: Context left | Recording right ── */}
               <div className={`grid gap-5 ${isRecording ? "grid-cols-1" : "lg:grid-cols-[1fr_1.2fr]"}`}>
@@ -822,11 +905,12 @@ export function SpeechToTextPage() {
 
                         {/* Visualizer */}
                         <div className="w-full">
-                          <AudioVisualizer isActive={isRecording} />
+                          <AudioVisualizer isActive={isRecording && !isPaused} />
                         </div>
 
                         {/* Mic + controls */}
-                        <div className="flex items-center gap-8">
+                        <div className="flex items-center gap-6">
+                          {/* Left: Highlight */}
                           {isRecording && (
                             <motion.div initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1 }}>
                               <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.92 }}
@@ -838,18 +922,67 @@ export function SpeechToTextPage() {
                             </motion.div>
                           )}
 
-                          <MicButton isRecording={isRecording} disabled={!isRecording && !canRecord}
-                            onClick={isRecording ? stopRecording : (!canRecord ? () => toast.error(`Remplissez : ${missingFields.join(", ")}`) : startRecording)} />
+                          {/* Center: Mic */}
+                          <MicButton isRecording={isRecording} isPaused={isPaused} disabled={!isRecording && !canRecord}
+                            onClick={isRecording ? stopRecording : (!canRecord ? () => { setShowMicError(true); setTimeout(() => setShowMicError(false), 4000); } : startRecording)} />
 
+                          {/* Right: Pause + Timer */}
                           {isRecording && (
                             <motion.div initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1 }}
-                              className="text-center">
-                              <Timer isRunning={isRecording} />
-                              {highlights.length > 0 && (
-                                <p className="text-[10px] text-amber-400 mt-1 flex items-center gap-1 justify-center">
-                                  <StarIcon className="h-3 w-3" /> {highlights.length}
-                                </p>
-                              )}
+                              className="flex flex-col items-center gap-2">
+                              {/* Pause / Resume button */}
+                              <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.92 }}
+                                onClick={() => {
+                                  setIsPaused(!isPaused);
+                                  if (!isPaused) {
+                                    if (intervalRef.current) clearInterval(intervalRef.current);
+                                    if (timerRef.current) clearInterval(timerRef.current);
+                                    toast.info("Enregistrement en pause");
+                                  } else {
+                                    timerRef.current = setInterval(() => setRecordingSeconds(s => s + 1), 1000);
+                                    intervalRef.current = setInterval(() => {
+                                      if (phraseIndex.current < simulatedPhrases.length) {
+                                        setTranscriptionText(prev => prev + simulatedPhrases[phraseIndex.current]);
+                                        phraseIndex.current++;
+                                      } else { if (intervalRef.current) clearInterval(intervalRef.current); }
+                                    }, 900);
+                                    toast.success("Enregistrement repris");
+                                  }
+                                }}
+                                className={`relative flex h-14 w-14 flex-col items-center justify-center rounded-2xl border gap-1 transition-all ${isPaused
+                                  ? "border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20"
+                                  : "border-white/20 bg-white/5 hover:bg-white/10"}`}>
+                                {isPaused ? (
+                                  <>
+                                    <PlayIcon className="h-5 w-5 text-emerald-400" />
+                                    <span className="text-[8px] text-emerald-400 font-medium">Reprendre</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <PauseIcon className="h-5 w-5 text-white/70" />
+                                    <span className="text-[8px] text-white/50 font-medium">Pause</span>
+                                  </>
+                                )}
+                                {isPaused && (
+                                  <motion.span animate={{ opacity: [1, 0.3, 1] }} transition={{ duration: 1.5, repeat: Infinity }}
+                                    className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-amber-400 border-2 border-slate-950" />
+                                )}
+                              </motion.button>
+                              {/* Timer */}
+                              <div className="text-center">
+                                <Timer isRunning={isRecording && !isPaused} />
+                                {isPaused && (
+                                  <motion.p animate={{ opacity: [1, 0.4, 1] }} transition={{ duration: 1.2, repeat: Infinity }}
+                                    className="text-[9px] text-amber-400 font-medium mt-0.5">
+                                    En pause
+                                  </motion.p>
+                                )}
+                                {!isPaused && highlights.length > 0 && (
+                                  <p className="text-[10px] text-amber-400 mt-0.5 flex items-center gap-1 justify-center">
+                                    <StarIcon className="h-3 w-3" /> {highlights.length}
+                                  </p>
+                                )}
+                              </div>
                             </motion.div>
                           )}
                         </div>
@@ -884,10 +1017,15 @@ export function SpeechToTextPage() {
                                 </motion.div>
                               )}
                               {/* Status bar */}
-                              <div className="flex items-center gap-2.5 rounded-full bg-white/5 border border-white/10 px-4 py-2">
-                                <motion.span animate={{ scale: [1, 1.4, 1], opacity: [1, 0.4, 1] }} transition={{ duration: 1, repeat: Infinity }}
-                                  className="h-2 w-2 rounded-full bg-red-400 shadow-lg shadow-red-400/50" />
-                                <span className="text-sm font-medium text-white/80">Transcription active</span>
+                              <div className={`flex items-center gap-2.5 rounded-full border px-4 py-2 ${isPaused ? "bg-amber-500/10 border-amber-500/20" : "bg-white/5 border-white/10"}`}>
+                                {isPaused ? (
+                                  <motion.span animate={{ opacity: [1, 0.3, 1] }} transition={{ duration: 1.2, repeat: Infinity }}
+                                    className="h-2 w-2 rounded-full bg-amber-400" />
+                                ) : (
+                                  <motion.span animate={{ scale: [1, 1.4, 1], opacity: [1, 0.4, 1] }} transition={{ duration: 1, repeat: Infinity }}
+                                    className="h-2 w-2 rounded-full bg-red-400 shadow-lg shadow-red-400/50" />
+                                )}
+                                <span className="text-sm font-medium text-white/80">{isPaused ? "En pause" : "Transcription active"}</span>
                                 <span className="text-[10px] text-white/40 border-l border-white/10 pl-2.5 flex items-center gap-1">
                                   {language === "auto" ? "🌐 Auto" : language === "fr" ? "🇫🇷 FR" : language === "en" ? "🇬🇧 EN" : "🇩🇪 DE"}
                                 </span>
@@ -902,10 +1040,64 @@ export function SpeechToTextPage() {
                               ✦ Prêt — appuyez sur le micro
                             </motion.p>
                           ) : (
-                            <motion.p key="locked" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-                              className="text-xs text-white/30">
-                              Remplissez les champs à gauche
-                            </motion.p>
+                            <motion.div key="locked" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                              className="flex flex-col items-center gap-3 w-full">
+                              <AnimatePresence mode="wait">
+                                {showMicError ? (
+                                  /* ── Full error after mic click ── */
+                                  <motion.div key="error" initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                                    transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                                    className="w-full max-w-xs">
+                                    <motion.div animate={{ x: [0, -6, 6, -4, 4, 0] }} transition={{ duration: 0.4 }}
+                                      className="rounded-2xl border border-red-500/30 bg-red-500/10 backdrop-blur-sm p-4 text-center">
+                                      <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.1 }}
+                                        className="flex h-10 w-10 items-center justify-center rounded-full bg-red-500/20 mx-auto mb-2">
+                                        <XIcon className="h-5 w-5 text-red-400" />
+                                      </motion.div>
+                                      <p className="text-sm font-semibold text-red-300 mb-2">Impossible de démarrer</p>
+                                      <div className="flex flex-col gap-1.5">
+                                        {missingFields.map((field, fi) => (
+                                          <motion.div key={field} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + fi * 0.1 }}
+                                            className="flex items-center gap-2 rounded-lg bg-red-500/10 border border-red-500/20 px-3 py-1.5 mx-auto w-fit">
+                                            <motion.span animate={{ scale: [1, 1.3, 1] }} transition={{ duration: 0.6, delay: 0.3 + fi * 0.1 }}
+                                              className="h-2 w-2 rounded-full bg-red-400 flex-shrink-0" />
+                                            <span className="text-xs text-red-300 font-medium">{field} manquant</span>
+                                          </motion.div>
+                                        ))}
+                                      </div>
+                                      <motion.div initial={{ width: "100%" }} animate={{ width: "0%" }} transition={{ duration: 4, ease: "linear" }}
+                                        className="h-0.5 bg-red-400/50 rounded-full mt-3 mx-auto" />
+                                    </motion.div>
+                                  </motion.div>
+                                ) : (
+                                  /* ── Dynamic status showing what's filled / missing ── */
+                                  <motion.div key="status" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                                    className="flex flex-col items-center gap-2">
+                                    <div className="flex items-center gap-2">
+                                      {/* Dossier status */}
+                                      <div className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium border ${selectedFolderId && selectedFolderId !== "none"
+                                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                                        : "border-red-500/30 bg-red-500/10 text-red-400"}`}>
+                                        {selectedFolderId && selectedFolderId !== "none"
+                                          ? <><CheckIcon className="h-3 w-3" /> Dossier</>
+                                          : <><motion.span animate={{ scale: [1, 1.3, 1] }} transition={{ duration: 1, repeat: Infinity }} className="h-1.5 w-1.5 rounded-full bg-red-400 inline-block" /> Dossier</>
+                                        }
+                                      </div>
+                                      {/* Sujet status */}
+                                      <div className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium border ${subject.trim()
+                                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                                        : "border-red-500/30 bg-red-500/10 text-red-400"}`}>
+                                        {subject.trim()
+                                          ? <><CheckIcon className="h-3 w-3" /> Sujet</>
+                                          : <><motion.span animate={{ scale: [1, 1.3, 1] }} transition={{ duration: 1, repeat: Infinity, delay: 0.3 }} className="h-1.5 w-1.5 rounded-full bg-red-400 inline-block" /> Sujet</>
+                                        }
+                                      </div>
+                                    </div>
+                                    <p className="text-[10px] text-white/25">Cliquez sur le micro pour voir les détails</p>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+                            </motion.div>
                           )}
                         </AnimatePresence>
 
@@ -1225,6 +1417,8 @@ export function SpeechToTextPage() {
                   </motion.div>
                 )}
               </AnimatePresence>
+              </>
+              )}
             </div>
           )}
 
@@ -1353,38 +1547,121 @@ export function SpeechToTextPage() {
               </div>
 
               {uploadFile && (
-                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-                  <Card className="border-border/50">
-                    <CardContent className="p-5">
-                      <div className="flex items-center gap-3 mb-3">
-                        <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${isTranscribing ? "bg-violet-500/10" : "bg-emerald-500/10"}`}>
-                          {isTranscribing ? (
-                            <motion.div animate={{ rotate: 360 }} transition={{ duration: 1.5, repeat: Infinity, ease: "linear" }}>
-                              <UploadCloudIcon className="h-6 w-6 text-violet-500" />
+                <motion.div initial={{ opacity: 0, y: 15, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 200 }}>
+                  <Card className={`overflow-hidden border-0 shadow-xl ${isTranscribing ? "bg-gradient-to-br from-slate-950 via-purple-950 to-slate-950" : "bg-gradient-to-br from-emerald-500/5 to-teal-500/5 border border-emerald-500/20"}`}>
+                    <CardContent className="p-0">
+                      {isTranscribing ? (
+                        /* ── Upload + Transcription animation ── */
+                        <div className="p-8 flex flex-col items-center gap-6 text-center relative">
+                          {/* Background effects */}
+                          <div className="pointer-events-none absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle, white 1px, transparent 1px)", backgroundSize: "32px 32px" }} />
+                          <div className="pointer-events-none absolute -right-20 -top-20 h-48 w-48 rounded-full bg-violet-500/20 blur-3xl" />
+                          <div className="pointer-events-none absolute -left-20 -bottom-20 h-48 w-48 rounded-full bg-pink-500/15 blur-3xl" />
+
+                          {/* Circular progress */}
+                          <div className="relative">
+                            <svg viewBox="0 0 120 120" className="h-28 w-28">
+                              <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
+                              <motion.circle cx="60" cy="60" r="52" fill="none" stroke="url(#progressGrad)" strokeWidth="6" strokeLinecap="round"
+                                strokeDasharray={`${uploadProgress * 3.27} 327`}
+                                className="-rotate-90 origin-center"
+                                initial={{ strokeDasharray: "0 327" }}
+                                animate={{ strokeDasharray: `${uploadProgress * 3.27} 327` }} />
+                              <defs>
+                                <linearGradient id="progressGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                  <stop offset="0%" stopColor="#8b5cf6" />
+                                  <stop offset="100%" stopColor="#ec4899" />
+                                </linearGradient>
+                              </defs>
+                            </svg>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center">
+                              <span className="text-2xl font-bold text-white">{uploadProgress}%</span>
+                              <span className="text-[9px] text-white/40 font-medium">
+                                {uploadProgress < 40 ? "Upload" : uploadProgress < 70 ? "Analyse IA" : "Transcription"}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Step indicators */}
+                          <div className="flex items-center gap-3 w-full max-w-sm">
+                            {[
+                              { label: "Upload", threshold: 0 },
+                              { label: "Détection speakers", threshold: 35 },
+                              { label: "Transcription IA", threshold: 70 },
+                            ].map((step, si) => (
+                              <div key={si} className="flex-1 flex flex-col items-center gap-1.5">
+                                <motion.div animate={uploadProgress > step.threshold ? { scale: [1, 1.2, 1] } : {}}
+                                  transition={{ duration: 0.3 }}
+                                  className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${uploadProgress > step.threshold + 30
+                                    ? "bg-emerald-500 text-white"
+                                    : uploadProgress > step.threshold
+                                      ? "bg-gradient-to-r from-violet-500 to-pink-500 text-white shadow-lg shadow-violet-500/30"
+                                      : "bg-white/10 text-white/30"}`}>
+                                  {uploadProgress > step.threshold + 30 ? <CheckIcon className="h-4 w-4" /> : si + 1}
+                                </motion.div>
+                                <span className={`text-[9px] font-medium ${uploadProgress > step.threshold ? "text-white/80" : "text-white/25"}`}>{step.label}</span>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* File info */}
+                          <div className="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 px-4 py-3 w-full max-w-sm">
+                            <motion.div animate={{ rotate: 360 }} transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/20 flex-shrink-0">
+                              <FileAudioIcon className="h-5 w-5 text-violet-400" />
                             </motion.div>
-                          ) : (
-                            <CheckIcon className="h-6 w-6 text-emerald-500" />
-                          )}
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">{uploadFile}</p>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            {uploadFileInfo && (
-                              <>
-                                <Badge variant="outline" className="text-[9px] h-4">{uploadFileInfo.type}</Badge>
-                                <Badge variant="outline" className="text-[9px] h-4">{uploadFileInfo.size}</Badge>
-                              </>
-                            )}
-                            <span className="text-[10px] text-muted-foreground">{isTranscribing ? "Transcription IA en cours..." : "Transcription terminée"}</span>
+                            <div className="flex-1 min-w-0 text-left">
+                              <p className="text-sm font-medium text-white truncate">{uploadFile}</p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                {uploadFileInfo && (
+                                  <>
+                                    <span className="text-[9px] text-white/40 bg-white/10 px-1.5 py-0.5 rounded">{uploadFileInfo.type}</span>
+                                    <span className="text-[9px] text-white/40">{uploadFileInfo.size}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <motion.span animate={{ opacity: [1, 0.3, 1] }} transition={{ duration: 1.5, repeat: Infinity }}
+                              className="text-xs font-mono text-violet-400">{uploadProgress}%</motion.span>
+                          </div>
+
+                          {/* Progress bar */}
+                          <div className="w-full max-w-sm">
+                            <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                              <motion.div initial={{ width: 0 }} animate={{ width: `${uploadProgress}%` }}
+                                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-pink-500" />
+                            </div>
                           </div>
                         </div>
-                        {isTranscribing && <span className="text-xs font-mono text-violet-500">{uploadProgress}%</span>}
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                        <motion.div initial={{ width: 0 }} animate={{ width: `${uploadProgress}%` }}
-                          className={`h-full rounded-full ${uploadProgress >= 100 ? "bg-emerald-500" : "bg-gradient-to-r from-violet-500 to-pink-500"}`} />
-                      </div>
-                      <p className="text-[10px] text-muted-foreground mt-1 text-right">{uploadProgress}%</p>
+                      ) : (
+                        /* ── Upload complete ── */
+                        <div className="p-6">
+                          <div className="flex items-center gap-4">
+                            <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.1 }}
+                              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 shadow-lg shadow-emerald-500/30 flex-shrink-0">
+                              <CheckIcon className="h-7 w-7 text-white" />
+                            </motion.div>
+                            <div className="flex-1">
+                              <motion.p initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 }}
+                                className="text-base font-bold text-emerald-700 dark:text-emerald-400">Transcription terminée !</motion.p>
+                              <div className="flex items-center gap-2 mt-1">
+                                <p className="text-sm text-muted-foreground">{uploadFile}</p>
+                                {uploadFileInfo && (
+                                  <>
+                                    <Badge variant="outline" className="text-[9px] h-4">{uploadFileInfo.type}</Badge>
+                                    <Badge variant="outline" className="text-[9px] h-4">{uploadFileInfo.size}</Badge>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}
+                              className="flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1">
+                              <CheckIcon className="h-3 w-3 text-emerald-500" />
+                              <span className="text-[10px] text-emerald-600 font-medium">100%</span>
+                            </motion.div>
+                          </div>
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 </motion.div>
