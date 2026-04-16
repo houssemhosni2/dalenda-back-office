@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   BarChart3,
@@ -15,16 +15,45 @@ import { IdeasOverview } from "./ideas-overview";
 import { IdeasTable } from "./ideas-table";
 import { IdeaDetailAdmin } from "./idea-detail-admin";
 import { CategoriesManager } from "./categories-manager";
+import { IdeasAgenda } from "./ideas-agenda";
+import { CalendarDays } from "lucide-react";
+import { allIdeas, type AdminIdea } from "./ideas-shared-data";
 
 const tabs = [
+  { id: "agenda", label: "Agenda", icon: CalendarDays },
   { id: "overview", label: "Vue d'ensemble", icon: BarChart3 },
   { id: "ideas", label: "Toutes les idées", icon: List, badge: "24" },
   { id: "categories", label: "Catégories & Tags", icon: Tag }
 ];
 
 export function AdminIdeasContent() {
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState("agenda");
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
+  const [sharedIdeas, setSharedIdeas] = useState<AdminIdea[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("jaido-admin-ideas");
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved) as AdminIdea[];
+          // Merge: keep user-created ideas + add any new ones from code that don't exist in localStorage
+          const savedIds = new Set(parsed.map((i: AdminIdea) => i.id));
+          const newFromCode = allIdeas.filter(i => !savedIds.has(i.id));
+          if (newFromCode.length > 0) return [...parsed, ...newFromCode];
+          return parsed;
+        } catch { /* ignore */ }
+      }
+    }
+    return allIdeas;
+  });
+
+  // Persist to localStorage
+  useEffect(() => {
+    localStorage.setItem("jaido-admin-ideas", JSON.stringify(sharedIdeas));
+  }, [sharedIdeas]);
+
+  const handleIdeasChange = useCallback((ideas: AdminIdea[]) => {
+    setSharedIdeas(ideas);
+  }, []);
 
   const handleViewIdea = (ideaId: string) => {
     setSelectedIdeaId(ideaId);
@@ -105,8 +134,9 @@ export function AdminIdeasContent() {
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.3 }}
         >
+          {activeTab === "agenda" && <IdeasAgenda onViewIdea={handleViewIdea} ideas={sharedIdeas} />}
           {activeTab === "overview" && <IdeasOverview onViewIdea={handleViewIdea} />}
-          {activeTab === "ideas" && <IdeasTable onViewIdea={handleViewIdea} />}
+          {activeTab === "ideas" && <IdeasTable onViewIdea={handleViewIdea} onIdeasChange={handleIdeasChange} />}
           {activeTab === "idea-detail" && selectedIdeaId && (
             <IdeaDetailAdmin ideaId={selectedIdeaId} onBack={handleBackToList} />
           )}

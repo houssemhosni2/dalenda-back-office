@@ -19,7 +19,7 @@ import { TipTapFloatingMenu } from "./extensions/floating-menu";
 import { FloatingToolbar } from "./extensions/floating-toolbar";
 import Placeholder from "@tiptap/extension-placeholder";
 import { useEffect } from "react";
-import { EditorToolbarBasic } from "./toolbars/editor-toolbar-basic";
+import { EditorToolbar } from "./toolbars/editor-toolbar";
 
 const createExtensions = (placeholderText?: string) => [
   StarterKit.configure({
@@ -142,7 +142,7 @@ export function RichTextEditorDemo({
         "bg-card relative max-h-[calc(100dvh-6rem)] w-full overflow-hidden overflow-y-scroll border pb-[60px] sm:pb-0",
         className
       )}>
-      <EditorToolbarBasic editor={editor} />
+      <EditorToolbar editor={editor} />
       <FloatingToolbar editor={editor} />
       <TipTapFloatingMenu editor={editor} />
       <EditorContent

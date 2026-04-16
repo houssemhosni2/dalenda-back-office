@@ -24,55 +24,37 @@ import { CodeBlockToolbar } from "./code-block";
 
 export const EditorToolbar = ({ editor }: { editor: Editor }) => {
   return (
-    <div className="sticky top-0 z-20 w-full border-b bg-background hidden sm:block">
+    <div className="sticky top-0 z-20 w-full border-b bg-background">
       <ToolbarProvider editor={editor}>
         <TooltipProvider>
-          <ScrollArea className="h-fit py-0.5">
-            <div>
-              <div className="flex items-center gap-1 px-2">
-                {/* History Group */}
-                <UndoToolbar />
-                <RedoToolbar />
-                <Separator orientation="vertical" className="mx-1 h-7" />
-
-                {/* Text Structure Group */}
-                <HeadingsToolbar />
-                <BlockquoteToolbar />
-                <CodeToolbar />
-                <CodeBlockToolbar/>
-                <Separator orientation="vertical" className="mx-1 h-7" />
-
-                {/* Basic Formatting Group */}
-                <BoldToolbar />
-                <ItalicToolbar />
-                <UnderlineToolbar />
-                <StrikeThroughToolbar />
-                <LinkToolbar />
-                <Separator orientation="vertical" className="mx-1 h-7" />
-
-                {/* Lists & Structure Group */}
-                <BulletListToolbar />
-                <OrderedListToolbar />
-                <HorizontalRuleToolbar />
-                <Separator orientation="vertical" className="mx-1 h-7" />
-
-                {/* Alignment Group */}
-                <AlignmentTooolbar />
-                <Separator orientation="vertical" className="mx-1 h-7" />
-
-                {/* Media & Styling Group */}
-                <ImagePlaceholderToolbar />
-                <ColorHighlightToolbar />
-                <Separator orientation="vertical" className="mx-1 h-7" />
-
-                <div className="flex-1" />
-
-                {/* Utility Group */}
-                <SearchAndReplaceToolbar />
-              </div>
-            </div>
-            <ScrollBar className="hidden" orientation="horizontal" />
-          </ScrollArea>
+          {/* Row 1: History + Structure + Formatting */}
+          <div className="flex items-center gap-1 px-2 py-1 flex-wrap">
+            <UndoToolbar />
+            <RedoToolbar />
+            <Separator orientation="vertical" className="mx-0.5 h-6" />
+            <HeadingsToolbar />
+            <Separator orientation="vertical" className="mx-0.5 h-6" />
+            <BoldToolbar />
+            <ItalicToolbar />
+            <UnderlineToolbar />
+            <StrikeThroughToolbar />
+            <Separator orientation="vertical" className="mx-0.5 h-6" />
+            <LinkToolbar />
+            <CodeToolbar />
+            <CodeBlockToolbar />
+            <BlockquoteToolbar />
+            <Separator orientation="vertical" className="mx-0.5 h-6" />
+            <BulletListToolbar />
+            <OrderedListToolbar />
+            <HorizontalRuleToolbar />
+            <Separator orientation="vertical" className="mx-0.5 h-6" />
+            <AlignmentTooolbar />
+            <Separator orientation="vertical" className="mx-0.5 h-6" />
+            <ImagePlaceholderToolbar />
+            <ColorHighlightToolbar />
+            <Separator orientation="vertical" className="mx-0.5 h-6" />
+            <SearchAndReplaceToolbar />
+          </div>
         </TooltipProvider>
       </ToolbarProvider>
     </div>

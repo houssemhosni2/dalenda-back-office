@@ -28,6 +28,7 @@ import {
   Bar,
   BarChart,
   XAxis,
+  YAxis,
   CartesianGrid,
   Cell,
   Pie,
@@ -249,12 +250,18 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
               <CardTitle className="text-sm font-medium">Idées par catégorie</CardTitle>
             </CardHeader>
             <CardContent>
-              <ChartContainer className="h-[220px] w-full" config={categoryChartConfig}>
-                <BarChart data={categoryBreakdown} layout="vertical" margin={{ left: 10 }}>
+              <ChartContainer className="h-[280px] w-full" config={categoryChartConfig}>
+                <BarChart data={categoryBreakdown} layout="vertical" margin={{ left: 80, right: 20, top: 5, bottom: 5 }}>
                   <CartesianGrid horizontal={false} strokeDasharray="3 3" className="stroke-muted/30" />
                   <XAxis type="number" tickLine={false} axisLine={false} fontSize={10} />
+                  <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} fontSize={11} width={75} tick={{ fill: "var(--foreground)", fontWeight: 500 }} />
                   <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="value" fill="var(--color-value)" radius={[0, 4, 4, 0]} maxBarSize={24} />
+                  <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={22}>
+                    {categoryBreakdown.map((entry, index) => {
+                      const colors = ["#8b5cf6", "#f59e0b", "#ec4899", "#3b82f6", "#10b981", "#14b8a6"];
+                      return <Cell key={index} fill={colors[index % colors.length]} />;
+                    })}
+                  </Bar>
                 </BarChart>
               </ChartContainer>
             </CardContent>
