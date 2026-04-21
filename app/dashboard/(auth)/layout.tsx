@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/layout/sidebar/app-sidebar";
 import { SiteHeader } from "@/components/layout/header";
 import { SupervisionProvider } from "@/components/layout/header/supervision-context";
 import { SupervisionBanner } from "@/components/layout/header/supervision-banner";
+import { VersionFooter } from "@/components/layout/version-footer";
 
 export default async function AuthLayout({
   children
@@ -38,6 +39,7 @@ export default async function AuthLayout({
           <div className="bg-muted/40 flex flex-1 flex-col">
             <div className="@container/main p-(--content-padding) xl:group-data-[theme-content-layout=centered]/layout:container xl:group-data-[theme-content-layout=centered]/layout:mx-auto">
               {children}
+              <VersionFooter />
             </div>
           </div>
         </SidebarInset>

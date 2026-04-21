@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useAutoOpenAction } from "@/lib/use-auto-open-action";
 import { motion, AnimatePresence } from "motion/react";
 import {
   GraduationCapIcon,
@@ -332,6 +333,7 @@ export function AdminFormationPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFormation, setSelectedFormation] = useState<Formation | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  useAutoOpenAction(() => setShowAddModal(true));
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newCategory, setNewCategory] = useState("automation");

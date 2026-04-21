@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { AdminAiAssistant } from "@/app/dashboard/(auth)/default/components/admin-ai-assistant";
 import {
   AreaChart,
   Area,
@@ -106,80 +107,18 @@ const timeline = [
   { t: "13:30", icon: CalendarIcon, c: "text-cyan-400", bg: "bg-cyan-500/10", text: "Backup quotidien terminé — 2.4 Go", tag: "Auto" },
 ];
 
-// ─── Time Greeting ────────────────────────────────────────────────────────────
-
-function getGreeting() {
-  const h = new Date().getHours();
-  if (h < 12) return { text: "Bonjour", emoji: "☀️", mood: "Votre plateforme démarre bien aujourd'hui" };
-  if (h < 18) return { text: "Bon après-midi", emoji: "🚀", mood: "Votre plateforme est en pleine croissance" };
-  return { text: "Bonsoir", emoji: "🌙", mood: "Bilan positif de la journée" };
-}
-
 // ═══════════════════════════════════════════════════════════════════════════════
 //  DASHBOARD V3 — BENTO GRID + AI COMMAND CENTER
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export function DashboardV3() {
-  const [mounted, setMounted] = useState(false);
   const [expandedInsight, setExpandedInsight] = useState<number | null>(null);
-  useEffect(() => setMounted(true), []);
-
-  const greeting = getGreeting();
-  const now = mounted ? new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(new Date()) : "";
 
   return (
     <div className="space-y-5 pb-8">
 
-      {/* ══ HERO HEADER — AI Command Center ══════════════════════════ */}
-      <R>
-        <div className="relative rounded-2xl overflow-hidden">
-          {/* Gradient bg */}
-          <div className="absolute inset-0 bg-gradient-to-br from-violet-600/[0.08] via-primary/[0.05] to-pink-500/[0.06]" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(139,92,246,0.06),transparent_50%)]" />
-
-          <div className="relative p-6">
-            {/* Top bar */}
-            <div className="flex items-start justify-between mb-5">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">{greeting.emoji}</span>
-                  <h1 className="text-xl font-bold">{greeting.text}, Admin</h1>
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">{now}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <motion.div animate={{ scale: [1, 1.1, 1] }} transition={{ duration: 2, repeat: Infinity }}
-                  className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1">
-                  <div className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">Tous les systèmes OK</span>
-                </motion.div>
-              </div>
-            </div>
-
-            {/* AI Insight — Big card */}
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}
-              className="rounded-xl bg-background/70 backdrop-blur-xl border border-border/50 p-4">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex-shrink-0 shadow-lg shadow-violet-500/20">
-                  <SparklesIcon className="h-5 w-5 text-white" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <p className="text-sm font-semibold">Jaido Intelligence</p>
-                    <Badge variant="outline" className="text-[9px] h-4">Auto-généré</Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    {greeting.mood}. <span className="text-emerald-600 font-medium">+12.5% d&apos;utilisateurs</span> cette semaine.
-                    Revenus MRR à <span className="text-violet-600 font-medium">$5,800</span> (+15%).
-                    <span className="text-amber-600 font-medium"> 1 alerte active</span> : service Email (latence élevée).
-                    Suggestion : <span className="text-blue-600 font-medium">34% des utilisateurs Free sont proches du quota</span> — campagne d&apos;upgrade recommandée.
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </R>
+      {/* ══ Unified AI Assistant + Quick Access ═════════════════════ */}
+      <AdminAiAssistant />
 
       {/* ══ BENTO GRID — Asymmetric KPI Layout ═══════════════════════ */}
       <div className="grid grid-cols-6 gap-4">

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback } from "react";
+import { useAutoOpenAction } from "@/lib/use-auto-open-action";
 import { motion, AnimatePresence } from "motion/react";
 import {
   UsersIcon,
@@ -801,6 +802,9 @@ export function AdminUsersPage() {
   const [showForm, setShowForm] = useState<false | "add" | "edit">(false);
   const [editingUser, setEditingUser] = useState<AdminUser | undefined>(undefined);
   const [reasonModal, setReasonModal] = useState<{ type: string; userId: string } | null>(null);
+
+  // Auto-open "Add user" modal when navigated from a dashboard quick action
+  useAutoOpenAction(() => setShowForm("add"));
 
   // Filtering & Sorting
   const filtered = useMemo(() => {

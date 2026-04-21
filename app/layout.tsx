@@ -14,6 +14,7 @@ import { DEFAULT_THEME } from "@/lib/themes";
 import { Toaster } from "@/components/ui/toaster"
 import { Toaster as SonnerToaster } from "@/components/ui/sonner"
 import { I18nProvider } from "@/components/i18n-provider"
+import { AuthProvider } from "@/components/providers/auth-provider"
 
 export const metadata: Metadata = {
   title: {
@@ -59,7 +60,9 @@ export default async function RootLayout({
           disableTransitionOnChange>
           <ActiveThemeProvider initialTheme={themeSettings}>
             <I18nProvider locale={cookieStore.get("NEXT_LOCALE")?.value || "fr"}>
-            {children}
+              <AuthProvider>
+                {children}
+              </AuthProvider>
             </I18nProvider>
             <Toaster />
             <SonnerToaster richColors />

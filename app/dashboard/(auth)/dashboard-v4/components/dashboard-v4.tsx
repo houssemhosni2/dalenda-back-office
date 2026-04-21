@@ -29,6 +29,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AdminAiAssistant } from "@/app/dashboard/(auth)/default/components/admin-ai-assistant";
 import {
   AreaChart,
   Area,
@@ -149,6 +150,9 @@ export function DashboardV4() {
 
   return (
     <div className="space-y-6 pb-8">
+
+      {/* ══ Unified AI Assistant + Quick Access ═════════════════════ */}
+      <AdminAiAssistant />
 
       {/* ══ HEADER — User greeting with avatar ═══════════════════════ */}
       <R>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback } from "react";
+import { useAutoOpenAction } from "@/lib/use-auto-open-action";
 import { motion, AnimatePresence } from "motion/react";
 import {
   CoinsIcon,
@@ -508,6 +509,7 @@ export function AdminCreditsPage() {
   const [filterType, setFilterType] = useState("all");
   const [filterStatus, setFilterStatus] = useState("all");
   const [showAdjust, setShowAdjust] = useState(false);
+  useAutoOpenAction(() => setShowAdjust(true));
   const [selectedTxn, setSelectedTxn] = useState<CreditTransaction | null>(null);
   const [sortKey, setSortKey] = useState<"date" | "amount" | "userName">("date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");

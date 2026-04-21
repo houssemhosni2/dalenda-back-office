@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useCallback } from "react";
+import { useAutoOpenAction } from "@/lib/use-auto-open-action";
 import { motion, AnimatePresence } from "motion/react";
 import {
   SparklesIcon,
@@ -361,6 +362,7 @@ export function LlmClientsPage() {
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [selectedClient, setSelectedClient] = useState<LlmClient | null>(null);
   const [formModal, setFormModal] = useState<{ open: boolean; client?: LlmClient }>({ open: false });
+  useAutoOpenAction(() => setFormModal({ open: true }));
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const toggleSort = (k: SortKey) => { if (sortKey === k) setSortDir(d => d === "asc" ? "desc" : "asc"); else { setSortKey(k); setSortDir("asc"); } };

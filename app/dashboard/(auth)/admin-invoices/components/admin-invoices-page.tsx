@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback } from "react";
+import { useAutoOpenAction } from "@/lib/use-auto-open-action";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ReceiptIcon,
@@ -645,6 +646,7 @@ export function AdminInvoicesPage() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  useAutoOpenAction(() => setShowCreate(true));
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<"list" | "overview">("overview");
 

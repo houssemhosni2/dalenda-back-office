@@ -30,6 +30,7 @@ import {
   BellIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { AdminAiAssistant } from "@/app/dashboard/(auth)/default/components/admin-ai-assistant";
 import {
   AreaChart,
   Area,
@@ -107,74 +108,16 @@ const aiInsights = [
   { icon: LightbulbIcon, color: "text-violet-400", bg: "bg-violet-500/10", title: "Suggestion", text: "34% des utilisateurs Free atteignent 80% de leur quota AI. Opportunité d'upgrade vers Starter." },
 ];
 
-// ─── Time Greeting ────────────────────────────────────────────────────────────
-
-function getGreeting() {
-  const h = new Date().getHours();
-  if (h < 12) return "Bonjour";
-  if (h < 18) return "Bon après-midi";
-  return "Bonsoir";
-}
-
-function getDate() {
-  return new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date());
-}
-
 // ═══════════════════════════════════════════════════════════════════════════════
 //  DASHBOARD V2
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export function DashboardV2Content() {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
   return (
     <div className="space-y-6 pb-8">
 
-      {/* ── Smart Header ───────────────────────────────────────────── */}
-      <Rev>
-        <div className="rounded-2xl bg-gradient-to-r from-primary/5 via-violet-500/5 to-pink-500/5 border border-primary/10 p-6 relative overflow-hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(139,92,246,0.05),transparent_60%)]" />
-          <div className="relative flex items-start justify-between">
-            <div>
-              <div className="flex items-center gap-3 mb-1">
-                <h1 className="text-2xl font-bold tracking-tight">{getGreeting()}, Admin</h1>
-                <motion.div animate={{ rotate: [0, 10, -10, 0] }} transition={{ duration: 3, repeat: Infinity }}
-                  className="text-xl">👋</motion.div>
-              </div>
-              <p className="text-sm text-muted-foreground">{mounted ? getDate() : ""}</p>
-
-              {/* AI Summary */}
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }}
-                className="mt-4 flex items-start gap-2 rounded-xl bg-background/60 backdrop-blur border border-border/50 px-4 py-3 max-w-lg">
-                <SparklesIcon className="h-4 w-4 text-violet-500 mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="text-xs font-medium text-violet-600 dark:text-violet-400">Résumé IA</p>
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                    Votre plateforme performe bien. +12.5% d&apos;utilisateurs cette semaine.
-                    1 alerte active sur le service Email. $5.2K de revenus ce mois (+15%).
-                  </p>
-                </div>
-              </motion.div>
-            </div>
-
-            {/* Status pills */}
-            <div className="hidden sm:flex flex-col gap-2">
-              {[
-                { label: "342 en ligne", color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-900/20", icon: UsersIcon },
-                { label: "99.97% uptime", color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/20", icon: ServerIcon },
-                { label: "42ms latence", color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-900/20", icon: ZapIcon },
-              ].map((pill, i) => (
-                <motion.div key={i} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 + i * 0.1 }}
-                  className={`flex items-center gap-2 rounded-full ${pill.bg} px-3 py-1.5`}>
-                  <pill.icon className={`h-3 w-3 ${pill.color}`} />
-                  <span className={`text-[11px] font-medium ${pill.color}`}>{pill.label}</span>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Rev>
+      {/* ── Unified AI Assistant + Quick Access ────────────────────── */}
+      <AdminAiAssistant />
 
       {/* ── KPI Cards — Asymmetric Layout ──────────────────────────── */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

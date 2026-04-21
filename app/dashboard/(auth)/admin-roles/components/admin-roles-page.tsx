@@ -1,6 +1,20 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
+import { useAuth } from "@/components/providers/auth-provider";
+import { useAutoOpenAction } from "@/lib/use-auto-open-action";
+import {
+  type ApiRole,
+  type ApiPermission,
+  listRoles,
+  getRole,
+  createRole,
+  updateRole,
+  deleteRole,
+  restoreRole,
+  assignPermissions,
+  listAllPermissions,
+} from "@/lib/api/roles";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ShieldCheckIcon,
@@ -19,7 +33,6 @@ import {
   EyeIcon,
   KeyIcon,
   LockIcon,
-  UnlockIcon,
   CrownIcon,
   ShieldIcon,
   UserIcon,
@@ -29,48 +42,59 @@ import {
   ImageIcon,
   CreditCardIcon,
   FileTextIcon,
-  BarChart3Icon,
   SettingsIcon,
   BellIcon,
   GlobeIcon,
-  DatabaseIcon,
   AlertTriangleIcon,
   SparklesIcon,
   ArrowRightIcon,
   InfoIcon,
   BadgeCheckIcon,
+  Loader2Icon,
+  ListChecksIcon,
+  MicIcon,
+  CalendarIcon,
+  MailIcon,
+  StickyNoteIcon,
+  FolderIcon,
+  LifeBuoyIcon,
+  ActivityIcon,
+  BookOpenIcon,
+  KanbanIcon,
+  LightbulbIcon,
+  WandSparklesIcon,
+  BuildingIcon,
+  TrashIcon,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// ─── UI Types ─────────────────────────────────────────────────────────────────
 
-type PermissionAction = "view" | "create" | "edit" | "delete" | "manage";
-
-interface Permission {
-  id: string;
-  module: string;
-  moduleIcon: React.ElementType;
-  moduleColor: string;
-  actions: PermissionAction[];
-  description: string;
+interface ModuleConfig {
+  id: string;        // API resource e.g. "users"
+  label: string;
+  icon: React.ElementType;
+  color: string;
+  iconColor: string;
+  permissions: ApiPermission[]; // all permissions for this resource
 }
 
 interface Role {
-  id: string;
+  id: string;              // `api_${apiId}` for server roles
+  apiId: number;
   name: string;
   slug: string;
   description: string;
   color: string;
   icon: React.ElementType;
-  isSystem: boolean; // system roles can't be deleted
+  isSystem: boolean;
   isActive: boolean;
   usersCount: number;
-  permissions: Record<string, PermissionAction[]>; // moduleId -> actions
+  permissionIds: Set<number>;
   createdAt: string;
   updatedAt: string;
 }
@@ -81,180 +105,176 @@ interface UserAssignment {
   email: string;
   initials: string;
   color: string;
-  roles: string[]; // role ids
+  roles: string[];
   verified: boolean;
   lastLogin: string;
 }
 
-// ─── Data ─────────────────────────────────────────────────────────────────────
+// ─── Module metadata (label/icon/color per resource) ──────────────────────────
 
-const allModules: Permission[] = [
-  { id: "dashboard", module: "Tableau de bord", moduleIcon: LayoutDashboardIcon, moduleColor: "text-blue-500", actions: ["view"], description: "Accès au tableau de bord et KPIs" },
-  { id: "users", module: "Utilisateurs", moduleIcon: UsersIcon, moduleColor: "text-violet-500", actions: ["view", "create", "edit", "delete", "manage"], description: "Gestion des comptes utilisateurs" },
-  { id: "community", module: "Communauté", moduleIcon: MessageSquareIcon, moduleColor: "text-rose-500", actions: ["view", "create", "edit", "delete", "manage"], description: "Posts, commentaires, communautés" },
-  { id: "ai_chat", module: "AI Chat", moduleIcon: SparklesIcon, moduleColor: "text-purple-500", actions: ["view", "create", "manage"], description: "Conversations et configuration IA" },
-  { id: "ai_images", module: "AI Images", moduleIcon: ImageIcon, moduleColor: "text-pink-500", actions: ["view", "create", "manage"], description: "Génération et modification d'images" },
-  { id: "credits", module: "Crédits", moduleIcon: CreditCardIcon, moduleColor: "text-emerald-500", actions: ["view", "create", "edit", "manage"], description: "Gestion des crédits et transactions" },
-  { id: "invoices", module: "Factures", moduleIcon: FileTextIcon, moduleColor: "text-amber-500", actions: ["view", "create", "edit", "delete", "manage"], description: "Facturation et paiements" },
-  { id: "plans", module: "Plans", moduleIcon: ZapIcon, moduleColor: "text-orange-500", actions: ["view", "create", "edit", "delete", "manage"], description: "Abonnements et tarification" },
-  { id: "promo_codes", module: "Codes Promo", moduleIcon: KeyIcon, moduleColor: "text-teal-500", actions: ["view", "create", "edit", "delete"], description: "Création et gestion de codes promo" },
-  { id: "support", module: "Support", moduleIcon: ShieldCheckIcon, moduleColor: "text-cyan-500", actions: ["view", "create", "edit", "manage"], description: "Tickets et base de connaissances" },
-  { id: "analytics", module: "Statistiques", moduleIcon: BarChart3Icon, moduleColor: "text-indigo-500", actions: ["view", "manage"], description: "Rapports et analytics" },
-  { id: "settings", module: "Paramètres", moduleIcon: SettingsIcon, moduleColor: "text-slate-500", actions: ["view", "edit", "manage"], description: "Configuration de la plateforme" },
-  { id: "notifications", module: "Notifications", moduleIcon: BellIcon, moduleColor: "text-yellow-500", actions: ["view", "create", "manage"], description: "Gestion des notifications" },
-  { id: "roles", module: "Rôles & Permissions", moduleIcon: LockIcon, moduleColor: "text-red-500", actions: ["view", "create", "edit", "delete", "manage"], description: "Gestion des rôles et accès" },
-];
-
-const actionLabels: Record<PermissionAction, { label: string; short: string; color: string }> = {
-  view: { label: "Voir", short: "V", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" },
-  create: { label: "Créer", short: "C", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" },
-  edit: { label: "Modifier", short: "M", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
-  delete: { label: "Supprimer", short: "S", color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
-  manage: { label: "Gérer", short: "G", color: "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400" },
+const MODULE_META: Record<string, { label: string; icon: React.ElementType; color: string; iconColor: string; order: number }> = {
+  dashboard: { label: "Tableau de bord", icon: LayoutDashboardIcon, color: "bg-blue-50 dark:bg-blue-900/20", iconColor: "text-blue-500", order: 1 },
+  users: { label: "Utilisateurs", icon: UsersIcon, color: "bg-violet-50 dark:bg-violet-900/20", iconColor: "text-violet-500", order: 2 },
+  roles: { label: "Rôles", icon: LockIcon, color: "bg-red-50 dark:bg-red-900/20", iconColor: "text-red-500", order: 3 },
+  permissions: { label: "Permissions", icon: KeyIcon, color: "bg-red-50 dark:bg-red-900/20", iconColor: "text-rose-500", order: 4 },
+  tenants: { label: "Tenants", icon: BuildingIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 5 },
+  workspaces: { label: "Espaces de travail", icon: FolderIcon, color: "bg-amber-50 dark:bg-amber-900/20", iconColor: "text-amber-500", order: 6 },
+  sessions: { label: "Sessions", icon: ActivityIcon, color: "bg-cyan-50 dark:bg-cyan-900/20", iconColor: "text-cyan-500", order: 7 },
+  audit: { label: "Audit", icon: EyeIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 8 },
+  profiles: { label: "Profils", icon: UserIcon, color: "bg-pink-50 dark:bg-pink-900/20", iconColor: "text-pink-500", order: 9 },
+  "ai-chat": { label: "AI Chat", icon: SparklesIcon, color: "bg-purple-50 dark:bg-purple-900/20", iconColor: "text-purple-500", order: 10 },
+  "ai-images": { label: "AI Images", icon: ImageIcon, color: "bg-pink-50 dark:bg-pink-900/20", iconColor: "text-pink-500", order: 11 },
+  community: { label: "Communauté", icon: MessageSquareIcon, color: "bg-rose-50 dark:bg-rose-900/20", iconColor: "text-rose-500", order: 20 },
+  ideabox: { label: "Boîte à idées", icon: LightbulbIcon, color: "bg-yellow-50 dark:bg-yellow-900/20", iconColor: "text-yellow-500", order: 21 },
+  tasks: { label: "Tâches", icon: ListChecksIcon, color: "bg-emerald-50 dark:bg-emerald-900/20", iconColor: "text-emerald-500", order: 22 },
+  kanban: { label: "Kanban", icon: KanbanIcon, color: "bg-teal-50 dark:bg-teal-900/20", iconColor: "text-teal-500", order: 23 },
+  calendar: { label: "Calendrier", icon: CalendarIcon, color: "bg-indigo-50 dark:bg-indigo-900/20", iconColor: "text-indigo-500", order: 24 },
+  email: { label: "Email", icon: MailIcon, color: "bg-blue-50 dark:bg-blue-900/20", iconColor: "text-blue-500", order: 25 },
+  notes: { label: "Notes", icon: StickyNoteIcon, color: "bg-orange-50 dark:bg-orange-900/20", iconColor: "text-orange-500", order: 26 },
+  "file-manager": { label: "Fichiers", icon: FolderIcon, color: "bg-amber-50 dark:bg-amber-900/20", iconColor: "text-amber-500", order: 27 },
+  automation: { label: "Automatisations", icon: WandSparklesIcon, color: "bg-violet-50 dark:bg-violet-900/20", iconColor: "text-violet-500", order: 28 },
+  "speech-to-text": { label: "Speech to Text", icon: MicIcon, color: "bg-fuchsia-50 dark:bg-fuchsia-900/20", iconColor: "text-fuchsia-500", order: 29 },
+  notifications: { label: "Notifications", icon: BellIcon, color: "bg-yellow-50 dark:bg-yellow-900/20", iconColor: "text-yellow-500", order: 30 },
+  support: { label: "Support", icon: LifeBuoyIcon, color: "bg-cyan-50 dark:bg-cyan-900/20", iconColor: "text-cyan-500", order: 31 },
+  recommendations: { label: "Recommandations", icon: SparklesIcon, color: "bg-purple-50 dark:bg-purple-900/20", iconColor: "text-purple-500", order: 32 },
+  "settings-account": { label: "Réglages · Compte", icon: SettingsIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 40 },
+  "settings-members": { label: "Réglages · Membres", icon: UsersIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 41 },
+  "settings-billing": { label: "Réglages · Facturation", icon: CreditCardIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-emerald-500", order: 42 },
+  "settings-security": { label: "Réglages · Sécurité", icon: ShieldIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-red-500", order: 43 },
+  "settings-permissions": { label: "Réglages · Permissions", icon: LockIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 44 },
+  "settings-appearance": { label: "Réglages · Apparence", icon: SettingsIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 45 },
+  "settings-notifications": { label: "Réglages · Notifications", icon: BellIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 46 },
+  "settings-privacy": { label: "Réglages · Confidentialité", icon: LockIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 47 },
+  "settings-export": { label: "Réglages · Export", icon: FileTextIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 48 },
+  "settings-activity": { label: "Réglages · Activité", icon: ActivityIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 49 },
+  "settings-connectivity": { label: "Réglages · Connectivité", icon: GlobeIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 50 },
+  "settings-trash": { label: "Réglages · Corbeille", icon: TrashIcon, color: "bg-slate-50 dark:bg-slate-900/20", iconColor: "text-slate-500", order: 51 },
 };
 
-const initialRoles: Role[] = [
-  {
-    id: "super_admin",
-    name: "Super Admin",
-    slug: "super-admin",
-    description: "Accès total à toutes les fonctionnalités. Peut gérer les rôles et permissions.",
-    color: "bg-gradient-to-r from-amber-500 to-orange-500",
-    icon: CrownIcon,
-    isSystem: true,
-    isActive: true,
-    usersCount: 1,
-    permissions: Object.fromEntries(allModules.map(m => [m.id, m.actions])),
-    createdAt: "01/01/2025",
-    updatedAt: "25/03/2026",
-  },
-  {
-    id: "admin",
-    name: "Admin",
-    slug: "admin",
-    description: "Administration complète sauf gestion des rôles et paramètres critiques.",
-    color: "bg-gradient-to-r from-violet-500 to-purple-500",
-    icon: ShieldCheckIcon,
-    isSystem: true,
-    isActive: true,
-    usersCount: 2,
-    permissions: Object.fromEntries(
-      allModules.filter(m => m.id !== "roles").map(m => [m.id, m.actions.filter(a => a !== "manage")])
-    ),
-    createdAt: "01/01/2025",
-    updatedAt: "20/03/2026",
-  },
-  {
-    id: "moderator",
-    name: "Modérateur",
-    slug: "moderateur",
-    description: "Modération du contenu communautaire et gestion du support.",
-    color: "bg-gradient-to-r from-blue-500 to-cyan-500",
-    icon: ShieldIcon,
-    isSystem: true,
-    isActive: true,
-    usersCount: 3,
-    permissions: {
-      dashboard: ["view"],
-      community: ["view", "edit", "delete", "manage"],
-      support: ["view", "create", "edit"],
-      ai_chat: ["view"],
-      analytics: ["view"],
-      notifications: ["view", "create"],
-    },
-    createdAt: "01/01/2025",
-    updatedAt: "18/03/2026",
-  },
-  {
-    id: "support_agent",
-    name: "Agent Support",
-    slug: "agent-support",
-    description: "Gestion des tickets de support et de la base de connaissances.",
-    color: "bg-gradient-to-r from-emerald-500 to-teal-500",
-    icon: ShieldCheckIcon,
-    isSystem: false,
-    isActive: true,
-    usersCount: 2,
-    permissions: {
-      dashboard: ["view"],
-      support: ["view", "create", "edit", "manage"],
-      users: ["view"],
-      notifications: ["view", "create"],
-    },
-    createdAt: "15/02/2025",
-    updatedAt: "10/03/2026",
-  },
-  {
-    id: "billing_manager",
-    name: "Responsable Facturation",
-    slug: "responsable-facturation",
-    description: "Gestion complète de la facturation, crédits et plans.",
-    color: "bg-gradient-to-r from-green-500 to-emerald-500",
-    icon: CreditCardIcon,
-    isSystem: false,
-    isActive: true,
-    usersCount: 1,
-    permissions: {
-      dashboard: ["view"],
-      credits: ["view", "create", "edit", "manage"],
-      invoices: ["view", "create", "edit", "delete", "manage"],
-      plans: ["view", "edit"],
-      promo_codes: ["view", "create", "edit", "delete"],
-      users: ["view"],
-      analytics: ["view"],
-    },
-    createdAt: "01/03/2025",
-    updatedAt: "22/03/2026",
-  },
-  {
-    id: "viewer",
-    name: "Lecteur",
-    slug: "lecteur",
-    description: "Accès en lecture seule à toutes les sections. Aucune modification possible.",
-    color: "bg-gradient-to-r from-slate-400 to-slate-500",
-    icon: EyeIcon,
-    isSystem: false,
-    isActive: false,
-    usersCount: 0,
-    permissions: Object.fromEntries(allModules.map(m => [m.id, ["view" as PermissionAction]])),
-    createdAt: "10/03/2025",
-    updatedAt: "10/03/2025",
-  },
+function getModuleMeta(resource: string): { label: string; icon: React.ElementType; color: string; iconColor: string; order: number } {
+  return MODULE_META[resource] ?? {
+    label: resource.replace(/-/g, " ").replace(/^\w/, c => c.toUpperCase()),
+    icon: BookOpenIcon,
+    color: "bg-slate-50 dark:bg-slate-900/20",
+    iconColor: "text-slate-500",
+    order: 99,
+  };
+}
+
+// ─── Action metadata (label/color per API action) ─────────────────────────────
+
+const ACTION_META: Record<string, { label: string; short: string; color: string }> = {
+  read: { label: "Voir", short: "V", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" },
+  view: { label: "Afficher", short: "A", color: "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400" },
+  create: { label: "Créer", short: "C", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" },
+  update: { label: "Modifier", short: "M", color: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" },
+  edit: { label: "Éditer", short: "E", color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400" },
+  delete: { label: "Supprimer", short: "S", color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400" },
+  export: { label: "Exporter", short: "X", color: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400" },
+  import: { label: "Importer", short: "I", color: "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400" },
+  share: { label: "Partager", short: "P", color: "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400" },
+  participants: { label: "Participants", short: "@", color: "bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400" },
+  generate: { label: "Générer", short: "G", color: "bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/30 dark:text-fuchsia-400" },
+  "list-table": { label: "Table", short: "T", color: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
+};
+
+function getActionMeta(action: string): { label: string; short: string; color: string } {
+  return ACTION_META[action] ?? {
+    label: action,
+    short: action.slice(0, 1).toUpperCase(),
+    color: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  };
+}
+
+// ─── Build module list from permissions ───────────────────────────────────────
+
+function buildModules(permissions: ApiPermission[]): ModuleConfig[] {
+  const grouped = new Map<string, ApiPermission[]>();
+  permissions.forEach(p => {
+    const arr = grouped.get(p.resource) ?? [];
+    arr.push(p);
+    grouped.set(p.resource, arr);
+  });
+  return Array.from(grouped.entries())
+    .map(([resource, perms]) => {
+      const meta = getModuleMeta(resource);
+      return {
+        id: resource,
+        label: meta.label,
+        icon: meta.icon,
+        color: meta.color,
+        iconColor: meta.iconColor,
+        permissions: perms.sort((a, b) => a.action.localeCompare(b.action)),
+      };
+    })
+    .sort((a, b) => getModuleMeta(a.id).order - getModuleMeta(b.id).order);
+}
+
+// ─── Map API role → UI role ───────────────────────────────────────────────────
+
+const ROLE_ICONS = [CrownIcon, ShieldCheckIcon, ShieldIcon, UserIcon, ZapIcon, KeyIcon];
+const ROLE_COLORS = [
+  "bg-gradient-to-r from-amber-500 to-orange-500",
+  "bg-gradient-to-r from-violet-500 to-purple-500",
+  "bg-gradient-to-r from-blue-500 to-cyan-500",
+  "bg-gradient-to-r from-emerald-500 to-teal-500",
+  "bg-gradient-to-r from-pink-500 to-rose-500",
+  "bg-gradient-to-r from-indigo-500 to-blue-500",
 ];
+
+function mapApiRoleToRole(api: ApiRole, index: number, usersCount = 0): Role {
+  const permIds = new Set<number>((api.permissions ?? []).map(p => p.id));
+  return {
+    id: `api_${api.id}`,
+    apiId: api.id,
+    name: api.name,
+    slug: api.name.toLowerCase().replace(/\s+/g, "-"),
+    description: api.description ?? "",
+    color: ROLE_COLORS[index % ROLE_COLORS.length],
+    icon: ROLE_ICONS[index % ROLE_ICONS.length],
+    isSystem: api.is_system_role ?? false,
+    isActive: !api.deleted_at,
+    usersCount,
+    permissionIds: permIds,
+    createdAt: api.created_at ? new Date(api.created_at).toLocaleDateString("fr-FR") : "",
+    updatedAt: api.updated_at ? new Date(api.updated_at).toLocaleDateString("fr-FR") : "",
+  };
+}
+
+// ─── Mock users (no API yet) ──────────────────────────────────────────────────
 
 const initialUsers: UserAssignment[] = [
-  { id: "USR-001", name: "Toby Belhome", email: "hello@tobybelhome.com", initials: "TB", color: "bg-violet-500", roles: ["super_admin"], verified: true, lastLogin: "Aujourd'hui, 14h32" },
-  { id: "USR-002", name: "Sofia Martin", email: "sofia.martin@gmail.com", initials: "SM", color: "bg-rose-500", roles: ["admin"], verified: true, lastLogin: "Aujourd'hui, 09h15" },
-  { id: "USR-003", name: "Karim Benzaoui", email: "karim.benz@outlook.com", initials: "KB", color: "bg-emerald-500", roles: ["moderator", "support_agent"], verified: false, lastLogin: "Hier, 21h30" },
-  { id: "USR-004", name: "Lisa Kowalski", email: "lisa.k@hotmail.com", initials: "LK", color: "bg-pink-500", roles: ["support_agent"], verified: false, lastLogin: "Il y a 5 jours" },
-  { id: "USR-005", name: "Nadia Boukhris", email: "nadia.b@gmail.com", initials: "NB", color: "bg-teal-500", roles: ["moderator"], verified: true, lastLogin: "Aujourd'hui, 11h00" },
-  { id: "USR-006", name: "Mattias Renard", email: "mattias.r@proton.me", initials: "MR", color: "bg-indigo-500", roles: ["billing_manager"], verified: true, lastLogin: "Aujourd'hui, 15h10" },
-  { id: "USR-007", name: "Hugo Petit", email: "hugo.petit@free.fr", initials: "HP", color: "bg-cyan-500", roles: [], verified: false, lastLogin: "Il y a 30 jours" },
-  { id: "USR-008", name: "Amira Salah", email: "amira.s@yahoo.com", initials: "AS", color: "bg-amber-500", roles: [], verified: false, lastLogin: "Il y a 45 jours" },
+  { id: "USR-001", name: "Toby Belhome", email: "hello@tobybelhome.com", initials: "TB", color: "bg-violet-500", roles: [], verified: true, lastLogin: "Aujourd'hui, 14h32" },
+  { id: "USR-002", name: "Sofia Martin", email: "sofia.martin@gmail.com", initials: "SM", color: "bg-rose-500", roles: [], verified: true, lastLogin: "Aujourd'hui, 09h15" },
+  { id: "USR-003", name: "Karim Benzaoui", email: "karim.benz@outlook.com", initials: "KB", color: "bg-emerald-500", roles: [], verified: false, lastLogin: "Hier, 21h30" },
+  { id: "USR-004", name: "Lisa Kowalski", email: "lisa.k@hotmail.com", initials: "LK", color: "bg-pink-500", roles: [], verified: false, lastLogin: "Il y a 5 jours" },
+  { id: "USR-005", name: "Nadia Boukhris", email: "nadia.b@gmail.com", initials: "NB", color: "bg-teal-500", roles: [], verified: true, lastLogin: "Aujourd'hui, 11h00" },
 ];
 
-// ─── Tabs config ──────────────────────────────────────────────────────────────
-
 const tabs = [
-  { id: "roles", label: "Rôles", icon: ShieldCheckIcon, badge: null },
-  { id: "permissions", label: "Matrice", icon: KeyIcon, badge: null },
-  { id: "assignment", label: "Assignation", icon: UsersIcon, badge: "8" },
-  { id: "audit", label: "Audit", icon: EyeIcon, badge: null },
+  { id: "roles", label: "Rôles", icon: ShieldCheckIcon, badge: null as string | null },
+  { id: "permissions", label: "Matrice", icon: KeyIcon, badge: null as string | null },
+  { id: "assignment", label: "Assignation", icon: UsersIcon, badge: null as string | null },
+  { id: "audit", label: "Audit", icon: EyeIcon, badge: null as string | null },
 ];
 
 // ─── KPI Card ─────────────────────────────────────────────────────────────────
 
-function KpiCards({ roles, users }: { roles: Role[]; users: UserAssignment[] }) {
+function KpiCards({ roles, users, modulesCount, totalPermissions }: {
+  roles: Role[];
+  users: UserAssignment[];
+  modulesCount: number;
+  totalPermissions: number;
+}) {
   const activeRoles = roles.filter(r => r.isActive).length;
-  const totalPerms = roles.reduce((acc, r) => acc + Object.values(r.permissions).flat().length, 0);
+  const totalAssigned = roles.reduce((acc, r) => acc + r.permissionIds.size, 0);
   const usersWithRoles = users.filter(u => u.roles.length > 0).length;
-  const multiRoleUsers = users.filter(u => u.roles.length > 1).length;
 
   const kpis = [
     { label: "RÔLES ACTIFS", value: activeRoles, sub: `${roles.length} au total`, icon: ShieldCheckIcon, iconColor: "text-violet-500", iconBg: "bg-violet-50 dark:bg-violet-900/20" },
-    { label: "PERMISSIONS TOTALES", value: totalPerms, sub: `${allModules.length} modules`, icon: KeyIcon, iconColor: "text-blue-500", iconBg: "bg-blue-50 dark:bg-blue-900/20" },
-    { label: "UTILISATEURS ASSIGNÉS", value: usersWithRoles, sub: `sur ${users.length} utilisateurs`, icon: UsersIcon, iconColor: "text-emerald-500", iconBg: "bg-emerald-50 dark:bg-emerald-900/20" },
-    { label: "MULTI-RÔLES", value: multiRoleUsers, sub: "utilisateurs avec 2+ rôles", icon: SparklesIcon, iconColor: "text-amber-500", iconBg: "bg-amber-50 dark:bg-amber-900/20" },
+    { label: "PERMISSIONS", value: totalPermissions, sub: `${modulesCount} modules`, icon: KeyIcon, iconColor: "text-blue-500", iconBg: "bg-blue-50 dark:bg-blue-900/20" },
+    { label: "ASSIGNATIONS", value: totalAssigned, sub: "permissions attribuées", icon: BadgeCheckIcon, iconColor: "text-emerald-500", iconBg: "bg-emerald-50 dark:bg-emerald-900/20" },
+    { label: "UTILISATEURS", value: usersWithRoles, sub: `sur ${users.length} utilisateurs`, icon: UsersIcon, iconColor: "text-amber-500", iconBg: "bg-amber-50 dark:bg-amber-900/20" },
   ];
 
   return (
@@ -290,61 +310,59 @@ function KpiCards({ roles, users }: { roles: Role[]; users: UserAssignment[] }) 
 
 function RoleFormModal({
   role,
+  modules,
   onSave,
   onClose,
+  saving,
 }: {
   role?: Role;
-  onSave: (data: { name: string; description: string; permissions: Record<string, PermissionAction[]> }) => void;
+  modules: ModuleConfig[];
+  onSave: (data: { name: string; description: string; permissionIds: Set<number> }) => void;
   onClose: () => void;
+  saving: boolean;
 }) {
   const [name, setName] = useState(role?.name ?? "");
   const [description, setDescription] = useState(role?.description ?? "");
-  const [perms, setPerms] = useState<Record<string, PermissionAction[]>>(role?.permissions ?? { dashboard: ["view"] });
+  const [selected, setSelected] = useState<Set<number>>(new Set(role?.permissionIds ?? []));
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
 
-  const toggleModule = (moduleId: string) => {
+  const toggleModuleExpand = (moduleId: string) => {
     setExpandedModules(prev => {
       const next = new Set(prev);
-      next.has(moduleId) ? next.delete(moduleId) : next.add(moduleId);
+      if (next.has(moduleId)) next.delete(moduleId);
+      else next.add(moduleId);
       return next;
     });
   };
 
-  const toggleAction = (moduleId: string, action: PermissionAction) => {
-    setPerms(prev => {
-      const current = prev[moduleId] ?? [];
-      const has = current.includes(action);
-      let next: PermissionAction[];
-      if (has) {
-        next = current.filter(a => a !== action);
-      } else {
-        next = [...current, action];
-      }
-      if (next.length === 0) {
-        const { [moduleId]: _, ...rest } = prev;
-        return rest;
-      }
-      return { ...prev, [moduleId]: next };
+  const togglePermission = (permId: number) => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(permId)) next.delete(permId);
+      else next.add(permId);
+      return next;
     });
   };
 
-  const toggleAllModule = (moduleId: string, actions: PermissionAction[]) => {
-    setPerms(prev => {
-      const current = prev[moduleId] ?? [];
-      if (current.length === actions.length) {
-        const { [moduleId]: _, ...rest } = prev;
-        return rest;
+  const toggleAllModule = (mod: ModuleConfig) => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      const allSelected = mod.permissions.every(p => next.has(p.id));
+      if (allSelected) {
+        mod.permissions.forEach(p => next.delete(p.id));
+      } else {
+        mod.permissions.forEach(p => next.add(p.id));
       }
-      return { ...prev, [moduleId]: [...actions] };
+      return next;
     });
   };
 
   const handleSave = () => {
     if (!name.trim()) { toast.error("Le nom du rôle est requis"); return; }
-    onSave({ name: name.trim(), description: description.trim(), permissions: perms });
+    onSave({ name: name.trim(), description: description.trim(), permissionIds: selected });
   };
 
-  const totalPerms = Object.values(perms).flat().length;
+  const totalPerms = selected.size;
 
   return (
     <motion.div
@@ -361,30 +379,28 @@ function RoleFormModal({
         onClick={e => e.stopPropagation()}
         className="w-full max-w-2xl max-h-[85vh] overflow-hidden rounded-2xl border bg-background shadow-2xl flex flex-col"
       >
-        {/* Header */}
         <div className="flex items-center justify-between border-b px-6 py-4">
           <div>
             <h2 className="text-lg font-semibold">{role ? "Modifier le rôle" : "Nouveau rôle"}</h2>
             <p className="text-sm text-muted-foreground">{totalPerms} permission(s) sélectionnée(s)</p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose}><XIcon className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" onClick={onClose} disabled={saving}>
+            <XIcon className="h-4 w-4" />
+          </Button>
         </div>
 
-        {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          {/* Name & Description */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="text-xs font-medium text-muted-foreground">Nom du rôle *</label>
-              <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Content Manager" className="mt-1" />
+              <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Content Manager" className="mt-1" disabled={saving} />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground">Description</label>
-              <Input value={description} onChange={e => setDescription(e.target.value)} placeholder="Décrivez ce rôle..." className="mt-1" />
+              <Input value={description} onChange={e => setDescription(e.target.value)} placeholder="Décrivez ce rôle..." className="mt-1" disabled={saving} />
             </div>
           </div>
 
-          {/* Permissions per module */}
           <div>
             <div className="flex items-center justify-between mb-3">
               <label className="text-xs font-semibold tracking-wider text-muted-foreground">PERMISSIONS PAR MODULE</label>
@@ -392,45 +408,45 @@ function RoleFormModal({
                 variant="ghost"
                 size="sm"
                 className="text-xs h-7"
+                disabled={saving}
                 onClick={() => {
-                  if (totalPerms > 0) setPerms({});
-                  else setPerms(Object.fromEntries(allModules.map(m => [m.id, m.actions])));
+                  if (selected.size > 0) {
+                    setSelected(new Set());
+                  } else {
+                    const all = new Set<number>();
+                    modules.forEach(m => m.permissions.forEach(p => all.add(p.id)));
+                    setSelected(all);
+                  }
                 }}
               >
-                {totalPerms > 0 ? "Tout décocher" : "Tout cocher"}
+                {selected.size > 0 ? "Tout décocher" : "Tout cocher"}
               </Button>
             </div>
 
             <div className="space-y-1">
-              {allModules.map(mod => {
+              {modules.map(mod => {
                 const isExpanded = expandedModules.has(mod.id);
-                const currentActions = perms[mod.id] ?? [];
-                const allChecked = currentActions.length === mod.actions.length;
-                const someChecked = currentActions.length > 0 && !allChecked;
+                const modSelectedCount = mod.permissions.filter(p => selected.has(p.id)).length;
+                const allChecked = modSelectedCount === mod.permissions.length;
+                const someChecked = modSelectedCount > 0 && !allChecked;
 
                 return (
                   <div key={mod.id} className="rounded-lg border border-border/60 overflow-hidden">
                     <div
                       role="button"
                       tabIndex={0}
-                      onClick={() => toggleModule(mod.id)}
-                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") toggleModule(mod.id); }}
+                      onClick={() => toggleModuleExpand(mod.id)}
+                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") toggleModuleExpand(mod.id); }}
                       className="flex items-center w-full gap-3 px-3 py-2.5 hover:bg-muted/50 transition-colors text-left cursor-pointer"
                     >
                       {isExpanded ? <ChevronDownIcon className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronRightIcon className="h-3.5 w-3.5 text-muted-foreground" />}
-                      <mod.moduleIcon className={`h-4 w-4 ${mod.moduleColor}`} />
-                      <span className="text-sm font-medium flex-1">{mod.module}</span>
-                      {/* Quick badges */}
-                      <div className="flex items-center gap-1">
-                        {currentActions.map(a => (
-                          <span key={a} className={`inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold ${actionLabels[a].color}`}>
-                            {actionLabels[a].short}
-                          </span>
-                        ))}
-                      </div>
-                      {/* Select all toggle */}
+                      <mod.icon className={`h-4 w-4 ${mod.iconColor}`} />
+                      <span className="text-sm font-medium flex-1">{mod.label}</span>
+                      <span className="text-[10px] text-muted-foreground">
+                        {modSelectedCount}/{mod.permissions.length}
+                      </span>
                       <button
-                        onClick={e => { e.stopPropagation(); toggleAllModule(mod.id, mod.actions); }}
+                        onClick={e => { e.stopPropagation(); toggleAllModule(mod); }}
                         className={`ml-2 h-5 w-9 rounded-full transition-colors ${allChecked ? "bg-primary" : someChecked ? "bg-primary/50" : "bg-muted"}`}
                       >
                         <div className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${allChecked || someChecked ? "translate-x-4" : "translate-x-0.5"}`} />
@@ -446,24 +462,25 @@ function RoleFormModal({
                           className="overflow-hidden"
                         >
                           <div className="px-4 pb-3 pt-1 flex flex-wrap gap-2">
-                            {mod.actions.map(action => {
-                              const active = currentActions.includes(action);
+                            {mod.permissions.map(p => {
+                              const active = selected.has(p.id);
+                              const meta = getActionMeta(p.action);
                               return (
                                 <button
-                                  key={action}
-                                  onClick={() => toggleAction(mod.id, action)}
+                                  key={p.id}
+                                  onClick={() => togglePermission(p.id)}
+                                  title={p.description}
                                   className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all ${
                                     active
-                                      ? `${actionLabels[action].color} border-transparent`
+                                      ? `${meta.color} border-transparent`
                                       : "border-border text-muted-foreground hover:border-primary/30"
                                   }`}
                                 >
                                   {active ? <CheckIcon className="h-3 w-3" /> : <PlusIcon className="h-3 w-3" />}
-                                  {actionLabels[action].label}
+                                  {meta.label}
                                 </button>
                               );
                             })}
-                            <span className="text-[10px] text-muted-foreground self-center ml-1">{mod.description}</span>
                           </div>
                         </motion.div>
                       )}
@@ -475,10 +492,12 @@ function RoleFormModal({
           </div>
         </div>
 
-        {/* Footer */}
         <div className="flex items-center justify-end gap-3 border-t px-6 py-4">
-          <Button variant="outline" onClick={onClose}>Annuler</Button>
-          <Button onClick={handleSave} className="gap-2"><CheckIcon className="h-4 w-4" /> {role ? "Enregistrer" : "Créer le rôle"}</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>Annuler</Button>
+          <Button onClick={handleSave} className="gap-2" disabled={saving}>
+            {saving ? <Loader2Icon className="h-4 w-4 animate-spin" /> : <CheckIcon className="h-4 w-4" />}
+            {role ? "Enregistrer" : "Créer le rôle"}
+          </Button>
         </div>
       </motion.div>
     </motion.div>
@@ -514,7 +533,6 @@ function RolesTab({
 
   return (
     <div className="space-y-4">
-      {/* Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-md">
           <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -523,11 +541,8 @@ function RolesTab({
         <Button onClick={onCreate} className="gap-2"><PlusIcon className="h-4 w-4" /> Nouveau rôle</Button>
       </div>
 
-      {/* Role Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {filtered.map((role, i) => {
-          const permCount = Object.values(role.permissions).flat().length;
-          const moduleCount = Object.keys(role.permissions).length;
           const roleUsers = users.filter(u => u.roles.includes(role.id));
 
           return (
@@ -538,11 +553,9 @@ function RolesTab({
               transition={{ delay: i * 0.06 }}
             >
               <Card className={`group relative overflow-hidden border-border/50 transition-all hover:shadow-lg hover:-translate-y-0.5 ${!role.isActive ? "opacity-60" : ""}`}>
-                {/* Color bar */}
                 <div className={`h-1.5 ${role.color}`} />
 
                 <CardContent className="p-5">
-                  {/* Header */}
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-3">
                       <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${role.color} text-white`}>
@@ -560,46 +573,28 @@ function RolesTab({
                       {role.isActive ? (
                         <Badge className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 text-[10px]">Actif</Badge>
                       ) : (
-                        <Badge className="bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 text-[10px]">Inactif</Badge>
+                        <Badge className="bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 text-[10px]">Archivé</Badge>
                       )}
                     </div>
                   </div>
 
-                  <p className="mt-3 text-xs text-muted-foreground line-clamp-2">{role.description}</p>
+                  <p className="mt-3 text-xs text-muted-foreground line-clamp-2">{role.description || "Pas de description"}</p>
 
-                  {/* Stats */}
                   <div className="mt-4 grid grid-cols-3 gap-2">
                     <div className="rounded-lg bg-muted/50 p-2 text-center">
                       <p className="text-lg font-bold">{roleUsers.length}</p>
                       <p className="text-[10px] text-muted-foreground">Utilisateurs</p>
                     </div>
                     <div className="rounded-lg bg-muted/50 p-2 text-center">
-                      <p className="text-lg font-bold">{moduleCount}</p>
-                      <p className="text-[10px] text-muted-foreground">Modules</p>
+                      <p className="text-lg font-bold">{role.permissionIds.size}</p>
+                      <p className="text-[10px] text-muted-foreground">Permissions</p>
                     </div>
                     <div className="rounded-lg bg-muted/50 p-2 text-center">
-                      <p className="text-lg font-bold">{permCount}</p>
-                      <p className="text-[10px] text-muted-foreground">Permissions</p>
+                      <p className="text-lg font-bold">#{role.apiId}</p>
+                      <p className="text-[10px] text-muted-foreground">ID</p>
                     </div>
                   </div>
 
-                  {/* Users avatars */}
-                  {roleUsers.length > 0 && (
-                    <div className="mt-3 flex items-center gap-1">
-                      {roleUsers.slice(0, 4).map(u => (
-                        <div key={u.id} className={`h-7 w-7 rounded-full ${u.color} flex items-center justify-center text-[10px] font-bold text-white ring-2 ring-background`}>
-                          {u.initials}
-                        </div>
-                      ))}
-                      {roleUsers.length > 4 && (
-                        <div className="h-7 w-7 rounded-full bg-muted flex items-center justify-center text-[10px] font-medium ring-2 ring-background">
-                          +{roleUsers.length - 4}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Actions */}
                   <div className="mt-4 flex items-center gap-1 border-t pt-3">
                     <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => onEdit(role)}>
                       <PencilIcon className="h-3 w-3" /> Modifier
@@ -609,7 +604,7 @@ function RolesTab({
                     </Button>
                     <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => onToggle(role.id)}>
                       {role.isActive ? <ToggleRightIcon className="h-3 w-3" /> : <ToggleLeftIcon className="h-3 w-3" />}
-                      {role.isActive ? "Désactiver" : "Activer"}
+                      {role.isActive ? "Archiver" : "Restaurer"}
                     </Button>
                     {!role.isSystem && (
                       <Button variant="ghost" size="sm" className="h-8 text-xs text-red-500 hover:text-red-600 ml-auto" onClick={() => onDelete(role.id)}>
@@ -636,19 +631,18 @@ function RolesTab({
 
 // ─── Tab 2: Permissions Matrix ────────────────────────────────────────────────
 
-function PermissionsMatrix({ roles }: { roles: Role[] }) {
+function PermissionsMatrix({ roles, modules }: { roles: Role[]; modules: ModuleConfig[] }) {
   const activeRoles = roles.filter(r => r.isActive);
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <InfoIcon className="h-4 w-4 text-blue-500" />
-        <p className="text-sm text-muted-foreground">Vue complète des permissions par rôle et par module. Les cases vertes indiquent un accès autorisé.</p>
+        <p className="text-sm text-muted-foreground">Vue complète des permissions par rôle et par module. Les cases colorées indiquent un accès autorisé.</p>
       </div>
 
-      {/* Legend */}
       <div className="flex flex-wrap gap-2">
-        {Object.entries(actionLabels).map(([key, val]) => (
+        {Object.entries(ACTION_META).map(([key, val]) => (
           <span key={key} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold ${val.color}`}>
             {val.short} = {val.label}
           </span>
@@ -674,37 +668,35 @@ function PermissionsMatrix({ roles }: { roles: Role[] }) {
               </tr>
             </thead>
             <tbody>
-              {allModules.map((mod, idx) => (
+              {modules.map((mod, idx) => (
                 <tr key={mod.id} className={`border-b transition-colors hover:bg-muted/30 ${idx % 2 === 0 ? "" : "bg-muted/10"}`}>
                   <td className="sticky left-0 bg-background z-10 px-4 py-2.5">
                     <div className="flex items-center gap-2">
-                      <mod.moduleIcon className={`h-4 w-4 ${mod.moduleColor}`} />
-                      <span className="font-medium">{mod.module}</span>
+                      <mod.icon className={`h-4 w-4 ${mod.iconColor}`} />
+                      <span className="font-medium">{mod.label}</span>
                     </div>
                   </td>
-                  {activeRoles.map(role => {
-                    const rolePerms = role.permissions[mod.id] ?? [];
-                    return (
-                      <td key={role.id} className="px-3 py-2.5 text-center">
-                        <div className="flex items-center justify-center gap-0.5 flex-wrap">
-                          {mod.actions.map(action => {
-                            const has = rolePerms.includes(action);
-                            return (
-                              <span
-                                key={action}
-                                className={`inline-flex h-5 w-5 items-center justify-center rounded text-[9px] font-bold transition-all ${
-                                  has ? actionLabels[action].color : "bg-muted/50 text-muted-foreground/30"
-                                }`}
-                                title={`${actionLabels[action].label}${has ? " ✓" : " ✗"}`}
-                              >
-                                {actionLabels[action].short}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </td>
-                    );
-                  })}
+                  {activeRoles.map(role => (
+                    <td key={role.id} className="px-3 py-2.5 text-center">
+                      <div className="flex items-center justify-center gap-0.5 flex-wrap">
+                        {mod.permissions.map(p => {
+                          const has = role.permissionIds.has(p.id);
+                          const meta = getActionMeta(p.action);
+                          return (
+                            <span
+                              key={p.id}
+                              className={`inline-flex h-5 w-5 items-center justify-center rounded text-[9px] font-bold transition-all ${
+                                has ? meta.color : "bg-muted/50 text-muted-foreground/30"
+                              }`}
+                              title={`${meta.label}${has ? " ✓" : " ✗"}`}
+                            >
+                              {meta.short}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -715,7 +707,7 @@ function PermissionsMatrix({ roles }: { roles: Role[] }) {
   );
 }
 
-// ─── Tab 3: Assignment ────────────────────────────────────────────────────────
+// ─── Tab 3: Assignment (mock users) ───────────────────────────────────────────
 
 function AssignmentTab({
   users,
@@ -729,7 +721,7 @@ function AssignmentTab({
   onRemoveRole: (userId: string, roleId: string) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [assignModal, setAssignModal] = useState<string | null>(null); // userId
+  const [assignModal, setAssignModal] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     if (!search) return users;
@@ -741,6 +733,13 @@ function AssignmentTab({
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-50/50 dark:bg-amber-900/10 px-3 py-2">
+        <AlertTriangleIcon className="h-4 w-4 text-amber-500 shrink-0" />
+        <p className="text-xs text-amber-700 dark:text-amber-400">
+          Les assignations utilisateur sont mockées — l'API user↔role n'est pas encore disponible.
+        </p>
+      </div>
+
       <div className="relative max-w-md">
         <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher un utilisateur..." className="pl-9" />
@@ -758,7 +757,6 @@ function AssignmentTab({
             >
               <Card className="border-border/50">
                 <CardContent className="flex items-center gap-4 p-4">
-                  {/* Avatar */}
                   <div className="relative">
                     <div className={`h-10 w-10 rounded-full ${user.color} flex items-center justify-center text-xs font-bold text-white`}>
                       {user.initials}
@@ -770,13 +768,11 @@ function AssignmentTab({
                     )}
                   </div>
 
-                  {/* Info */}
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-sm truncate">{user.name}</p>
                     <p className="text-xs text-muted-foreground truncate">{user.email}</p>
                   </div>
 
-                  {/* Roles */}
                   <div className="flex items-center gap-1.5 flex-wrap justify-end">
                     {userRoles.map(role => (
                       <div key={role.id} className="group/badge flex items-center">
@@ -813,7 +809,6 @@ function AssignmentTab({
         })}
       </div>
 
-      {/* Assign Modal */}
       <AnimatePresence>
         {assignModal && (
           <motion.div
@@ -834,7 +829,7 @@ function AssignmentTab({
               <p className="text-xs text-muted-foreground mb-4">
                 {users.find(u => u.id === assignModal)?.name}
               </p>
-              <div className="space-y-2">
+              <div className="space-y-2 max-h-[50vh] overflow-y-auto">
                 {activeRoles.map(role => {
                   const user = users.find(u => u.id === assignModal)!;
                   const hasRole = user.roles.includes(role.id);
@@ -852,7 +847,7 @@ function AssignmentTab({
                       </div>
                       <div className="flex-1">
                         <p className="text-sm font-medium">{role.name}</p>
-                        <p className="text-[10px] text-muted-foreground line-clamp-1">{role.description}</p>
+                        <p className="text-[10px] text-muted-foreground line-clamp-1">{role.description || "—"}</p>
                       </div>
                       {hasRole && <CheckIcon className="h-4 w-4 text-primary" />}
                     </button>
@@ -868,7 +863,7 @@ function AssignmentTab({
   );
 }
 
-// ─── Tab 4: Audit Log ─────────────────────────────────────────────────────────
+// ─── Tab 4: Audit Log (mock) ──────────────────────────────────────────────────
 
 const auditLogs = [
   { id: "1", action: "Rôle créé", target: "Agent Support", user: "Toby Belhome", date: "Aujourd'hui, 14h32", icon: PlusIcon, color: "text-green-500" },
@@ -876,17 +871,16 @@ const auditLogs = [
   { id: "3", action: "Rôle assigné", target: "Karim Benzaoui → Agent Support", user: "Sofia Martin", date: "Hier, 16h45", icon: ArrowRightIcon, color: "text-blue-500" },
   { id: "4", action: "Rôle désactivé", target: "Lecteur", user: "Toby Belhome", date: "Hier, 09h00", icon: ToggleLeftIcon, color: "text-slate-500" },
   { id: "5", action: "Permission retirée", target: "Admin → -Gérer Rôles", user: "Toby Belhome", date: "Il y a 3 jours", icon: LockIcon, color: "text-red-500" },
-  { id: "6", action: "Rôle dupliqué", target: "Modérateur → Modérateur (copie)", user: "Sofia Martin", date: "Il y a 5 jours", icon: CopyIcon, color: "text-violet-500" },
-  { id: "7", action: "Rôle assigné", target: "Mattias Renard → Responsable Facturation", user: "Toby Belhome", date: "Il y a 1 semaine", icon: ArrowRightIcon, color: "text-blue-500" },
-  { id: "8", action: "Rôle retiré", target: "Hugo Petit → Moderateur", user: "Sofia Martin", date: "Il y a 1 semaine", icon: XIcon, color: "text-red-500" },
 ];
 
 function AuditTab() {
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <InfoIcon className="h-4 w-4 text-blue-500" />
-        <p className="text-sm text-muted-foreground">Historique complet de toutes les modifications de rôles et permissions.</p>
+      <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-50/50 dark:bg-amber-900/10 px-3 py-2">
+        <AlertTriangleIcon className="h-4 w-4 text-amber-500 shrink-0" />
+        <p className="text-xs text-amber-700 dark:text-amber-400">
+          Logs d'audit mockés — l'endpoint d'audit n'est pas encore intégré.
+        </p>
       </div>
 
       <Card className="border-border/50">
@@ -921,69 +915,131 @@ function AuditTab() {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export function AdminRolesPage() {
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState("roles");
-  const [roles, setRoles] = useState<Role[]>(initialRoles);
+  const [apiRoles, setApiRoles] = useState<ApiRole[]>([]);
+  const [allPerms, setAllPerms] = useState<ApiPermission[]>([]);
   const [users, setUsers] = useState<UserAssignment[]>(initialUsers);
   const [formModal, setFormModal] = useState<{ open: boolean; role?: Role }>({ open: false });
+  useAutoOpenAction(() => setFormModal({ open: true }));
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Role CRUD
-  const handleSaveRole = useCallback((data: { name: string; description: string; permissions: Record<string, PermissionAction[]> }) => {
-    if (formModal.role) {
-      setRoles(prev => prev.map(r => r.id === formModal.role!.id ? { ...r, ...data, updatedAt: "Aujourd'hui" } : r));
-      toast.success(`Rôle "${data.name}" mis à jour`);
-    } else {
-      const slug = data.name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
-      const colors = ["bg-gradient-to-r from-cyan-500 to-blue-500", "bg-gradient-to-r from-pink-500 to-rose-500", "bg-gradient-to-r from-lime-500 to-green-500"];
-      const newRole: Role = {
-        id: `custom_${Date.now()}`,
-        name: data.name,
-        slug,
-        description: data.description,
-        color: colors[roles.length % colors.length],
-        icon: ShieldIcon,
-        isSystem: false,
-        isActive: true,
-        usersCount: 0,
-        permissions: data.permissions,
-        createdAt: "Aujourd'hui",
-        updatedAt: "Aujourd'hui",
-      };
-      setRoles(prev => [...prev, newRole]);
-      toast.success(`Rôle "${data.name}" créé`);
+  // Derived state
+  const modules = useMemo(() => buildModules(allPerms), [allPerms]);
+  const roles = useMemo(() => apiRoles.map((r, i) => mapApiRoleToRole(r, i)), [apiRoles]);
+
+  // Load data from API
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [rolesData, permsData] = await Promise.all([
+        listRoles({ limit: 100 }),
+        listAllPermissions(),
+      ]);
+      // For each role, fetch full detail (with permissions embedded) in parallel
+      const detailed = await Promise.all(
+        rolesData.map(async r => {
+          try { return await getRole(r.id); }
+          catch { return r; }
+        }),
+      );
+      setApiRoles(detailed);
+      setAllPerms(permsData);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erreur de chargement";
+      setError(msg);
+      toast.error(`Chargement échoué: ${msg}`);
+    } finally {
+      setIsLoading(false);
     }
-    setFormModal({ open: false });
-  }, [formModal.role, roles.length]);
-
-  const handleDeleteRole = useCallback((id: string) => {
-    const role = roles.find(r => r.id === id);
-    if (role?.isSystem) { toast.error("Impossible de supprimer un rôle système"); return; }
-    setRoles(prev => prev.filter(r => r.id !== id));
-    setUsers(prev => prev.map(u => ({ ...u, roles: u.roles.filter(r => r !== id) })));
-    toast.success("Rôle supprimé");
-  }, [roles]);
-
-  const handleToggleRole = useCallback((id: string) => {
-    setRoles(prev => prev.map(r => r.id === id ? { ...r, isActive: !r.isActive } : r));
   }, []);
 
-  const handleDuplicateRole = useCallback((id: string) => {
+  useEffect(() => {
+    if (authLoading) return;
+    if (!isAuthenticated) { setIsLoading(false); return; }
+    loadData();
+  }, [authLoading, isAuthenticated, loadData]);
+
+  // Role CRUD
+  const handleSaveRole = useCallback(async (data: { name: string; description: string; permissionIds: Set<number> }) => {
+    setIsSaving(true);
+    try {
+      const editing = formModal.role;
+      if (editing) {
+        await updateRole(editing.apiId, { name: data.name, description: data.description });
+        await assignPermissions(editing.apiId, Array.from(data.permissionIds));
+        toast.success(`Rôle "${data.name}" mis à jour`);
+      } else {
+        const created = await createRole({ name: data.name, description: data.description });
+        if (data.permissionIds.size > 0) {
+          await assignPermissions(created.id, Array.from(data.permissionIds));
+        }
+        toast.success(`Rôle "${data.name}" créé`);
+      }
+
+      setFormModal({ open: false });
+      await loadData(); // refresh from server
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erreur";
+      toast.error(`Échec de l'enregistrement: ${msg}`);
+    } finally {
+      setIsSaving(false);
+    }
+  }, [formModal.role, loadData]);
+
+  const handleDeleteRole = useCallback(async (id: string) => {
+    const role = roles.find(r => r.id === id);
+    if (!role) return;
+    if (role.isSystem) { toast.error("Impossible de supprimer un rôle système"); return; }
+    if (!confirm(`Supprimer le rôle "${role.name}" ?`)) return;
+    try {
+      await deleteRole(role.apiId);
+      toast.success("Rôle supprimé");
+      await loadData();
+    } catch (e) {
+      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
+    }
+  }, [roles, loadData]);
+
+  const handleToggleRole = useCallback(async (id: string) => {
+    const role = roles.find(r => r.id === id);
+    if (!role) return;
+    try {
+      if (role.isActive) {
+        await deleteRole(role.apiId);
+        toast.success(`Rôle "${role.name}" archivé`);
+      } else {
+        await restoreRole(role.apiId);
+        toast.success(`Rôle "${role.name}" restauré`);
+      }
+      await loadData();
+    } catch (e) {
+      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
+    }
+  }, [roles, loadData]);
+
+  const handleDuplicateRole = useCallback(async (id: string) => {
     const original = roles.find(r => r.id === id);
     if (!original) return;
-    const newRole: Role = {
-      ...original,
-      id: `copy_${Date.now()}`,
-      name: `${original.name} (copie)`,
-      slug: `${original.slug}-copie`,
-      isSystem: false,
-      usersCount: 0,
-      createdAt: "Aujourd'hui",
-      updatedAt: "Aujourd'hui",
-    };
-    setRoles(prev => [...prev, newRole]);
-    toast.success(`Rôle "${original.name}" dupliqué`);
-  }, [roles]);
+    try {
+      const newRole = await createRole({
+        name: `${original.name} (copie)`,
+        description: original.description,
+      });
+      if (original.permissionIds.size > 0) {
+        await assignPermissions(newRole.id, Array.from(original.permissionIds));
+      }
+      toast.success(`Rôle "${original.name}" dupliqué`);
+      await loadData();
+    } catch (e) {
+      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
+    }
+  }, [roles, loadData]);
 
-  // Assignment
+  // Mock assignment handlers (user↔role no API yet)
   const handleAssign = useCallback((userId: string, roleId: string) => {
     setUsers(prev => prev.map(u => u.id === userId ? { ...u, roles: [...u.roles, roleId] } : u));
     const user = users.find(u => u.id === userId);
@@ -996,9 +1052,35 @@ export function AdminRolesPage() {
     toast.success("Rôle retiré");
   }, []);
 
+  // Loading state
+  if (isLoading || authLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[50vh]">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2Icon className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">Chargement des rôles et permissions...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error && roles.length === 0) {
+    return (
+      <div className="flex items-center justify-center min-h-[50vh]">
+        <Card className="max-w-md border-red-500/30">
+          <CardContent className="p-6 text-center space-y-3">
+            <AlertTriangleIcon className="h-10 w-10 text-red-500 mx-auto" />
+            <p className="font-semibold">Erreur de chargement</p>
+            <p className="text-sm text-muted-foreground">{error}</p>
+            <Button onClick={loadData}>Réessayer</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
@@ -1012,10 +1094,8 @@ export function AdminRolesPage() {
         <Badge variant="outline" className="gap-1.5 px-3 py-1"><LockIcon className="h-3 w-3" /> Admin</Badge>
       </div>
 
-      {/* KPIs */}
-      <KpiCards roles={roles} users={users} />
+      <KpiCards roles={roles} users={users} modulesCount={modules.length} totalPermissions={allPerms.length} />
 
-      {/* Tabs */}
       <div className="border-b">
         <div className="flex gap-1 overflow-x-auto">
           {tabs.map(tab => (
@@ -1028,11 +1108,6 @@ export function AdminRolesPage() {
             >
               <tab.icon className="h-4 w-4" />
               {tab.label}
-              {tab.badge && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 text-[10px] font-bold text-primary">
-                  {tab.badge}
-                </span>
-              )}
               {activeTab === tab.id && (
                 <motion.div layoutId="roles-tab" className="absolute inset-x-0 -bottom-px h-0.5 bg-primary rounded-full" />
               )}
@@ -1041,7 +1116,6 @@ export function AdminRolesPage() {
         </div>
       </div>
 
-      {/* Tab Content */}
       <AnimatePresence mode="wait">
         <motion.div
           key={activeTab}
@@ -1061,7 +1135,7 @@ export function AdminRolesPage() {
               onCreate={() => setFormModal({ open: true })}
             />
           )}
-          {activeTab === "permissions" && <PermissionsMatrix roles={roles} />}
+          {activeTab === "permissions" && <PermissionsMatrix roles={roles} modules={modules} />}
           {activeTab === "assignment" && (
             <AssignmentTab users={users} roles={roles} onAssign={handleAssign} onRemoveRole={handleRemoveRole} />
           )}
@@ -1069,13 +1143,14 @@ export function AdminRolesPage() {
         </motion.div>
       </AnimatePresence>
 
-      {/* Form Modal */}
       <AnimatePresence>
         {formModal.open && (
           <RoleFormModal
             role={formModal.role}
+            modules={modules}
+            saving={isSaving}
             onSave={handleSaveRole}
-            onClose={() => setFormModal({ open: false })}
+            onClose={() => !isSaving && setFormModal({ open: false })}
           />
         )}
       </AnimatePresence>

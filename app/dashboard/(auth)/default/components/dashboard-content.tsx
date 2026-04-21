@@ -1,7 +1,6 @@
 "use client";
 
 import { motion } from "motion/react";
-import { AdminWelcomeHeader } from "./admin-welcome-header";
 import { AdminKpiCards } from "./admin-kpi-cards";
 import { AdminUsersChart } from "./admin-users-chart";
 import { AdminServiceHealth } from "./admin-service-health";
@@ -13,6 +12,7 @@ import { AdminTopUsers } from "./admin-top-users";
 import { AdminModuleUsageChart } from "./admin-module-usage-chart";
 import { AdminActivityHeatmap } from "./admin-activity-heatmap";
 import { AdminSystemAlerts } from "./admin-system-alerts";
+import { AdminAiAssistant } from "./admin-ai-assistant";
 
 function SectionHeader({ title, delay = 0 }: { title: string; delay?: number }) {
   return (
@@ -31,8 +31,8 @@ function SectionHeader({ title, delay = 0 }: { title: string; delay?: number }) 
 export function DashboardContent() {
   return (
     <div className="space-y-6 pb-8">
-      {/* ── Welcome Header ─────────────────────────────────────────── */}
-      <AdminWelcomeHeader />
+      {/* ── Unified Welcome + AI Assistant + Quick Access ──────────── */}
+      <AdminAiAssistant />
 
       {/* ── Section 1: KPIs Globaux ────────────────────────────────── */}
       <section className="space-y-4">

@@ -71,27 +71,27 @@ const widgetComponents: Record<string, ComponentType> = {
   "automations-status": AutomationsStatusCard
 };
 
-const STORAGE_KEY = "jaido-dashboard-widgets";
+const DEFAULT_STORAGE_KEY = "jaido-dashboard-widgets";
 
-function loadWidgets(): string[] {
-  if (typeof window === "undefined") return defaultEnabledWidgets;
+function loadWidgets(key: string, fallback: string[]): string[] {
+  if (typeof window === "undefined") return fallback;
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(key);
     if (saved) {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed.filter(
           (id: string) => id !== "welcome" && id !== "quick-actions"
         );
       }
     }
   } catch {}
-  return defaultEnabledWidgets;
+  return fallback;
 }
 
-function saveWidgets(widgets: string[]) {
+function saveWidgets(key: string, widgets: string[]) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(widgets));
+    localStorage.setItem(key, JSON.stringify(widgets));
   } catch {}
 }
 
@@ -255,9 +255,19 @@ function buildRows(widgetIds: string[]) {
 
 // ─── Dashboard Grid ──────────────────────────────────────────────────────────
 
-export function DashboardGrid() {
+interface DashboardGridProps {
+  /** localStorage key used to persist the widget list. Defaults to the admin dashboard key. */
+  storageKey?: string;
+  /** Widgets shown on first visit (when nothing is stored under `storageKey`). */
+  initialWidgets?: string[];
+}
+
+export function DashboardGrid({
+  storageKey = DEFAULT_STORAGE_KEY,
+  initialWidgets = defaultEnabledWidgets,
+}: DashboardGridProps = {}) {
   const [enabledWidgets, setEnabledWidgets] =
-    useState<string[]>(defaultEnabledWidgets);
+    useState<string[]>(initialWidgets);
   const [mounted, setMounted] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -272,27 +282,27 @@ export function DashboardGrid() {
   );
 
   useEffect(() => {
-    setEnabledWidgets(loadWidgets());
+    setEnabledWidgets(loadWidgets(storageKey, initialWidgets));
     setMounted(true);
-  }, []);
+  }, [storageKey, initialWidgets]);
 
   const handleToggleWidget = useCallback((widgetId: string) => {
     setEnabledWidgets((prev) => {
       const next = prev.includes(widgetId)
         ? prev.filter((id) => id !== widgetId)
         : [...prev, widgetId];
-      saveWidgets(next);
+      saveWidgets(storageKey, next);
       return next;
     });
-  }, []);
+  }, [storageKey]);
 
   const handleRemoveWidget = useCallback((widgetId: string) => {
     setEnabledWidgets((prev) => {
       const next = prev.filter((id) => id !== widgetId);
-      saveWidgets(next);
+      saveWidgets(storageKey, next);
       return next;
     });
-  }, []);
+  }, [storageKey]);
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     setActiveId(event.active.id as string);
@@ -307,11 +317,11 @@ export function DashboardGrid() {
         const oldIndex = prev.indexOf(active.id as string);
         const newIndex = prev.indexOf(over.id as string);
         const next = arrayMove(prev, oldIndex, newIndex);
-        saveWidgets(next);
+        saveWidgets(storageKey, next);
         return next;
       });
     }
-  }, []);
+  }, [storageKey]);
 
   const handleDragCancel = useCallback(() => {
     setActiveId(null);
