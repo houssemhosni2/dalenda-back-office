@@ -159,3 +159,48 @@ export async function listAllPermissions(): Promise<ApiPermission[]> {
   }
   return all;
 }
+
+// ─── Permissions CRUD ─────────────────────────────────────────────────────────
+
+export interface CreatePermissionPayload {
+  resource: string;
+  action: string;
+  description?: string;
+}
+
+export interface UpdatePermissionPayload {
+  resource?: string;
+  action?: string;
+  description?: string;
+}
+
+export async function createPermission(payload: CreatePermissionPayload): Promise<ApiPermission> {
+  const res = await authFetch(`${API_BASE}/permissions`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return handle<ApiPermission>(res);
+}
+
+export async function updatePermission(id: number, payload: UpdatePermissionPayload): Promise<ApiPermission> {
+  const res = await authFetch(`${API_BASE}/permissions/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  return handle<ApiPermission>(res);
+}
+
+export async function deletePermission(id: number): Promise<void> {
+  const res = await authFetch(`${API_BASE}/permissions/${id}`, { method: "DELETE" });
+  await handle<unknown>(res);
+}
+
+export async function hardDeletePermission(id: number): Promise<void> {
+  const res = await authFetch(`${API_BASE}/permissions/${id}/hard-delete`, { method: "DELETE" });
+  await handle<unknown>(res);
+}
+
+export async function restorePermission(id: number): Promise<ApiPermission> {
+  const res = await authFetch(`${API_BASE}/permissions/${id}/restore`, { method: "POST" });
+  return handle<ApiPermission>(res);
+}

@@ -36,15 +36,6 @@ const API_BASE = "https://dev-user.devysia.eu/api/v1";
 const STORAGE_KEY = "jaido-auth";
 const REFRESH_INTERVAL_MS = 14 * 60 * 1000; // 14 min (before 15 min token expiration)
 
-// Static user credentials
-const STATIC_CREDENTIALS = {
-  country_code: "FR",
-  email: "mootaz.b@jaido.ia",
-  location: "Paris, France",
-  password: "Admin@2025!",
-  timezone: "Europe/Paris",
-};
-
 // ─── Context ──────────────────────────────────────────────────────────────────
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -90,27 +81,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const refreshTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Login with static credentials
-  const login = useCallback(async (): Promise<AuthData | null> => {
-    try {
-      const res = await fetch(`${API_BASE}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "accept": "application/json" },
-        body: JSON.stringify(STATIC_CREDENTIALS),
-      });
-      if (!res.ok) { console.error("Login failed:", res.status); return null; }
-      const json = await res.json();
-      if (json.code !== 200) { console.error("Login error:", json.message); return null; }
-      const data: AuthData = json.data;
-      saveToStorage(data);
-      setAuthData(data);
-      return data;
-    } catch (e) {
-      console.error("Login exception:", e);
-      return null;
-    }
-  }, []);
-
   // Refresh token
   const refresh = useCallback(async (refreshToken: string): Promise<AuthData | null> => {
     try {
@@ -122,14 +92,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!res.ok) { console.error("Refresh failed:", res.status); return null; }
       const json = await res.json();
       if (json.code !== 200) { console.error("Refresh error:", json.message); return null; }
-      const prevUser = authData?.user;
+      // Preserve the user block — refresh endpoint only returns tokens, not user.
+      // Fall back to storage in case React state was wiped but storage survived.
+      const prevUser = authData?.user ?? loadFromStorage()?.user;
+      if (!prevUser) {
+        console.error("Refresh: no user context available — cannot hydrate session");
+        return null;
+      }
       const data: AuthData = {
         access_token: json.data.access_token,
         refresh_token: json.data.refresh_token,
         expires_in: json.data.expires_in,
-        user: prevUser || {
-          id: 2, email: "mootaz.b@jaido.ia", role_id: 9, auth_provider: "local", status: "active",
-        },
+        user: prevUser,
       };
       saveToStorage(data);
       setAuthData(data);
@@ -140,12 +114,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [authData]);
 
-  // Refresh now (exposed method)
+  // Refresh now (exposed method — used by DevTokenButton)
   const refreshNow = useCallback(async () => {
-    if (!authData?.refresh_token) { await login(); return; }
-    const refreshed = await refresh(authData.refresh_token);
-    if (!refreshed) { await login(); }
-  }, [authData, refresh, login]);
+    if (!authData?.refresh_token) return;
+    await refresh(authData.refresh_token);
+  }, [authData, refresh]);
 
   // Logout
   const logout = useCallback(() => {
@@ -154,12 +127,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (refreshTimerRef.current) { clearInterval(refreshTimerRef.current); refreshTimerRef.current = null; }
   }, []);
 
-  // Initial load: try storage → else login
+  // Initial load: hydrate from storage, try refresh if expired. No more
+  // auto-login fallback — if nothing is in storage, the user stays
+  // unauthenticated and must provide a token manually (via a real login
+  // form or by pasting into localStorage during dev).
   useEffect(() => {
     const init = async () => {
       const stored = loadFromStorage();
       if (stored?.access_token) {
-        // Check if token is still valid
         const payload = parseJwt<{ exp: number }>(stored.access_token);
         const now = Math.floor(Date.now() / 1000);
         if (payload?.exp && payload.exp > now + 60) {
@@ -169,12 +144,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         // Try refresh if expired
         if (stored.refresh_token) {
-          const refreshed = await refresh(stored.refresh_token);
-          if (refreshed) { setIsLoading(false); return; }
+          await refresh(stored.refresh_token);
         }
       }
-      // Fallback: login with static credentials
-      await login();
       setIsLoading(false);
     };
     init();
@@ -220,12 +192,97 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 // ─── Authenticated fetch helper ──────────────────────────────────────────────
 
-export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const stored = loadFromStorage();
-  const token = stored?.access_token;
+/** Single in-flight refresh promise shared across concurrent `authFetch` calls.
+ *  When 10 requests hit 401 simultaneously, only ONE /auth/refresh goes out;
+ *  the 9 others await the same promise. */
+let refreshInFlight: Promise<string | null> | null = null;
+
+/** Kick off a token refresh (or join the one already running). Returns the
+ *  new access token on success, or null if the refresh_token itself is dead.
+ *  Module-level — does not touch React state, only localStorage. React
+ *  components re-read the token via `loadFromStorage()` through authFetch. */
+async function refreshSharedToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const stored = loadFromStorage();
+      if (!stored?.refresh_token) return null;
+
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "accept": "application/json" },
+        body: JSON.stringify({ refresh_token: stored.refresh_token }),
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      if (json.code !== 200) return null;
+
+      // Preserve the user block (refresh endpoint doesn't return it)
+      const latest = loadFromStorage();
+      const merged: AuthData = {
+        access_token: json.data.access_token,
+        refresh_token: json.data.refresh_token,
+        expires_in: json.data.expires_in,
+        user: latest?.user ?? stored.user,
+      };
+      saveToStorage(merged);
+      return merged.access_token;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+/** A body is re-usable for a retry if we can send the exact same bytes twice.
+ *  Strings, Blobs, ArrayBuffers, URLSearchParams, FormData all qualify.
+ *  ReadableStream (e.g. streaming uploads) does NOT — reading it once
+ *  consumes it and we can't replay. */
+function isBodyReusable(body: BodyInit | null | undefined): boolean {
+  if (body == null) return true;
+  if (typeof body === "string") return true;
+  if (typeof Blob !== "undefined" && body instanceof Blob) return true;
+  if (body instanceof ArrayBuffer) return true;
+  if (typeof URLSearchParams !== "undefined" && body instanceof URLSearchParams) return true;
+  if (typeof FormData !== "undefined" && body instanceof FormData) return true;
+  return false;
+}
+
+/** Build a RequestInit with the given token injected. Extracted so the 1st
+ *  attempt and the retry use identical header logic. */
+function buildAuthedInit(init: RequestInit, token: string | undefined | null): RequestInit {
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (!headers.has("Content-Type") && init.body) headers.set("Content-Type", "application/json");
   headers.set("accept", "application/json");
-  return fetch(input, { ...init, headers });
+  return { ...init, headers };
+}
+
+export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const stored = loadFromStorage();
+  const token = stored?.access_token;
+
+  // 1st attempt with the current token
+  const firstRes = await fetch(input, buildAuthedInit(init, token));
+
+  // Only retry on 401 — every other status (200, 400, 403, 500, …) bubbles up
+  if (firstRes.status !== 401) return firstRes;
+
+  // No original token → refreshing wouldn't help, return the 401 as-is
+  if (!token) return firstRes;
+
+  // Body not safely replayable (e.g. streaming upload) → don't risk a retry
+  if (!isBodyReusable(init.body)) return firstRes;
+
+  // Try to refresh (shared across concurrent 401s via refreshInFlight)
+  const newToken = await refreshSharedToken();
+  if (!newToken) return firstRes;
+
+  // 2nd and FINAL attempt with the freshly-refreshed token. If this one
+  // also returns 401, we let it bubble up — we never loop.
+  return fetch(input, buildAuthedInit(init, newToken));
 }

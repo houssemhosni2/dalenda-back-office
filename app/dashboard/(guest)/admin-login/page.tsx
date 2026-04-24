@@ -295,15 +295,10 @@ export default function AdminLoginPage() {
       return;
     }
 
-    setIsLoading(true);
-    await new Promise(r => setTimeout(r, 1500));
-
-    if (email === "admin@jaido.fr" && password === "admin123") {
-      setSuccess(true);
-    } else {
-      setIsLoading(false);
-      setError("Email ou mot de passe incorrect");
-    }
+    // Real POST /auth/login is not wired yet — for now the login form is
+    // intentionally disabled. To work in dev, obtain a token via Swagger
+    // and paste it into localStorage under the key "jaido-auth".
+    setError("Connexion non encore branchée — utilise Swagger + localStorage pour obtenir une session en dev.");
   };
 
   return (
@@ -407,20 +402,6 @@ export default function AdminLoginPage() {
               )}
             </Button>
           </form>
-
-          <div className="mt-6 rounded-lg border border-dashed p-4 bg-muted/30">
-            <p className="text-xs font-semibold text-muted-foreground mb-2">Identifiants de démonstration :</p>
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">Email :</span>
-                <code className="text-xs font-mono bg-muted px-2 py-0.5 rounded">admin@jaido.fr</code>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">Mot de passe :</span>
-                <code className="text-xs font-mono bg-muted px-2 py-0.5 rounded">admin123</code>
-              </div>
-            </div>
-          </div>
 
           <p className="text-center text-[10px] text-muted-foreground mt-8">© 2026 Jaido — Accès réservé aux administrateurs</p>
         </motion.div>

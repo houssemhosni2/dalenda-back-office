@@ -15,6 +15,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { Toaster as SonnerToaster } from "@/components/ui/sonner"
 import { I18nProvider } from "@/components/i18n-provider"
 import { AuthProvider } from "@/components/providers/auth-provider"
+import { DevTokenButton } from "@/components/dev/dev-token-button"
 
 export const metadata: Metadata = {
   title: {
@@ -62,6 +63,7 @@ export default async function RootLayout({
             <I18nProvider locale={cookieStore.get("NEXT_LOCALE")?.value || "fr"}>
               <AuthProvider>
                 {children}
+                <DevTokenButton />
               </AuthProvider>
             </I18nProvider>
             <Toaster />

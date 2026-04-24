@@ -1,7 +1,50 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { useAutoOpenAction } from "@/lib/use-auto-open-action";
+import { useAuth } from "@/components/providers/auth-provider";
+import {
+  type ApiUserStats,
+  type ApiInactiveUser,
+  type ApiRegistrationDay,
+  type ApiRegistrationMonth,
+  getUserStats,
+  listInactiveUsers,
+  getRegistrationsByDay,
+  getRegistrationsByMonth,
+} from "@/lib/api/admin-stats";
+import {
+  type ApiUser,
+  type CreateUserPayload,
+  type UpdateUserPayload,
+  listUsers,
+  createUser,
+  updateUser,
+  deleteUser,
+  deriveDisplayName,
+  deriveInitials,
+  deriveAvatarColor,
+} from "@/lib/api/users";
+
+/** Split a full name like "Jane Doe" into first/last for the POST /users
+ *  payload. The backend requires both, so a single-word input goes to
+ *  `first_name` with an empty `last_name`. */
+function splitName(full: string): { first_name: string; last_name: string } {
+  const parts = full.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { first_name: "", last_name: "" };
+  if (parts.length === 1) return { first_name: parts[0], last_name: "" };
+  return { first_name: parts[0], last_name: parts.slice(1).join(" ") };
+}
+import { listRoles, type ApiRole } from "@/lib/api/roles";
+import {
+  AreaChart,
+  Area,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+} from "recharts";
 import { motion, AnimatePresence } from "motion/react";
 import {
   UsersIcon,
@@ -143,148 +186,343 @@ const planConfig: Record<UserPlan, { label: string; color: string; bg: string }>
   enterprise: { label: "Enterprise", color: "text-amber-600", bg: "bg-amber-100 dark:bg-amber-900/30" },
 };
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
+// ─── API → UI mapper ─────────────────────────────────────────────────────────
 
-const mockUsers: AdminUser[] = [
-  {
-    id: "USR-001", name: "Toby Belhome", email: "hello@tobybelhome.com", avatar: "", initials: "TB", color: "bg-violet-500",
-    role: "super_admin", plan: "enterprise", status: "active", verified: true,
-    dateJoined: "15/01/2025", lastLogin: "Aujourd'hui, 14h32", workspaces: 3, posts: 47, aiUsage: 2340, storageUsed: "4.2 Go",
-    sessions: [
-      { id: "s1", device: "Windows 11", browser: "Chrome 120", ip: "192.168.1.42", location: "Paris, FR", lastActive: "Maintenant", isCurrent: true },
-      { id: "s2", device: "iPhone 15 Pro", browser: "Safari", ip: "10.0.0.12", location: "Paris, FR", lastActive: "Il y a 2h", isCurrent: false },
-    ],
-    activityLog: [
-      { id: "a1", action: "Connexion", detail: "Connexion depuis Chrome/Windows", date: "Aujourd'hui, 14h32", icon: MonitorIcon, color: "text-green-500" },
-      { id: "a2", action: "AI Chat", detail: "15 conversations cette semaine", date: "Aujourd'hui, 13h15", icon: SparklesIcon, color: "text-violet-500" },
-      { id: "a3", action: "Upload", detail: "rapport-q4.pdf (2.3 Mo)", date: "Hier, 16h45", icon: HardDriveIcon, color: "text-blue-500" },
-      { id: "a4", action: "Modification profil", detail: "Bio mise à jour", date: "Il y a 3 jours", icon: PencilIcon, color: "text-amber-500" },
-    ],
-    invoices: [
-      { id: "INV-2024-012", date: "01/03/2026", amount: "99€", plan: "Enterprise", status: "paid" },
-      { id: "INV-2024-011", date: "01/02/2026", amount: "99€", plan: "Enterprise", status: "paid" },
-      { id: "INV-2024-010", date: "01/01/2026", amount: "99€", plan: "Enterprise", status: "paid" },
-    ],
-  },
-  {
-    id: "USR-002", name: "Sofia Martin", email: "sofia.martin@gmail.com", avatar: "", initials: "SM", color: "bg-rose-500",
-    role: "admin", plan: "pro", status: "active", verified: true,
-    dateJoined: "22/03/2025", lastLogin: "Aujourd'hui, 09h15", workspaces: 2, posts: 89, aiUsage: 1567, storageUsed: "2.8 Go",
-    sessions: [
-      { id: "s3", device: "macOS Sonoma", browser: "Safari 17", ip: "172.16.0.5", location: "Lyon, FR", lastActive: "Maintenant", isCurrent: true },
-    ],
-    activityLog: [
-      { id: "a5", action: "Publication", detail: "Nouveau post dans la communauté React", date: "Aujourd'hui, 09h15", icon: FileTextIcon, color: "text-blue-500" },
-      { id: "a6", action: "AI Image", detail: "3 images générées", date: "Hier, 17h00", icon: SparklesIcon, color: "text-violet-500" },
-    ],
-    invoices: [
-      { id: "INV-2024-089", date: "01/03/2026", amount: "29€", plan: "Pro", status: "paid" },
-      { id: "INV-2024-078", date: "01/02/2026", amount: "29€", plan: "Pro", status: "paid" },
-    ],
-  },
-  {
-    id: "USR-003", name: "Karim Benzaoui", email: "karim.benz@outlook.com", avatar: "", initials: "KB", color: "bg-emerald-500",
-    role: "moderator", plan: "pro", status: "active", verified: false,
-    dateJoined: "10/06/2025", lastLogin: "Hier, 21h30", workspaces: 1, posts: 34, aiUsage: 890, storageUsed: "1.2 Go",
-    sessions: [
-      { id: "s4", device: "Windows 10", browser: "Firefox 121", ip: "88.12.45.67", location: "Alger, DZ", lastActive: "Hier, 21h30", isCurrent: false },
-    ],
-    activityLog: [
-      { id: "a7", action: "Modération", detail: "5 posts approuvés, 2 masqués", date: "Hier, 21h30", icon: ShieldIcon, color: "text-blue-500" },
-      { id: "a8", action: "Commentaire", detail: "Répondu à 8 tickets support", date: "Il y a 2 jours", icon: ActivityIcon, color: "text-green-500" },
-    ],
-    invoices: [
-      { id: "INV-2024-145", date: "01/03/2026", amount: "29€", plan: "Pro", status: "paid" },
-    ],
-  },
-  {
-    id: "USR-004", name: "Lisa Kowalski", email: "lisa.k@hotmail.com", avatar: "", initials: "LK", color: "bg-pink-500",
-    role: "user", plan: "starter", status: "suspended", verified: false,
-    dateJoined: "05/09/2025", lastLogin: "Il y a 5 jours", workspaces: 1, posts: 12, aiUsage: 234, storageUsed: "0.5 Go",
-    suspendReason: "Spam répété dans la communauté",
+/** Known backend role names that map cleanly to the UI role enum. Anything
+ *  else (custom roles) falls back to "user" so the table never explodes. */
+const KNOWN_UI_ROLES: UserRole[] = ["super_admin", "admin", "moderator", "user"];
+
+function roleIdToUiRole(roleId: number, roleIndex: Map<number, string>): UserRole {
+  const name = (roleIndex.get(roleId) ?? "").toLowerCase();
+  if (KNOWN_UI_ROLES.includes(name as UserRole)) return name as UserRole;
+  return "user";
+}
+
+function apiStatusToUiStatus(status: string): UserStatus {
+  const s = status.toLowerCase();
+  if (s === "active" || s === "suspended" || s === "banned" || s === "muted") return s;
+  return "inactive";
+}
+
+function formatDateFr(iso: string | null): string {
+  if (!iso) return "Jamais";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function formatLastLoginFr(iso: string | null): string {
+  if (!iso) return "Jamais";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  const now = Date.now();
+  const diffMs = now - d.getTime();
+  const diffH = diffMs / 3600000;
+  if (diffH < 24) return `Aujourd'hui, ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+  if (diffH < 48) return `Hier, ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+  const days = Math.floor(diffH / 24);
+  if (days < 30) return `Il y a ${days} jour${days > 1 ? "s" : ""}`;
+  return formatDateFr(iso);
+}
+
+/** Convert the ApiUser shape (which is thinner than AdminUser) into the UI
+ *  row. Missing fields (sessions/invoices/plan/activityLog/metrics) default to
+ *  zero/empty — they'll be filled from dedicated endpoints later. */
+function mapApiUserToAdminUser(api: ApiUser, roleIndex: Map<number, string>): AdminUser {
+  return {
+    id: String(api.id),
+    name: deriveDisplayName(api),
+    email: api.email,
+    avatar: "",
+    initials: deriveInitials(api),
+    color: deriveAvatarColor(api),
+    role: roleIdToUiRole(api.role_id, roleIndex),
+    plan: "free",
+    status: apiStatusToUiStatus(api.status),
+    verified: api.email_verified,
+    dateJoined: formatDateFr(api.created_at),
+    lastLogin: formatLastLoginFr(api.last_login),
+    workspaces: 0,
+    posts: 0,
+    aiUsage: 0,
+    storageUsed: "—",
     sessions: [],
-    activityLog: [
-      { id: "a9", action: "Suspension", detail: "Compte suspendu pour spam", date: "Il y a 5 jours", icon: AlertTriangleIcon, color: "text-amber-500" },
-      { id: "a10", action: "Signalement", detail: "3 signalements de spam reçus", date: "Il y a 6 jours", icon: BanIcon, color: "text-red-500" },
-    ],
-    invoices: [
-      { id: "INV-2024-201", date: "01/03/2026", amount: "9€", plan: "Starter", status: "pending" },
-    ],
-  },
-  {
-    id: "USR-005", name: "Hugo Petit", email: "hugo.petit@free.fr", avatar: "", initials: "HP", color: "bg-cyan-500",
-    role: "user", plan: "free", status: "banned", verified: false,
-    dateJoined: "20/11/2025", lastLogin: "Il y a 30 jours", workspaces: 0, posts: 3, aiUsage: 15, storageUsed: "0.1 Go",
-    banReason: "Contenu offensant et harcèlement répété",
-    sessions: [],
-    activityLog: [
-      { id: "a11", action: "Bannissement", detail: "Banni pour harcèlement", date: "Il y a 30 jours", icon: BanIcon, color: "text-red-500" },
-    ],
+    activityLog: [],
     invoices: [],
-  },
-  {
-    id: "USR-006", name: "Nadia Boukhris", email: "nadia.b@gmail.com", avatar: "", initials: "NB", color: "bg-teal-500",
-    role: "user", plan: "pro", status: "muted", verified: true,
-    dateJoined: "01/07/2025", lastLogin: "Aujourd'hui, 11h00", workspaces: 2, posts: 56, aiUsage: 1200, storageUsed: "3.1 Go",
-    muteUntil: "25/04/2026",
-    sessions: [
-      { id: "s5", device: "macOS Ventura", browser: "Chrome 120", ip: "82.67.12.89", location: "Tunis, TN", lastActive: "Il y a 1h", isCurrent: false },
-    ],
-    activityLog: [
-      { id: "a12", action: "Mute", detail: "Muté pour langage inapproprié (30 jours)", date: "Il y a 5 jours", icon: VolumeOffIcon, color: "text-orange-500" },
-      { id: "a13", action: "AI Chat", detail: "45 conversations ce mois", date: "Aujourd'hui, 11h00", icon: SparklesIcon, color: "text-violet-500" },
-    ],
-    invoices: [
-      { id: "INV-2024-167", date: "01/03/2026", amount: "29€", plan: "Pro", status: "paid" },
-    ],
-  },
-  {
-    id: "USR-007", name: "Mattias Renard", email: "mattias.r@proton.me", avatar: "", initials: "MR", color: "bg-indigo-500",
-    role: "user", plan: "enterprise", status: "active", verified: true,
-    dateJoined: "18/02/2025", lastLogin: "Aujourd'hui, 15h10", workspaces: 5, posts: 123, aiUsage: 4500, storageUsed: "8.7 Go",
-    sessions: [
-      { id: "s6", device: "Linux Ubuntu", browser: "Firefox 122", ip: "91.23.45.12", location: "Berlin, DE", lastActive: "Maintenant", isCurrent: true },
-      { id: "s7", device: "Android 14", browser: "Chrome Mobile", ip: "91.23.45.13", location: "Berlin, DE", lastActive: "Il y a 30min", isCurrent: false },
-      { id: "s8", device: "iPad Pro", browser: "Safari", ip: "91.23.45.14", location: "Berlin, DE", lastActive: "Hier", isCurrent: false },
-    ],
-    activityLog: [
-      { id: "a14", action: "Automatisation", detail: "12 workflows actifs", date: "Aujourd'hui, 15h10", icon: ZapIcon, color: "text-amber-500" },
-      { id: "a15", action: "AI Chat", detail: "8 conversations aujourd'hui", date: "Aujourd'hui, 14h00", icon: SparklesIcon, color: "text-violet-500" },
-      { id: "a16", action: "Export", detail: "Export CSV de données", date: "Hier, 10h00", icon: DownloadIcon, color: "text-blue-500" },
-    ],
-    invoices: [
-      { id: "INV-2024-055", date: "01/03/2026", amount: "99€", plan: "Enterprise", status: "paid" },
-      { id: "INV-2024-044", date: "01/02/2026", amount: "99€", plan: "Enterprise", status: "paid" },
-    ],
-  },
-  {
-    id: "USR-008", name: "Amira Salah", email: "amira.s@yahoo.com", avatar: "", initials: "AS", color: "bg-amber-500",
-    role: "user", plan: "starter", status: "inactive", verified: false,
-    dateJoined: "30/12/2025", lastLogin: "Il y a 45 jours", workspaces: 1, posts: 2, aiUsage: 10, storageUsed: "0.05 Go",
-    sessions: [],
-    activityLog: [
-      { id: "a17", action: "Inscription", detail: "Compte créé", date: "30/12/2025", icon: UserPlusIcon, color: "text-green-500" },
-      { id: "a18", action: "Dernière connexion", detail: "Il y a 45 jours", date: "10/02/2026", icon: ClockIcon, color: "text-slate-500" },
-    ],
-    invoices: [
-      { id: "INV-2024-298", date: "01/01/2026", amount: "9€", plan: "Starter", status: "failed" },
-    ],
-  },
-];
+  };
+}
 
-// ─── KPI Cards ────────────────────────────────────────────────────────────────
+// ─── Registrations chart (daily/monthly toggle) ──────────────────────────────
 
-function KpiCards({ users }: { users: AdminUser[] }) {
-  const total = users.length;
-  const active = users.filter(u => u.status === "active").length;
-  const banned = users.filter(u => u.status === "banned" || u.status === "suspended").length;
-  const newThisMonth = 3; // mock
+function RegistrationsChart({
+  dayData,
+  monthData,
+  view,
+  onViewChange,
+  loading,
+}: {
+  dayData: ApiRegistrationDay[];
+  monthData: ApiRegistrationMonth[];
+  view: "day" | "month";
+  onViewChange: (v: "day" | "month") => void;
+  loading: boolean;
+}) {
+  // Zero-fill the chart so empty buckets are visible
+  const chartData = useMemo(() => {
+    if (view === "day") {
+      // 30 daily buckets
+      const map = new Map(dayData.map(d => [d.date, d.count]));
+      const buckets: { label: string; count: number }[] = [];
+      const now = new Date();
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        buckets.push({
+          label: d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }),
+          count: map.get(key) ?? 0,
+        });
+      }
+      return buckets;
+    }
+    // 12 monthly buckets
+    const map = new Map(monthData.map(m => [m.month, m.count]));
+    const buckets: { label: string; count: number }[] = [];
+    const now = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      buckets.push({
+        label: d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }),
+        count: map.get(key) ?? 0,
+      });
+    }
+    return buckets;
+  }, [view, dayData, monthData]);
+
+  const total = chartData.reduce((s, b) => s + b.count, 0);
+  const peak = chartData.reduce((max, b) => (b.count > max.count ? b : max), chartData[0] ?? { label: "", count: 0 });
+  const average = chartData.length > 0 ? Math.round((total / chartData.length) * 10) / 10 : 0;
+
+  return (
+    <Card className="h-full relative overflow-hidden">
+      <div className="pointer-events-none absolute -right-20 -top-20 h-48 w-48 rounded-full bg-emerald-500/5 blur-3xl" />
+      <CardContent className="relative p-5 space-y-4">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
+              <UserPlusIcon className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold">Nouvelles inscriptions</h3>
+              <p className="text-[11px] text-muted-foreground">
+                <strong>{total}</strong> sur {view === "day" ? "30 jours" : "12 mois"}
+                {peak.count > 0 && <> · pic <strong>{peak.count}</strong> le <strong>{peak.label}</strong></>}
+                {" · "}moy. <strong>{average}</strong>/{view === "day" ? "jour" : "mois"}
+              </p>
+            </div>
+          </div>
+
+          {/* Toggle */}
+          <div className="inline-flex rounded-lg border bg-muted/30 p-0.5">
+            {([
+              { key: "day" as const, label: "30 jours" },
+              { key: "month" as const, label: "12 mois" },
+            ]).map(opt => (
+              <button
+                key={opt.key}
+                onClick={() => onViewChange(opt.key)}
+                className={`inline-flex items-center rounded-md px-3 py-1 text-xs font-medium transition-all ${
+                  view === opt.key
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Chart */}
+        <div className="h-[220px]">
+          {loading ? (
+            <div className="h-full flex items-center justify-center">
+              <RefreshCwIcon className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : total === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-muted-foreground">
+              <UserPlusIcon className="h-8 w-8 text-muted-foreground/30" />
+              <p className="mt-2 text-xs">Aucune inscription sur cette période</p>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="reg-grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.5} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" strokeOpacity={0.08} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval={view === "day" ? 4 : 0}
+                />
+                <YAxis
+                  tick={{ fontSize: 10, fill: "currentColor", fillOpacity: 0.5 }}
+                  axisLine={false}
+                  tickLine={false}
+                  allowDecimals={false}
+                />
+                <RechartsTooltip
+                  cursor={{ fill: "currentColor", fillOpacity: 0.05 }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const d = payload[0].payload as { label: string; count: number };
+                    return (
+                      <div className="rounded-lg border bg-background shadow-lg p-2.5 text-xs">
+                        <p className="font-semibold mb-1">{d.label}</p>
+                        <p className="flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                          <strong>{d.count}</strong> nouvelle{d.count > 1 ? "s" : ""} inscription{d.count > 1 ? "s" : ""}
+                        </p>
+                      </div>
+                    );
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="count"
+                  stroke="#10b981"
+                  strokeWidth={2}
+                  fill="url(#reg-grad)"
+                  isAnimationActive
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Inactive users panel ────────────────────────────────────────────────────
+
+function InactiveUsersPanel({ users, loading }: { users: ApiInactiveUser[]; loading: boolean }) {
+  return (
+    <Card className="h-full relative overflow-hidden">
+      <div className="pointer-events-none absolute -right-20 -bottom-20 h-48 w-48 rounded-full bg-amber-500/5 blur-3xl" />
+      <CardContent className="relative p-5">
+        <div className="flex items-center gap-2 mb-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md">
+            <ClockIcon className="h-4 w-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold">Utilisateurs inactifs</h3>
+            <p className="text-[11px] text-muted-foreground">Jamais connectés ou inactifs depuis 30+ jours</p>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="py-8 flex items-center justify-center">
+            <RefreshCwIcon className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : users.length === 0 ? (
+          <div className="py-10 text-center">
+            <BadgeCheckIcon className="mx-auto h-8 w-8 text-emerald-500/60" />
+            <p className="mt-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">Tous actifs !</p>
+            <p className="text-[10px] text-muted-foreground">Aucun utilisateur inactif</p>
+          </div>
+        ) : (
+          <div className="space-y-1.5 max-h-[280px] overflow-y-auto">
+            {users.map((u, i) => {
+              const initial = (u.email || "?").charAt(0).toUpperCase();
+              const daysSinceCreation = Math.floor(
+                (Date.now() - new Date(u.created_at).getTime()) / 86400000,
+              );
+              return (
+                <motion.div
+                  key={u.id}
+                  initial={{ opacity: 0, x: -5 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: Math.min(i, 8) * 0.04 }}
+                  className="group flex items-center gap-2.5 rounded-lg border bg-background p-2 hover:bg-muted/30 transition-colors"
+                >
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-amber-500/80 to-orange-600/80 text-white text-xs font-bold shrink-0">
+                    {initial}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium truncate">{u.email}</p>
+                    <p className="text-[10px] text-muted-foreground truncate">
+                      #{u.id}
+                      {u.last_login ? ` · dernière: ${new Date(u.last_login).toLocaleDateString("fr-FR")}` : " · jamais connecté"}
+                      {` · créé il y a ${daysSinceCreation}j`}
+                    </p>
+                  </div>
+                  {u.profile_percentage < 50 && (
+                    <Badge variant="outline" className="text-[9px] h-4 shrink-0 bg-red-500/10 text-red-600 border-red-500/20">
+                      {u.profile_percentage}% profil
+                    </Badge>
+                  )}
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── KPI Cards (real API) ─────────────────────────────────────────────────────
+
+function KpiCards({ stats, loading }: { stats: ApiUserStats | null; loading: boolean }) {
+  const total = stats?.total ?? 0;
+  const active = stats?.by_status?.active ?? 0;
+  const banned = (stats?.by_status?.banned ?? 0) + (stats?.by_status?.suspended ?? 0);
+  const newThisMonth = stats?.registered_this_month ?? 0;
+  // Retention = active in last 7 days / total (rough proxy — backend doesn't give delta).
+  const retentionPct = total > 0 ? Math.round(((stats?.active_last_7_days ?? 0) / total) * 100) : 0;
+  const active24h = stats?.active_last_24h ?? 0;
 
   const kpis = [
-    { label: "TOTAL UTILISATEURS", value: total.toLocaleString(), trend: "+12.5%", trendUp: true, icon: UsersIcon, color: "text-primary", sub: `${active} actifs` },
-    { label: "NOUVEAUX CE MOIS", value: newThisMonth.toString(), trend: "+23%", trendUp: true, icon: UserPlusIcon, color: "text-green-500", sub: "vs mois dernier" },
-    { label: "BANNIS / SUSPENDUS", value: banned.toString(), trend: "-2", trendUp: false, icon: BanIcon, color: "text-red-500", sub: `sur ${total} utilisateurs` },
-    { label: "TAUX DE RÉTENTION", value: "94.2%", trend: "+1.8%", trendUp: true, icon: TrendingUpIcon, color: "text-violet-500", sub: "vs mois dernier" },
+    {
+      label: "TOTAL UTILISATEURS",
+      value: total.toLocaleString(),
+      icon: UsersIcon,
+      color: "text-primary",
+      iconBg: "bg-primary/10",
+      sub: `${active} actifs · ${active24h} en ligne (24h)`,
+    },
+    {
+      label: "NOUVEAUX CE MOIS",
+      value: newThisMonth.toString(),
+      icon: UserPlusIcon,
+      color: "text-emerald-500",
+      iconBg: "bg-emerald-500/10",
+      sub: `${stats?.registered_today ?? 0} aujourd'hui · ${stats?.registered_this_week ?? 0} cette semaine`,
+    },
+    {
+      label: "BANNIS / SUSPENDUS",
+      value: banned.toString(),
+      icon: BanIcon,
+      color: "text-red-500",
+      iconBg: "bg-red-500/10",
+      sub: total > 0 ? `${Math.round((banned / total) * 100)}% des utilisateurs` : "—",
+    },
+    {
+      label: "ACTIFS (7 JOURS)",
+      value: `${retentionPct}%`,
+      icon: TrendingUpIcon,
+      color: "text-violet-500",
+      iconBg: "bg-violet-500/10",
+      sub: `${stats?.active_last_7_days ?? 0} actifs · ${stats?.never_logged_in ?? 0} jamais connectés`,
+    },
   ];
 
   return (
@@ -299,18 +537,16 @@ function KpiCards({ users }: { users: AdminUser[] }) {
           <Card className="relative overflow-hidden">
             <CardContent className="p-5">
               <div className="flex items-start justify-between">
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0 flex-1">
                   <p className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">{kpi.label}</p>
-                  <p className="text-2xl font-bold tracking-tight">{kpi.value}</p>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`text-xs font-medium ${kpi.trendUp ? "text-green-500" : "text-red-500"}`}>
-                      {kpi.trendUp ? <TrendingUpIcon className="inline h-3 w-3" /> : <TrendingDownIcon className="inline h-3 w-3" />}
-                      {" "}{kpi.trend}
-                    </span>
-                    <span className="text-xs text-muted-foreground">{kpi.sub}</span>
-                  </div>
+                  {loading ? (
+                    <div className="h-8 w-16 rounded bg-muted animate-pulse" />
+                  ) : (
+                    <p className="text-2xl font-bold tracking-tight">{kpi.value}</p>
+                  )}
+                  <p className="text-xs text-muted-foreground truncate">{kpi.sub}</p>
                 </div>
-                <div className={`rounded-xl p-2.5 bg-muted/50 ${kpi.color}`}>
+                <div className={`rounded-xl p-2.5 ${kpi.iconBg} ${kpi.color} shrink-0`}>
                   <kpi.icon className="h-5 w-5" />
                 </div>
               </div>
@@ -445,6 +681,81 @@ function UserFormModal({
           >
             {user ? "Enregistrer" : "Créer l'utilisateur"}
           </Button>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+// ─── Generated Password Modal (shown once after user creation) ───────────────
+
+function GeneratedPasswordModal({
+  email,
+  password,
+  onClose,
+}: {
+  email: string;
+  password: string;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(password);
+      setCopied(true);
+      toast.success("Mot de passe copié");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Impossible de copier");
+    }
+  };
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    >
+      <motion.div
+        initial={{ scale: 0.95 }}
+        animate={{ scale: 1 }}
+        exit={{ scale: 0.95 }}
+        className="w-full max-w-md rounded-2xl bg-background border shadow-2xl"
+      >
+        <div className="p-5 border-b">
+          <div className="flex items-center gap-2">
+            <div className="rounded-xl bg-emerald-500/10 p-2 text-emerald-600">
+              <CheckIcon className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-semibold">Utilisateur créé</h3>
+              <p className="text-sm text-muted-foreground truncate">{email}</p>
+            </div>
+          </div>
+        </div>
+        <div className="p-5 space-y-3">
+          <div className="rounded-lg bg-amber-50 dark:bg-amber-900/20 p-3 text-xs text-amber-700 dark:text-amber-400 flex gap-2">
+            <AlertTriangleIcon className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <strong>Mot de passe affiché une seule fois.</strong> Copie-le et transmets-le au
+              nouvel utilisateur par un canal sécurisé — il ne pourra plus être récupéré.
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Mot de passe généré</label>
+            <div className="flex gap-2">
+              <div className="flex-1 rounded-lg border bg-muted/50 px-3 py-2 font-mono text-sm select-all break-all">
+                {password}
+              </div>
+              <Button onClick={handleCopy} variant={copied ? "default" : "outline"} className="gap-1.5 shrink-0">
+                {copied ? <CheckIcon className="h-4 w-4" /> : <CopyIcon className="h-4 w-4" />}
+                {copied ? "Copié" : "Copier"}
+              </Button>
+            </div>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 border-t p-5">
+          <Button onClick={onClose}>J&apos;ai noté le mot de passe</Button>
         </div>
       </motion.div>
     </motion.div>
@@ -790,7 +1101,14 @@ type SortKey = "name" | "email" | "role" | "plan" | "dateJoined" | "lastLogin" |
 type SortDir = "asc" | "desc";
 
 export function AdminUsersPage() {
-  const [users, setUsers] = useState<AdminUser[]>(mockUsers);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [roles, setRoles] = useState<ApiRole[]>([]);
+  const roleIndex = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const r of roles) m.set(r.id, r.name);
+    return m;
+  }, [roles]);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [filterRole, setFilterRole] = useState<string>("all");
@@ -802,6 +1120,55 @@ export function AdminUsersPage() {
   const [showForm, setShowForm] = useState<false | "add" | "edit">(false);
   const [editingUser, setEditingUser] = useState<AdminUser | undefined>(undefined);
   const [reasonModal, setReasonModal] = useState<{ type: string; userId: string } | null>(null);
+  const [generatedPasswordModal, setGeneratedPasswordModal] = useState<{ email: string; password: string } | null>(null);
+
+  // Real API stats
+  const { isAuthenticated } = useAuth();
+  const [userStats, setUserStats] = useState<ApiUserStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [inactiveUsers, setInactiveUsers] = useState<ApiInactiveUser[]>([]);
+  const [inactiveLoading, setInactiveLoading] = useState(true);
+  const [regDayData, setRegDayData] = useState<ApiRegistrationDay[]>([]);
+  const [regMonthData, setRegMonthData] = useState<ApiRegistrationMonth[]>([]);
+  const [regView, setRegView] = useState<"day" | "month">("day");
+  const [regLoading, setRegLoading] = useState(true);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    // Fetch all stats + roles + users in parallel
+    setStatsLoading(true);
+    setInactiveLoading(true);
+    setRegLoading(true);
+    setUsersLoading(true);
+
+    // Roles + users are coupled: we need roles first so we can map role_id → name.
+    // Do the initial roles fetch, then users right after.
+    const fetchUsersWithRoles = async () => {
+      try {
+        const rolesList = await listRoles({ limit: 100, page: 1 });
+        setRoles(rolesList);
+        const index = new Map<number, string>();
+        for (const r of rolesList) index.set(r.id, r.name);
+
+        const page = await listUsers({ limit: 100, page: 1 });
+        setUsers(page.items.map(u => mapApiUserToAdminUser(u, index)));
+      } catch (e) {
+        toast.error(`Erreur chargement utilisateurs: ${e instanceof Error ? e.message : "erreur"}`);
+      } finally {
+        setUsersLoading(false);
+      }
+    };
+
+    Promise.all([
+      getUserStats().then(s => setUserStats(s)).catch(() => null).finally(() => setStatsLoading(false)),
+      listInactiveUsers({ days: 30, limit: 20, page: 1 }).then(r => setInactiveUsers(r.items)).catch(() => null).finally(() => setInactiveLoading(false)),
+      Promise.all([
+        getRegistrationsByDay(30).then(r => setRegDayData(r.data)).catch(() => null),
+        getRegistrationsByMonth(12).then(r => setRegMonthData(r.data)).catch(() => null),
+      ]).finally(() => setRegLoading(false)),
+      fetchUsersWithRoles(),
+    ]);
+  }, [isAuthenticated]);
 
   // Auto-open "Add user" modal when navigated from a dashboard quick action
   useAutoOpenAction(() => setShowForm("add"));
@@ -881,58 +1248,120 @@ export function AdminUsersPage() {
     if (labels[action]) toast.success(`Utilisateur ${labels[action]} avec succès`);
   }, [selectedUser, users]);
 
-  const handleBulkAction = (action: "activate" | "suspend" | "delete") => {
+  const handleBulkAction = async (action: "activate" | "suspend" | "delete") => {
     if (selectedIds.size === 0) return;
     if (action === "delete") {
+      if (!confirm(`Supprimer ${selectedIds.size} utilisateur(s) ? Action annulable via la corbeille.`)) return;
+      const ids = Array.from(selectedIds);
+      const results = await Promise.allSettled(ids.map(id => deleteUser(parseInt(id, 10))));
+      const ok = results.filter(r => r.status === "fulfilled").length;
+      const failed = results.length - ok;
       setUsers(prev => prev.filter(u => !selectedIds.has(u.id)));
-      toast.success(`${selectedIds.size} utilisateur(s) supprimé(s)`);
+      if (failed > 0) toast.error(`${ok} supprimé(s), ${failed} échec(s)`);
+      else toast.success(`${ok} utilisateur(s) supprimé(s)`);
     } else if (action === "activate") {
+      // Phase 2 — wire to POST /users/{id}/reactivate
       setUsers(prev => prev.map(u => selectedIds.has(u.id) ? { ...u, status: "active" as const } : u));
-      toast.success(`${selectedIds.size} utilisateur(s) activé(s)`);
+      toast.success(`${selectedIds.size} utilisateur(s) activé(s) (local — à persister Phase 2)`);
     } else if (action === "suspend") {
+      // Phase 2 — wire to POST /users/{id}/suspend
       setUsers(prev => prev.map(u => selectedIds.has(u.id) ? { ...u, status: "suspended" as const, suspendReason: "Action groupée" } : u));
-      toast.success(`${selectedIds.size} utilisateur(s) suspendu(s)`);
+      toast.success(`${selectedIds.size} utilisateur(s) suspendu(s) (local — à persister Phase 2)`);
     }
     setSelectedIds(new Set());
   };
 
-  const handleSaveUser = (data: UserFormData) => {
+  /** Map a UI role enum ("admin" / "user" / …) back to a backend role_id,
+   *  falling back to the first "user"-ish role when the exact name is missing. */
+  const uiRoleToRoleId = useCallback((ui: UserRole): number | null => {
+    const byName = roles.find(r => r.name.toLowerCase() === ui.toLowerCase());
+    if (byName) return byName.id;
+    const fallback = roles.find(r => r.name.toLowerCase() === "user") ?? roles[0];
+    return fallback?.id ?? null;
+  }, [roles]);
+
+  const handleSaveUser = async (data: UserFormData) => {
+    const roleId = uiRoleToRoleId(data.role);
+    if (roleId === null) {
+      toast.error("Rôle introuvable côté backend — réessaie dans un instant");
+      return;
+    }
+
     if (editingUser) {
-      setUsers(prev => prev.map(u => u.id === editingUser.id ? { ...u, name: data.name, email: data.email, role: data.role, plan: data.plan, status: data.status } : u));
-      toast.success("Utilisateur modifié avec succès");
+      const { first_name, last_name } = splitName(data.name);
+      // Build a diff — only send fields that actually changed so we don't
+      // trigger unintended updates or FK checks when the admin is just
+      // tweaking one field.
+      const payload: UpdateUserPayload = {};
+      if (data.email !== editingUser.email) payload.email = data.email;
+      if (data.status !== editingUser.status) payload.status = data.status;
+      if (roleId !== undefined && roleId !== null) {
+        const currentRoleId = roles.find(r => r.name.toLowerCase() === editingUser.role.toLowerCase())?.id;
+        if (roleId !== currentRoleId) payload.role_id = roleId;
+      }
+      if (data.name.trim() !== editingUser.name) {
+        payload.first_name = first_name;
+        payload.last_name = last_name;
+      }
+
+      if (Object.keys(payload).length === 0) {
+        toast.info("Aucun changement à enregistrer");
+        setShowForm(false);
+        setEditingUser(undefined);
+        return;
+      }
+
+      try {
+        const updated = await updateUser(parseInt(editingUser.id, 10), payload);
+        const mapped = mapApiUserToAdminUser(updated, roleIndex);
+        setUsers(prev => prev.map(u => u.id === editingUser.id ? mapped : u));
+        setSelectedUser(prev => prev && prev.id === editingUser.id ? mapped : prev);
+        toast.success("Utilisateur modifié avec succès");
+      } catch (e) {
+        toast.error(`Échec modification: ${e instanceof Error ? e.message : "erreur"}`);
+        return;
+      }
     } else {
-      const newUser: AdminUser = {
-        id: `USR-${String(users.length + 1).padStart(3, "0")}`,
-        name: data.name,
+      const { first_name, last_name } = splitName(data.name);
+      const payload: CreateUserPayload = {
         email: data.email,
-        avatar: "",
-        initials: data.name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2),
-        color: ["bg-violet-500", "bg-rose-500", "bg-emerald-500", "bg-cyan-500", "bg-pink-500"][Math.floor(Math.random() * 5)],
-        role: data.role,
-        plan: data.plan,
-        status: data.status,
-        verified: false,
-        dateJoined: new Date().toLocaleDateString("fr-FR"),
-        lastLogin: "Jamais",
-        workspaces: 0,
-        posts: 0,
-        aiUsage: 0,
-        storageUsed: "0 Go",
-        sessions: [],
-        activityLog: [{ id: `a-new-${Date.now()}`, action: "Inscription", detail: "Compte créé par l'admin", date: "Maintenant", icon: UserPlusIcon, color: "text-green-500" }],
-        invoices: [],
+        role_id: roleId,
+        first_name,
+        last_name,
       };
-      setUsers(prev => [newUser, ...prev]);
-      toast.success("Utilisateur créé avec succès");
+      try {
+        const result = await createUser(payload);
+        const mapped = mapApiUserToAdminUser(result.user, roleIndex);
+        setUsers(prev => [mapped, ...prev]);
+        if (result.generated_password) {
+          // Show password modal — the password is displayed ONCE by the
+          // backend and cannot be recovered afterward.
+          setGeneratedPasswordModal({ email: result.user.email, password: result.generated_password });
+        } else {
+          toast.success("Utilisateur créé");
+        }
+      } catch (e) {
+        toast.error(`Échec création: ${e instanceof Error ? e.message : "erreur"}`);
+        return;
+      }
     }
     setShowForm(false);
     setEditingUser(undefined);
   };
 
-  const handleDeleteUser = (userId: string) => {
-    setUsers(prev => prev.filter(u => u.id !== userId));
-    setSelectedUser(null);
-    toast.success("Utilisateur supprimé");
+  const handleDeleteUser = async (userId: string) => {
+    const numericId = parseInt(userId, 10);
+    if (Number.isNaN(numericId)) return;
+    const target = users.find(u => u.id === userId);
+    if (!confirm(`Supprimer ${target?.name ?? "cet utilisateur"} ? L'action peut être annulée via la corbeille.`)) return;
+    try {
+      await deleteUser(numericId);
+      setUsers(prev => prev.filter(u => u.id !== userId));
+      if (selectedUser?.id === userId) setSelectedUser(null);
+      toast.success("Utilisateur supprimé (corbeille)");
+    } catch (e) {
+      toast.error(`Échec suppression: ${e instanceof Error ? e.message : "erreur"}`);
+    }
   };
 
   const handleExportCSV = () => {
@@ -1064,8 +1493,22 @@ export function AdminUsersPage() {
         </div>
       </motion.div>
 
-      {/* KPIs */}
-      <KpiCards users={users} />
+      {/* KPIs (real API: /admin/stats/users) */}
+      <KpiCards stats={userStats} loading={statsLoading} />
+
+      {/* Registrations chart + Inactive users */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <RegistrationsChart
+            dayData={regDayData}
+            monthData={regMonthData}
+            view={regView}
+            onViewChange={setRegView}
+            loading={regLoading}
+          />
+        </div>
+        <InactiveUsersPanel users={inactiveUsers} loading={inactiveLoading} />
+      </div>
 
       {/* Filters & Search */}
       <Card>
@@ -1241,11 +1684,20 @@ export function AdminUsersPage() {
           </table>
         </div>
 
-        {filtered.length === 0 && (
+        {usersLoading && filtered.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <RefreshCwIcon className="h-6 w-6 animate-spin text-muted-foreground mb-3" />
+            <p className="text-sm text-muted-foreground">Chargement des utilisateurs…</p>
+          </div>
+        )}
+
+        {!usersLoading && filtered.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <SearchIcon className="h-10 w-10 text-muted-foreground/30 mb-3" />
             <p className="text-sm text-muted-foreground">Aucun utilisateur trouvé</p>
-            <p className="text-xs text-muted-foreground mt-1">Essayez de modifier vos filtres de recherche</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {users.length === 0 ? "Aucun utilisateur dans le système" : "Essayez de modifier vos filtres de recherche"}
+            </p>
           </div>
         )}
       </Card>
@@ -1277,6 +1729,18 @@ export function AdminUsersPage() {
             user={editingUser}
             onClose={() => { setShowForm(false); setEditingUser(undefined); }}
             onSave={handleSaveUser}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Generated Password Modal (shown after successful create when
+          backend auto-generated the password) */}
+      <AnimatePresence>
+        {generatedPasswordModal && (
+          <GeneratedPasswordModal
+            email={generatedPasswordModal.email}
+            password={generatedPasswordModal.password}
+            onClose={() => setGeneratedPasswordModal(null)}
           />
         )}
       </AnimatePresence>

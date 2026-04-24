@@ -464,6 +464,38 @@ export function NavMain({ itemOrder, onReorder }: NavMainProps = {}) {
 
   const [isOpen, setIsOpen] = useState(true);
 
+  // Render nothing on the server (and the first client tick) to avoid Radix
+  // hydration-id mismatches from the DropdownMenus inside NavItemContent.
+  // The useEffect above flips `mounted` to true immediately after hydration.
+  if (!mounted) {
+    return (
+      <>
+        {groups.map((nav) => (
+          <SidebarGroup key={nav.title}>
+            <SidebarGroupLabel className="justify-between pr-1">
+              <span className="flex items-center gap-1.5">
+                <ShieldCheckIcon className="size-3.5 text-primary" />
+                <span className="font-semibold">{nav.titleKey ? t(nav.titleKey) : nav.title}</span>
+              </span>
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {nav.items.map((item) => (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton className="hover:bg-[var(--primary)]/10">
+                      {item.icon && <item.icon />}
+                      <span>{item.titleKey ? t(item.titleKey) : item.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </>
+    );
+  }
+
   return (
     <>
       {groups.map((nav, groupIndex) => (
