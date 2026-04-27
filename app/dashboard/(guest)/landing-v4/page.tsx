@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, useScroll, useTransform, useMotionValueEvent, useInView } from "motion/react";
 import Link from "next/link";
+import { useLocalePath } from "@/hooks/use-locale";
 import {
   HeartIcon,
   ArrowRightIcon,
@@ -36,6 +37,7 @@ function R({ children, className = "", delay = 0 }: { children: React.ReactNode;
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export default function LandingV4() {
+  const localePath = useLocalePath();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
@@ -102,7 +104,7 @@ export default function LandingV4() {
             <span className="font-semibold text-sm text-white/80">Jaido</span>
           </motion.div>
           <motion.div initial={{ x: 20 }} animate={{ x: 0 }} transition={{ delay: 1.8 }}>
-            <Link href="/fr/dashboard/admin-login"
+            <Link href={localePath("/dashboard/admin-login")}
               className="rounded-full bg-white/[0.03] border border-white/[0.05] px-5 py-1.5 text-[11px] text-white/40 hover:text-white/70 hover:bg-white/[0.06] transition-all">
               Entrer
             </Link>
@@ -147,7 +149,7 @@ export default function LandingV4() {
 
           {/* CTA — appears last */}
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 7, duration: 1 }}>
-            <Link href="/fr/dashboard/admin-login"
+            <Link href={localePath("/dashboard/admin-login")}
               className="group relative inline-flex items-center gap-2 rounded-full px-8 py-3.5 text-[13px] font-medium overflow-hidden transition-all hover:-translate-y-0.5"
               style={{ background: "linear-gradient(135deg, #FBBF7A, #F9A8D4, #A78BFA)", boxShadow: "0 15px 50px rgba(251,191,122,0.06)" }}>
               <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
@@ -407,7 +409,7 @@ export default function LandingV4() {
               Pas de configuration. Pas d&apos;apprentissage.
               Juste vous, et quelqu&apos;un qui veille.
             </p>
-            <Link href="/fr/dashboard/admin-login"
+            <Link href={localePath("/dashboard/admin-login")}
               className="group relative inline-flex items-center gap-2 rounded-full px-10 py-4 text-[14px] font-medium overflow-hidden transition-all hover:-translate-y-0.5"
               style={{ background: "linear-gradient(135deg, #FBBF7A, #F9A8D4, #A78BFA)", boxShadow: "0 15px 50px rgba(251,191,122,0.05)" }}>
               <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/15 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />

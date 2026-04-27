@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, useScroll, useTransform, useInView } from "motion/react";
 import Link from "next/link";
+import { useLocalePath } from "@/hooks/use-locale";
 import {
   HeartIcon,
   ArrowRightIcon,
@@ -71,6 +72,7 @@ function G({ s, c, x, y, d }: { s: number; c: string; x: string; y: string; d: n
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export default function LandingV3() {
+  const localePath = useLocalePath();
   const { scrollYProgress } = useScroll();
   const hScale = useTransform(scrollYProgress, [0, 0.08], [1, 0.98]);
   const hOp = useTransform(scrollYProgress, [0, 0.08], [1, 0.8]);
@@ -108,7 +110,7 @@ export default function LandingV3() {
             <a href="#feel" className="hover:text-white/60 transition-colors duration-500">Ressentez</a>
             <a href="#voices" className="hover:text-white/60 transition-colors duration-500">Voix</a>
           </div>
-          <Link href="/fr/dashboard/admin-login"
+          <Link href={localePath("/dashboard/admin-login")}
             className="rounded-full bg-white/[0.04] border border-white/[0.06] px-5 py-2 text-[12px] font-medium hover:bg-white/[0.08] transition-all text-white/60 hover:text-white">
             Respirez, je gère
           </Link>
@@ -153,7 +155,7 @@ export default function LandingV3() {
 
             <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.9 }}
               className="flex items-center justify-center gap-4 mb-20">
-              <Link href="/fr/dashboard/admin-login"
+              <Link href={localePath("/dashboard/admin-login")}
                 className="group relative flex items-center gap-2.5 rounded-full px-8 py-3.5 text-[13px] font-semibold overflow-hidden transition-all hover:-translate-y-0.5"
                 style={{ background: "linear-gradient(135deg, #FBBF7A, #F9A8D4, #A78BFA)" }}>
                 <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
@@ -469,7 +471,7 @@ export default function LandingV3() {
             <p className="text-white/15 text-[15px] mb-10 leading-relaxed max-w-xs mx-auto">
               Arrêtez de tout gérer seul. Laissez quelqu&apos;un veiller sur votre temps.
             </p>
-            <Link href="/fr/dashboard/admin-login"
+            <Link href={localePath("/dashboard/admin-login")}
               className="group inline-flex items-center gap-2.5 rounded-full px-10 py-4 text-[14px] font-semibold transition-all hover:-translate-y-0.5 overflow-hidden"
               style={{ background: "linear-gradient(135deg, #FBBF7A, #F9A8D4, #A78BFA)", boxShadow: "0 10px 30px rgba(251,191,122,0.08)" }}>
               <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/15 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />

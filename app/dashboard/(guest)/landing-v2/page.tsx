@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, useScroll, useTransform, useInView } from "motion/react";
 import Link from "next/link";
+import { useLocalePath } from "@/hooks/use-locale";
 import {
   SparklesIcon,
   HeartIcon,
@@ -77,6 +78,7 @@ function Glow({ size, color, x, y, dur }: { size: number; color: string; x: stri
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export default function LandingV2() {
+  const localePath = useLocalePath();
   const { scrollYProgress } = useScroll();
   const heroScale = useTransform(scrollYProgress, [0, 0.1], [1, 0.98]);
   const heroOp = useTransform(scrollYProgress, [0, 0.1], [1, 0.7]);
@@ -101,7 +103,7 @@ export default function LandingV2() {
             <a href="#benefits" className="hover:text-white/80 transition-colors duration-500">Avantages</a>
             <a href="#voices" className="hover:text-white/80 transition-colors duration-500">Voix</a>
           </div>
-          <Link href="/fr/dashboard/admin-login"
+          <Link href={localePath("/dashboard/admin-login")}
             className="rounded-full bg-white/[0.06] border border-white/[0.08] px-5 py-2 text-[13px] font-medium hover:bg-white/[0.1] transition-all">
             Rencontrer Jaido
           </Link>
@@ -142,7 +144,7 @@ export default function LandingV2() {
             </motion.p>
             <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.8 }}
               className="flex items-center justify-center gap-4">
-              <Link href="/fr/dashboard/admin-login"
+              <Link href={localePath("/dashboard/admin-login")}
                 className="group relative flex items-center gap-2.5 rounded-full bg-gradient-to-r from-amber-400 via-rose-400 to-violet-500 px-8 py-3.5 text-sm font-bold shadow-2xl shadow-amber-500/10 hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5 overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
                 <HeartIcon className="relative h-4 w-4" />
@@ -442,7 +444,7 @@ export default function LandingV2() {
             <p className="text-white/25 text-lg mb-10 leading-relaxed max-w-sm mx-auto">
               Arrêtez de courir. Commencez à respirer.<br/>Jaido s&apos;occupe du reste.
             </p>
-            <Link href="/fr/dashboard/admin-login"
+            <Link href={localePath("/dashboard/admin-login")}
               className="group inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-amber-400 via-rose-400 to-violet-500 px-10 py-4 text-base font-bold shadow-2xl shadow-amber-500/10 hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5">
               <HeartIcon className="h-4 w-4" />
               Rencontrer mon compagnon IA

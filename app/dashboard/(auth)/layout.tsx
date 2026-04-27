@@ -7,6 +7,8 @@ import { SiteHeader } from "@/components/layout/header";
 import { SupervisionProvider } from "@/components/layout/header/supervision-context";
 import { SupervisionBanner } from "@/components/layout/header/supervision-banner";
 import { VersionFooter } from "@/components/layout/version-footer";
+import { AuthGuard } from "@/components/providers/auth-guard";
+import { IdleLogout } from "@/components/providers/idle-logout";
 
 export default async function AuthLayout({
   children
@@ -19,31 +21,34 @@ export default async function AuthLayout({
     cookieStore.get("sidebar_state") === undefined;
 
   return (
-    <SupervisionProvider>
-      <SidebarProvider
-        defaultOpen={defaultOpen}
-        style={
-          {
-            "--sidebar-width": "calc(var(--spacing) * 64)",
-            "--header-height": "calc(var(--spacing) * 14)",
-            "--content-padding": "calc(var(--spacing) * 4)",
-            "--content-margin": "calc(var(--spacing) * 1.5)",
-            "--content-full-height":
-              "calc(100vh - var(--header-height) - (var(--content-padding) * 2) - (var(--content-margin) * 2))"
-          } as React.CSSProperties
-        }>
-        <AppSidebar variant="inset" />
-        <SidebarInset>
-          <SiteHeader />
-          <SupervisionBanner />
-          <div className="bg-muted/40 flex flex-1 flex-col">
-            <div className="@container/main p-(--content-padding) xl:group-data-[theme-content-layout=centered]/layout:container xl:group-data-[theme-content-layout=centered]/layout:mx-auto">
-              {children}
-              <VersionFooter />
+    <AuthGuard>
+      <IdleLogout />
+      <SupervisionProvider>
+        <SidebarProvider
+          defaultOpen={defaultOpen}
+          style={
+            {
+              "--sidebar-width": "calc(var(--spacing) * 64)",
+              "--header-height": "calc(var(--spacing) * 14)",
+              "--content-padding": "calc(var(--spacing) * 4)",
+              "--content-margin": "calc(var(--spacing) * 1.5)",
+              "--content-full-height":
+                "calc(100vh - var(--header-height) - (var(--content-padding) * 2) - (var(--content-margin) * 2))"
+            } as React.CSSProperties
+          }>
+          <AppSidebar variant="inset" />
+          <SidebarInset>
+            <SiteHeader />
+            <SupervisionBanner />
+            <div className="bg-muted/40 flex flex-1 flex-col">
+              <div className="@container/main p-(--content-padding) xl:group-data-[theme-content-layout=centered]/layout:container xl:group-data-[theme-content-layout=centered]/layout:mx-auto">
+                {children}
+                <VersionFooter />
+              </div>
             </div>
-          </div>
-        </SidebarInset>
-      </SidebarProvider>
-    </SupervisionProvider>
+          </SidebarInset>
+        </SidebarProvider>
+      </SupervisionProvider>
+    </AuthGuard>
   );
 }

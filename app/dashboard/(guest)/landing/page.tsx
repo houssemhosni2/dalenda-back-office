@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, useScroll, useTransform, useInView } from "motion/react";
 import Link from "next/link";
+import { useLocalePath } from "@/hooks/use-locale";
 import {
   BrainCircuitIcon,
   SparklesIcon,
@@ -225,6 +226,7 @@ function TestimonialCard({ name, role, text, delay }: { name: string; role: stri
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export default function LandingPageV2() {
+  const localePath = useLocalePath();
   const { scrollYProgress } = useScroll();
   const heroY = useTransform(scrollYProgress, [0, 0.2], [0, -80]);
   const [mounted, setMounted] = useState(false);
@@ -252,8 +254,8 @@ export default function LandingPageV2() {
             <a href="#pricing" className="hover:text-white transition-colors">Tarifs</a>
           </div>
           <div className="flex items-center gap-3">
-            <Link href="/fr/dashboard/admin-login" className="text-[13px] text-white/50 hover:text-white transition-colors hidden sm:block">Connexion</Link>
-            <Link href="/fr/dashboard/admin-login"
+            <Link href={localePath("/dashboard/admin-login")} className="text-[13px] text-white/50 hover:text-white transition-colors hidden sm:block">Connexion</Link>
+            <Link href={localePath("/dashboard/admin-login")}
               className="rounded-full bg-gradient-to-r from-violet-500 to-purple-600 px-5 py-2 text-[13px] font-semibold hover:shadow-lg hover:shadow-violet-500/25 transition-all hover:-translate-y-0.5">
               Essai gratuit
             </Link>
@@ -296,7 +298,7 @@ export default function LandingPageV2() {
 
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.5 }}
               className="flex flex-col sm:flex-row gap-3 mb-12">
-              <Link href="/fr/dashboard/admin-login"
+              <Link href={localePath("/dashboard/admin-login")}
                 className="group relative flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 px-8 py-3.5 text-sm font-bold shadow-2xl shadow-violet-500/20 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5 overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
                 <span className="relative">Commencer gratuitement</span>
@@ -613,7 +615,7 @@ export default function LandingPageV2() {
                 <ul className="space-y-3 mb-8">
                   {plan.features.map((f, j) => <li key={j} className="flex items-center gap-2 text-sm text-white/60"><CheckIcon className="h-4 w-4 text-emerald-400 flex-shrink-0" />{f}</li>)}
                 </ul>
-                <Link href="/fr/dashboard/admin-login" className={`block text-center rounded-full py-3 text-sm font-bold transition-all ${plan.popular ? "bg-gradient-to-r from-violet-500 to-purple-500 text-white hover:shadow-lg hover:shadow-violet-500/25" : "bg-white/5 text-white hover:bg-white/10"}`}>
+                <Link href={localePath("/dashboard/admin-login")} className={`block text-center rounded-full py-3 text-sm font-bold transition-all ${plan.popular ? "bg-gradient-to-r from-violet-500 to-purple-500 text-white hover:shadow-lg hover:shadow-violet-500/25" : "bg-white/5 text-white hover:bg-white/10"}`}>
                   Commencer
                 </Link>
               </motion.div>
@@ -634,7 +636,7 @@ export default function LandingPageV2() {
           </motion.div>
           <h2 className="text-4xl lg:text-5xl font-bold mb-4">Votre agent vous attend</h2>
           <p className="text-white/40 text-lg mb-8 max-w-md mx-auto">Rejoignez 12 000+ professionnels qui ont délégué leur quotidien à l&apos;IA.</p>
-          <Link href="/fr/dashboard/admin-login"
+          <Link href={localePath("/dashboard/admin-login")}
             className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-500 to-purple-600 px-10 py-4 text-lg font-bold shadow-2xl shadow-violet-500/20 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5">
             Créer mon agent gratuitement
             <ArrowRightIcon className="h-5 w-5 group-hover:translate-x-1 transition-transform" />

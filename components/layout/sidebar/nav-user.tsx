@@ -20,17 +20,27 @@ import { LogOutIcon, SettingsIcon } from "lucide-react";
 import { DotsVerticalIcon } from "@radix-ui/react-icons";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
-
-const userData = {
-  name: "Toby Belhome",
-  email: "hello@tobybelhome.com",
-  avatar: "/images/avatars/01.png"
-};
+import { useAuth } from "@/components/providers/auth-provider";
+import { useLocalePath } from "@/hooks/use-locale";
+import { deriveDisplayNameFromEmail, deriveInitialsFromName } from "@/lib/user-display";
 
 export function NavUser() {
   const { isMobile } = useSidebar();
   const { t } = useTranslation();
   const router = useRouter();
+  const localePath = useLocalePath();
+  const { user, logout } = useAuth();
+
+  // Display fallback while auth is still hydrating — never block the sidebar
+  const email = user?.email ?? "";
+  const name = deriveDisplayNameFromEmail(email);
+  const initials = deriveInitialsFromName(name, email);
+  const avatar = "/images/avatars/01.png";
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace(localePath("/dashboard/admin-login"));
+  };
 
   return (
     <SidebarMenu>
@@ -41,12 +51,12 @@ export function NavUser() {
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
               <Avatar className="rounded-full">
-                <AvatarImage src={userData.avatar} alt={userData.name} />
-                <AvatarFallback className="rounded-lg">JS</AvatarFallback>
+                <AvatarImage src={avatar} alt={name} />
+                <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">{userData.name}</span>
-                <span className="text-muted-foreground truncate text-xs">{userData.email}</span>
+                <span className="truncate font-medium">{name}</span>
+                <span className="text-muted-foreground truncate text-xs">{email}</span>
               </div>
               <DotsVerticalIcon className="ml-auto size-4" />
             </SidebarMenuButton>
@@ -59,12 +69,12 @@ export function NavUser() {
             <DropdownMenuLabel className="p-0 font-normal">
               <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                 <Avatar className="h-8 w-8 rounded-lg">
-                  <AvatarImage src={userData.avatar} alt={userData.name} />
-                  <AvatarFallback className="rounded-lg">TB</AvatarFallback>
+                  <AvatarImage src={avatar} alt={name} />
+                  <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
                 </Avatar>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{userData.name}</span>
-                  <span className="text-muted-foreground truncate text-xs">{userData.email}</span>
+                  <span className="truncate font-medium">{name}</span>
+                  <span className="text-muted-foreground truncate text-xs">{email}</span>
                 </div>
               </div>
             </DropdownMenuLabel>
@@ -78,7 +88,7 @@ export function NavUser() {
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => router.push("/fr/dashboard/admin-login")}>
+            <DropdownMenuItem onClick={handleLogout}>
               <LogOutIcon />
               {t("user_menu.logout")}
             </DropdownMenuItem>

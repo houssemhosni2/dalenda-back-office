@@ -1,5 +1,10 @@
 import { authFetch } from "@/components/providers/auth-provider";
 import { API_BASE } from "./roles";
+import {
+  deriveDisplayNameFromEmail,
+  deriveInitialsFromName,
+  deriveAvatarColorClass,
+} from "@/lib/user-display";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -169,55 +174,91 @@ export async function restoreUser(id: number): Promise<ApiUser> {
 }
 
 // ─── Moderation actions ───────────────────────────────────────────────────────
+// All moderation endpoints accept an optional `{ reason }` body, but the
+// backend expects a JSON object even when no reason is supplied — sending
+// no body at all triggers a "id is not iterable" error server-side because
+// the framework iterates over an empty `request.json()` (None). We always
+// send at least `{}`.
+//
+// IMPORTANT: these endpoints return a small *confirmation* envelope, NOT
+// the updated ApiUser. The shape is roughly `{ reason, user_id }` for
+// suspend/ban/mute and `{}` for the others. Don't try to render it as
+// a user — instead, update local state with the new expected status, or
+// call `getUser(id)` for a fresh snapshot.
 
-export async function suspendUser(id: number, reason: string): Promise<ApiUser> {
+function reasonBody(reason?: string): string {
+  return JSON.stringify(reason && reason.trim() ? { reason: reason.trim() } : {});
+}
+
+export async function suspendUser(id: number, reason?: string): Promise<void> {
   const res = await authFetch(`${API_BASE}/users/${id}/suspend`, {
     method: "POST",
-    body: JSON.stringify({ reason }),
+    body: reasonBody(reason),
   });
-  return handle<ApiUser>(res);
+  await handle<unknown>(res);
 }
 
-export async function banUser(id: number, reason: string): Promise<ApiUser> {
+export async function banUser(id: number, reason?: string): Promise<void> {
   const res = await authFetch(`${API_BASE}/users/${id}/ban`, {
     method: "POST",
-    body: JSON.stringify({ reason }),
+    body: reasonBody(reason),
   });
-  return handle<ApiUser>(res);
+  await handle<unknown>(res);
 }
 
-export async function unbanUser(id: number): Promise<ApiUser> {
-  const res = await authFetch(`${API_BASE}/users/${id}/unban`, { method: "POST" });
-  return handle<ApiUser>(res);
+export async function unbanUser(id: number): Promise<void> {
+  const res = await authFetch(`${API_BASE}/users/${id}/unban`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  await handle<unknown>(res);
 }
 
-export async function muteUser(id: number, reason: string, durationDays?: number): Promise<ApiUser> {
+export async function muteUser(id: number, reason?: string): Promise<void> {
   const res = await authFetch(`${API_BASE}/users/${id}/mute`, {
     method: "POST",
-    body: JSON.stringify({ reason, duration_days: durationDays ?? 30 }),
+    body: reasonBody(reason),
   });
-  return handle<ApiUser>(res);
+  await handle<unknown>(res);
 }
 
-export async function reactivateUser(id: number, note?: string): Promise<ApiUser> {
+export async function reactivateUser(id: number): Promise<void> {
   const res = await authFetch(`${API_BASE}/users/${id}/reactivate`, {
     method: "POST",
-    body: JSON.stringify(note ? { note } : {}),
+    body: JSON.stringify({}),
   });
-  return handle<ApiUser>(res);
+  await handle<unknown>(res);
 }
 
-export async function verifyUserEmail(id: number, verified = true): Promise<ApiUser> {
+/** Admin override: marks `email_verified=true` without sending a token to
+ *  the user. No `reason`, but we still send `{}` so the backend's body
+ *  parser doesn't choke on a null payload. */
+export async function verifyUserEmail(id: number): Promise<void> {
   const res = await authFetch(`${API_BASE}/users/${id}/verify`, {
     method: "PATCH",
-    body: JSON.stringify({ verified }),
+    body: JSON.stringify({}),
   });
-  return handle<ApiUser>(res);
+  await handle<unknown>(res);
 }
 
-export async function resetUserPassword(id: number): Promise<void> {
-  const res = await authFetch(`${API_BASE}/users/${id}/reset-password`, { method: "POST" });
-  await handle<unknown>(res);
+/** Generates a NEW random password server-side, invalidates the user's
+ *  active sessions, and returns the plaintext password. The caller MUST
+ *  display it to the admin (it's not stored anywhere recoverable). */
+export async function resetUserPassword(id: number): Promise<{ password: string }> {
+  const res = await authFetch(`${API_BASE}/users/${id}/reset-password`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  const data = await handle<unknown>(res);
+  // Backend returns either a plain string or an object — normalize.
+  if (typeof data === "string") return { password: data };
+  if (data && typeof data === "object" && "password" in data) {
+    return { password: String((data as { password: unknown }).password) };
+  }
+  if (data && typeof data === "object" && "generated_password" in data) {
+    return { password: String((data as { generated_password: unknown }).generated_password) };
+  }
+  throw new Error("Reset password response did not contain a password");
 }
 
 export async function changeUserPassword(id: number, newPassword: string): Promise<void> {
@@ -229,38 +270,22 @@ export async function changeUserPassword(id: number, newPassword: string): Promi
 }
 
 // ─── UI helpers ───────────────────────────────────────────────────────────────
+// Thin wrappers around the generic helpers in @/lib/user-display — they
+// adapt the pure functions (which take strings) to the ApiUser shape used
+// across the admin list.
 
-/**
- * Derive a display name from an ApiUser (since `username` is often empty).
- * Fallback order: username → local part of email, capitalized → "User #id".
- */
+/** Prefer explicit `username`; fall back to a readable name derived from the email. */
 export function deriveDisplayName(user: ApiUser): string {
   if (user.username && user.username.trim().length > 0) return user.username;
-  const local = user.email.split("@")[0] ?? "";
-  if (!local) return `User #${user.id}`;
-  // "mootaz.b" → "Mootaz B" / "houssem.h" → "Houssem H"
-  return local
-    .split(/[._-]/)
-    .filter(Boolean)
-    .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(" ");
+  return deriveDisplayNameFromEmail(user.email);
 }
 
-/** 2-letter initials from display name, falling back to email. */
+/** 2-letter initials from the user's display name, with email as fallback. */
 export function deriveInitials(user: ApiUser): string {
-  const name = deriveDisplayName(user);
-  const parts = name.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  if (parts.length === 1 && parts[0].length >= 2) return parts[0].slice(0, 2).toUpperCase();
-  return user.email.slice(0, 2).toUpperCase();
+  return deriveInitialsFromName(deriveDisplayName(user), user.email);
 }
 
-/** Deterministic avatar color from a user's ID (always same color per user). */
-const AVATAR_COLORS = [
-  "bg-violet-500", "bg-blue-500", "bg-emerald-500", "bg-amber-500",
-  "bg-rose-500", "bg-cyan-500", "bg-orange-500", "bg-indigo-500",
-  "bg-teal-500", "bg-pink-500",
-];
+/** Deterministic avatar color from a user's ID — same user always same color. */
 export function deriveAvatarColor(user: ApiUser): string {
-  return AVATAR_COLORS[user.id % AVATAR_COLORS.length];
+  return deriveAvatarColorClass(user.id);
 }

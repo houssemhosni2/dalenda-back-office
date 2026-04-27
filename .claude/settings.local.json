@@ -3,7 +3,8 @@
     "allow": [
       "**",
       "Bash(mkdir -p \"c:/Users/houss/Desktop/jaido-front-end-back-office-houssem/app/dashboard/\\(auth\\)/llm-manager/components\")",
-      "Bash(mkdir -p \"c:/Users/houss/Desktop/jaido-front-end-back-office-houssem/app/dashboard/\\(auth\\)/llm-clients/components\")"
+      "Bash(mkdir -p \"c:/Users/houss/Desktop/jaido-front-end-back-office-houssem/app/dashboard/\\(auth\\)/llm-clients/components\")",
+      "Bash(npx knip *)"
     ],
     "deny": []
   }

@@ -10,9 +10,13 @@ out
 build
 dist
 
-# Environment
-.env
-.env.*
+# Environment files
+# - .env             committed (default values, no secrets)
+# - .env.example     committed (documentation template)
+# - .env.local       NOT committed (personal overrides + dev secrets)
+# - .env.*.local     NOT committed (per-environment personal overrides)
+.env.local
+.env.*.local
 
 # Logs
 *.log

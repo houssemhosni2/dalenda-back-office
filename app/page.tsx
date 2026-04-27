@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, useScroll, useTransform, useInView, AnimatePresence } from "motion/react";
 import Link from "next/link";
+import { useLocalePath } from "@/hooks/use-locale";
 import {
   BrainCircuitIcon,
   SparklesIcon,
@@ -170,6 +171,7 @@ function PricingCard({ name, price, features, popular, delay }: { name: string; 
 // ─── Main Landing Page ────────────────────────────────────────────────────────
 
 export default function LandingPage() {
+  const localePath = useLocalePath();
   const { scrollYProgress } = useScroll();
   const heroOpacity = useTransform(scrollYProgress, [0, 0.15], [1, 0]);
   const heroScale = useTransform(scrollYProgress, [0, 0.15], [1, 0.95]);
@@ -201,8 +203,8 @@ export default function LandingPage() {
             <a href="#pricing" className="hover:text-white transition-colors">Tarifs</a>
           </div>
           <div className="flex items-center gap-3">
-            <Link href="/fr/dashboard/admin-login" className="text-sm text-white/60 hover:text-white transition-colors">Connexion</Link>
-            <Link href="/fr/dashboard/admin-login" className="rounded-lg bg-gradient-to-r from-violet-500 to-purple-600 px-5 py-2 text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30 transition-all">
+            <Link href={localePath("/dashboard/admin-login")} className="text-sm text-white/60 hover:text-white transition-colors">Connexion</Link>
+            <Link href={localePath("/dashboard/admin-login")} className="rounded-lg bg-gradient-to-r from-violet-500 to-purple-600 px-5 py-2 text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30 transition-all">
               Commencer
             </Link>
           </div>
@@ -266,7 +268,7 @@ export default function LandingPage() {
             transition={{ delay: 1.6 }}
             className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16"
           >
-            <Link href="/fr/dashboard/admin-login" className="group flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-8 py-4 text-base font-bold shadow-2xl shadow-violet-500/25 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5">
+            <Link href={localePath("/dashboard/admin-login")} className="group flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-8 py-4 text-base font-bold shadow-2xl shadow-violet-500/25 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5">
               Commencer gratuitement
               <ArrowRightIcon className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
             </Link>
@@ -462,7 +464,7 @@ export default function LandingPage() {
             </motion.div>
             <h2 className="text-4xl lg:text-5xl font-bold mb-4">Prêt à transformer votre entreprise ?</h2>
             <p className="text-white/50 text-lg mb-8">Rejoignez les 12 000+ entreprises qui utilisent Jaido pour automatiser leur quotidien.</p>
-            <Link href="/fr/dashboard/admin-login" className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-10 py-4 text-lg font-bold shadow-2xl shadow-violet-500/25 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5">
+            <Link href={localePath("/dashboard/admin-login")} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-10 py-4 text-lg font-bold shadow-2xl shadow-violet-500/25 hover:shadow-violet-500/40 transition-all hover:-translate-y-0.5">
               Commencer maintenant
               <ArrowRightIcon className="h-5 w-5" />
             </Link>

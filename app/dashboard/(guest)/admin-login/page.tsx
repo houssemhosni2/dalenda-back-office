@@ -2,7 +2,11 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { toast } from "sonner";
+import { useAuth } from "@/components/providers/auth-provider";
+import { useLocalePath } from "@/hooks/use-locale";
 import {
   LockIcon,
   MailIcon,
@@ -274,6 +278,9 @@ function SuccessCelebration({ onComplete }: { onComplete: () => void }) {
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const localePath = useLocalePath();
+  const { login, isAuthenticated } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -282,9 +289,18 @@ export default function AdminLoginPage() {
   const [success, setSuccess] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
 
+  /** After login, send the user back to the URL they were trying to reach.
+   *  Falls back to the default dashboard when no redirect target is set. */
   const handleRedirect = useCallback(() => {
-    router.push("/fr/dashboard/default");
-  }, [router]);
+    const redirectTarget = searchParams.get("redirect");
+    router.push(redirectTarget || localePath("/dashboard/default"));
+  }, [router, searchParams, localePath]);
+
+  // If the user is already logged in, don't make them look at the login page
+  // — send them straight to wherever they were heading.
+  useEffect(() => {
+    if (isAuthenticated) handleRedirect();
+  }, [isAuthenticated, handleRedirect]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -295,10 +311,35 @@ export default function AdminLoginPage() {
       return;
     }
 
-    // Real POST /auth/login is not wired yet — for now the login form is
-    // intentionally disabled. To work in dev, obtain a token via Swagger
-    // and paste it into localStorage under the key "jaido-auth".
-    setError("Connexion non encore branchée — utilise Swagger + localStorage pour obtenir une session en dev.");
+    setIsLoading(true);
+    const result = await login(email.trim(), password);
+
+    if (result.ok) {
+      // success overlay handles the redirect via onComplete → handleRedirect
+      setSuccess(true);
+      toast.success("Connexion réussie", {
+        description: "Content de te revoir ! Préparation de ton espace…",
+      });
+      return;
+    }
+
+    setIsLoading(false);
+    switch (result.error) {
+      case "invalid_credentials":
+        setError("Email ou mot de passe incorrect. Vérifie et réessaie.");
+        break;
+      case "account_locked":
+        setError("Ton compte est suspendu ou bloqué. Contacte un administrateur pour le réactiver.");
+        break;
+      case "rate_limited":
+        setError("Trop de tentatives de connexion. Attends quelques minutes avant de réessayer.");
+        break;
+      case "network_error":
+        setError("Impossible de contacter le serveur. Vérifie ta connexion internet et réessaie.");
+        break;
+      default:
+        setError(result.message || "Un problème est survenu. Réessaie dans un instant.");
+    }
   };
 
   return (
@@ -368,14 +409,16 @@ export default function AdminLoginPage() {
               <label className="text-sm font-medium">Adresse email</label>
               <div className="relative">
                 <MailIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input type="email" value={email} onChange={e => { setEmail(e.target.value); setError(""); }} placeholder="admin@jaido.fr" className="pl-10 h-11" autoComplete="email" />
+                <Input type="email" value={email} onChange={e => { setEmail(e.target.value); setError(""); }} placeholder="votre.email@jaido.ia" className="pl-10 h-11" autoComplete="email" />
               </div>
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-sm font-medium">Mot de passe</label>
-                <button type="button" className="text-xs text-primary hover:underline">Mot de passe oublié ?</button>
+                <Link href={localePath("/dashboard/admin-forgot-password")} className="text-xs text-primary hover:underline">
+                  Mot de passe oublié ?
+                </Link>
               </div>
               <div className="relative">
                 <LockIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

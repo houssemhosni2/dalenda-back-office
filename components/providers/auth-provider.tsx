@@ -1,6 +1,11 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, ReactNode, useCallback } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, ReactNode, useCallback } from "react";
+import {
+  AUTH_STORAGE_KEY,
+  TOKEN_REFRESH_INTERVAL_MS,
+  TOKEN_FRESHNESS_BUFFER_SECONDS,
+} from "@/lib/constants";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -19,6 +24,20 @@ interface AuthData {
   user: User;
 }
 
+export type LoginError =
+  | "invalid_credentials"   // 401 — wrong email/password
+  | "account_locked"        // 403 — suspended/banned/rate-limited by server
+  | "rate_limited"          // 429 — too many attempts
+  | "network_error"         // fetch threw (offline / DNS / CORS)
+  | "server_error";         // 5xx / unexpected envelope
+
+export interface LoginResult {
+  ok: boolean;
+  error?: LoginError;
+  /** Raw server message if the backend provided one. */
+  message?: string;
+}
+
 interface AuthContextValue {
   user: User | null;
   accessToken: string | null;
@@ -26,15 +45,15 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   permissions: string[];
   hasPermission: (perm: string) => boolean;
-  logout: () => void;
+  login: (email: string, password: string) => Promise<LoginResult>;
+  logout: () => Promise<void>;
   refreshNow: () => Promise<void>;
 }
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
-const API_BASE = "https://dev-user.devysia.eu/api/v1";
-const STORAGE_KEY = "jaido-auth";
-const REFRESH_INTERVAL_MS = 14 * 60 * 1000; // 14 min (before 15 min token expiration)
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://dev-user.devysia.eu/api/v1";
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 
@@ -48,7 +67,7 @@ export function useAuth() {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function parseJwt<T = any>(token: string): T | null {
+function parseJwt<T = Record<string, unknown>>(token: string): T | null {
   try {
     const base64 = token.split(".")[1];
     const decoded = atob(base64.replace(/-/g, "+").replace(/_/g, "/"));
@@ -59,19 +78,19 @@ function parseJwt<T = any>(token: string): T | null {
 function loadFromStorage(): AuthData | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch { return null; }
 }
 
 function saveToStorage(data: AuthData) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data));
 }
 
 function clearStorage() {
   if (typeof window === "undefined") return;
-  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(AUTH_STORAGE_KEY);
 }
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
@@ -80,6 +99,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authData, setAuthData] = useState<AuthData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const refreshTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Login with email/password entered by the user. Returns a rich result
+  // so the login page can show a specific error per HTTP status.
+  const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
+    try {
+      // Derive context from the browser instead of hardcoding "FR"/"Paris"
+      // so audit logs and security alerts reflect where the user ACTUALLY
+      // connects from.
+      const timezone = typeof Intl !== "undefined"
+        ? Intl.DateTimeFormat().resolvedOptions().timeZone
+        : "UTC";
+      // navigator.language is something like "fr-FR" / "en-US" / "ar-TN";
+      // the 2-letter region after the dash is the ISO country code.
+      const lang = typeof navigator !== "undefined" ? navigator.language : "";
+      const countryMatch = lang.match(/-([A-Z]{2})$/);
+      const countryCode = countryMatch?.[1] ?? "XX";
+      // The "location" is a human label; we derive a reasonable one from
+      // the timezone ("Europe/Paris" → "Paris"). The backend gets the real
+      // IP-level location from the request headers anyway.
+      const city = timezone.split("/").pop()?.replace(/_/g, " ") ?? "Unknown";
+
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "accept": "application/json" },
+        body: JSON.stringify({
+          email,
+          password,
+          country_code: countryCode,
+          location: city,
+          timezone,
+        }),
+      });
+
+      if (!res.ok) {
+        if (res.status === 401) return { ok: false, error: "invalid_credentials" };
+        if (res.status === 403) return { ok: false, error: "account_locked" };
+        if (res.status === 429) return { ok: false, error: "rate_limited" };
+        let msg = "";
+        try { msg = (await res.json())?.message ?? ""; } catch { /* ignore */ }
+        return { ok: false, error: "server_error", message: msg };
+      }
+
+      const json = await res.json();
+      if (json.code !== 200 || !json.data?.access_token) {
+        return { ok: false, error: "server_error", message: json.message };
+      }
+
+      const data: AuthData = json.data;
+      saveToStorage(data);
+      setAuthData(data);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "network_error" };
+    }
+  }, []);
 
   // Refresh token
   const refresh = useCallback(async (refreshToken: string): Promise<AuthData | null> => {
@@ -120,12 +194,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refresh(authData.refresh_token);
   }, [authData, refresh]);
 
-  // Logout
-  const logout = useCallback(() => {
+  // Logout — best-effort: tell the backend to invalidate the token, but
+  // ALWAYS clear the local session even if the network call fails. The user
+  // should never end up stuck in a "logged in" state because of a flaky API.
+  const logout = useCallback(async () => {
+    const token = authData?.access_token;
+    if (token) {
+      try {
+        await fetch(`${API_BASE}/auth/logout`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "accept": "application/json",
+            "Authorization": `Bearer ${token}`,
+          },
+        });
+      } catch {
+        /* swallow — local cleanup below is what matters */
+      }
+    }
     clearStorage();
     setAuthData(null);
     if (refreshTimerRef.current) { clearInterval(refreshTimerRef.current); refreshTimerRef.current = null; }
-  }, []);
+  }, [authData]);
 
   // Initial load: hydrate from storage, try refresh if expired. No more
   // auto-login fallback — if nothing is in storage, the user stays
@@ -137,7 +228,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (stored?.access_token) {
         const payload = parseJwt<{ exp: number }>(stored.access_token);
         const now = Math.floor(Date.now() / 1000);
-        if (payload?.exp && payload.exp > now + 60) {
+        if (payload?.exp && payload.exp > now + TOKEN_FRESHNESS_BUFFER_SECONDS) {
           setAuthData(stored);
           setIsLoading(false);
           return;
@@ -162,17 +253,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (authData?.refresh_token) {
         refresh(authData.refresh_token);
       }
-    }, REFRESH_INTERVAL_MS);
+    }, TOKEN_REFRESH_INTERVAL_MS);
 
     return () => {
       if (refreshTimerRef.current) { clearInterval(refreshTimerRef.current); refreshTimerRef.current = null; }
     };
   }, [authData?.refresh_token, refresh]);
 
-  // Extract permissions from JWT
-  const permissions = authData?.access_token
-    ? (parseJwt<{ permissions?: string[] }>(authData.access_token)?.permissions || [])
-    : [];
+  // Extract permissions from JWT — memoized so a new array isn't created
+  // on every render (which would force every `useCallback` depending on it
+  // to reallocate, cascading re-renders through the app).
+  const permissions = useMemo(() => {
+    if (!authData?.access_token) return [] as string[];
+    return parseJwt<{ permissions?: string[] }>(authData.access_token)?.permissions ?? [];
+  }, [authData?.access_token]);
 
   const hasPermission = useCallback((perm: string) => permissions.includes(perm), [permissions]);
 
@@ -183,6 +277,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: !!authData?.access_token,
     permissions,
     hasPermission,
+    login,
     logout,
     refreshNow,
   };

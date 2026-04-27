@@ -37,6 +37,12 @@ import {
   categoryForAction,
   AUDIT_CATEGORIES,
 } from "@/lib/api/audit";
+import { humanizeError } from "@/lib/api/errors";
+import {
+  ADMIN_LIST_PAGE_SIZE,
+  WIDGET_LIST_PAGE_SIZE,
+  AUDIT_LOGS_PAGE_SIZE,
+} from "@/lib/constants";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ShieldCheckIcon,
@@ -69,7 +75,6 @@ import {
   GlobeIcon,
   AlertTriangleIcon,
   SparklesIcon,
-  ArrowRightIcon,
   InfoIcon,
   BadgeCheckIcon,
   Loader2Icon,
@@ -392,7 +397,12 @@ function RoleFormModal({
   };
 
   const handleSave = () => {
-    if (!name.trim()) { toast.error("Le nom du rôle est requis"); return; }
+    if (!name.trim()) {
+      toast.error("Nom manquant", {
+        description: "Le nom du rôle est obligatoire. Exemple : \"Modérateur\", \"Support client\".",
+      });
+      return;
+    }
     onSave({ name: name.trim(), description: description.trim(), permissionIds: selected });
   };
 
@@ -547,7 +557,6 @@ function RolesTab({
   viewMode,
   onViewModeChange,
   onEdit,
-  onDelete,
   onToggle,
   onDuplicate,
   onCreate,
@@ -559,7 +568,6 @@ function RolesTab({
   viewMode: "active" | "archived";
   onViewModeChange: (mode: "active" | "archived") => void;
   onEdit: (role: Role) => void;
-  onDelete: (id: string) => void;
   onToggle: (id: string) => void;
   onDuplicate: (id: string) => void;
   onCreate: () => void;
@@ -789,7 +797,12 @@ function PermissionFormModal({
   const handleSave = () => {
     const r = resource.trim().toLowerCase().replace(/\s+/g, "-");
     const a = action.trim().toLowerCase().replace(/\s+/g, "-");
-    if (!r || !a) { toast.error("Resource et Action sont requis"); return; }
+    if (!r || !a) {
+      toast.error("Champs obligatoires manquants", {
+        description: "La ressource (ex. \"users\", \"posts\") et l'action (ex. \"read\", \"delete\") sont toutes les deux requises.",
+      });
+      return;
+    }
     onSave({ resource: r, action: a, description: description.trim() || undefined });
   };
 
@@ -2208,7 +2221,7 @@ function UserProfileDrawer({ userId, onClose, onGoToHistory }: {
     setLoading(true);
     setError(null);
     setLogs([]);
-    listUserAuditLogs(userId, { limit: 100, page: 1 })
+    listUserAuditLogs(userId, { limit: ADMIN_LIST_PAGE_SIZE, page: 1 })
       .then(res => { setLogs(res.items); setTotal(res.total); })
       .catch(e => setError(e instanceof Error ? e.message : "Erreur de chargement"))
       .finally(() => setLoading(false));
@@ -2475,12 +2488,9 @@ function AuditTab() {
   const { isAuthenticated } = useAuth();
   // Merged dataset from /audit-logs + /admin/audit/roles + /admin/audit/permissions
   const [allLogs, setAllLogs] = useState<ApiAuditLog[]>([]);
-  const [backendTotals, setBackendTotals] = useState<{ all: number; connexion: number; role: number; permission: number }>({
-    all: 0, connexion: 0, role: 0, permission: 0,
-  });
   const [chartLoading, setChartLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const limit = 20;
+  const limit = WIDGET_LIST_PAGE_SIZE;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ApiAuditLog | null>(null);
@@ -2512,48 +2522,30 @@ function AuditTab() {
 
       const filterUserId = userIdFilter && !Number.isNaN(parseInt(userIdFilter)) ? parseInt(userIdFilter) : null;
       const q: AuditLogsQuery = {
-        limit: 500,
+        limit: AUDIT_LOGS_PAGE_SIZE,
         page: 1,
         from: from.toISOString(),
         to: now.toISOString(),
       };
 
       let items: ApiAuditLog[] = [];
-      let totals = { all: 0, connexion: 0, role: 0, permission: 0 };
-
       if (filterUserId !== null) {
         // User-specific history: complete timeline (actor + target) for this user.
         const result = await listUserAuditLogs(filterUserId, q);
         items = [...result.items];
-        // Compute per-category totals client-side from the items (endpoint doesn't split them)
-        const cat = { connexion: 0, role: 0, permission: 0 };
-        items.forEach(l => {
-          const c = categoryForAction(l.action);
-          if (c === "auth") cat.connexion++;
-          else if (c === "role") cat.role++;
-          else if (c === "permission") cat.permission++;
-        });
-        totals = { all: result.total, connexion: cat.connexion, role: cat.role, permission: cat.permission };
       } else {
         // Global view: merge the 3 dedicated endpoints.
         const [general, roles, perms] = await Promise.all([
-          listAuditLogs(q).catch(() => ({ items: [], total: 0, page: 1, limit: 500 } as AuditLogsPage)),
-          listRoleAuditLogs(q).catch(() => ({ items: [], total: 0, page: 1, limit: 500 } as AuditLogsPage)),
-          listPermissionAuditLogs(q).catch(() => ({ items: [], total: 0, page: 1, limit: 500 } as AuditLogsPage)),
+          listAuditLogs(q).catch(() => ({ items: [], total: 0, page: 1, limit: AUDIT_LOGS_PAGE_SIZE } as AuditLogsPage)),
+          listRoleAuditLogs(q).catch(() => ({ items: [], total: 0, page: 1, limit: AUDIT_LOGS_PAGE_SIZE } as AuditLogsPage)),
+          listPermissionAuditLogs(q).catch(() => ({ items: [], total: 0, page: 1, limit: AUDIT_LOGS_PAGE_SIZE } as AuditLogsPage)),
         ]);
         const merged = [...general.items, ...roles.items, ...perms.items];
         items = Array.from(new Map(merged.map(l => [l.id, l])).values());
-        totals = {
-          all: general.total + roles.total + perms.total,
-          connexion: general.total,
-          role: roles.total,
-          permission: perms.total,
-        };
       }
 
       items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
       setAllLogs(items);
-      setBackendTotals(totals);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur de chargement");
     } finally {
@@ -2579,7 +2571,7 @@ function AuditTab() {
   }, [allLogs, categoryFilter, statusFilter]);
 
   // Client-side pagination on the filtered list
-  const logs = useMemo(() => filteredLogs.slice((page - 1) * limit, page * limit), [filteredLogs, page]);
+  const logs = useMemo(() => filteredLogs.slice((page - 1) * limit, page * limit), [filteredLogs, page, limit]);
   const total = filteredLogs.length;
   const chartLogs = filteredLogs;
 
@@ -3089,7 +3081,7 @@ export function AdminRolesPage() {
     setError(null);
     try {
       const [rolesData, permsData, deletedData] = await Promise.all([
-        listRoles({ limit: 100 }),
+        listRoles({ limit: ADMIN_LIST_PAGE_SIZE }),
         listAllPermissions(),
         listDeletedRoles().catch(() => [] as ApiRole[]),
       ]);
@@ -3104,9 +3096,9 @@ export function AdminRolesPage() {
       setDeletedApiRoles(deletedData);
       setAllPerms(permsData);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Erreur de chargement";
-      setError(msg);
-      toast.error(`Chargement échoué: ${msg}`);
+      const { title, description } = humanizeError("charger les rôles et permissions", e);
+      setError(title);
+      toast.error(title, { description });
     } finally {
       setIsLoading(false);
     }
@@ -3140,72 +3132,67 @@ export function AdminRolesPage() {
         const extra = Array.from(actualIds).filter(id => !expectedIds.has(id));
 
         if (missing.length === 0 && extra.length === 0) {
-          toast.success(`Rôle "${data.name}" mis à jour — ${actualIds.size} permission(s)`);
+          toast.success(`Rôle "${data.name}" mis à jour`, {
+            description: `${actualIds.size} permission(s) associée(s) à ce rôle.`,
+          });
         } else if (extra.length > 0 && missing.length === 0) {
           // Backend appended instead of replacing — old perms weren't removed
-          toast.warning(
-            `Rôle partiellement mis à jour`,
-            {
-              description: `Le backend n'a pas retiré ${extra.length} permission(s) que tu avais décochée(s). L'endpoint POST /roles/{id}/permissions semble ajouter seulement — demande à ton ami d'implémenter le REPLACE ou un DELETE par permission.`,
-              duration: 10000,
-            }
-          );
+          toast.warning("Mise à jour partielle", {
+            description: `${extra.length} permission(s) que tu avais décochée(s) n'ont pas pu être retirée(s). Retente l'opération, et si le problème persiste contacte le support technique.`,
+            duration: 10000,
+          });
         } else if (missing.length > 0) {
-          toast.error(
-            `Certaines permissions n'ont pas été ajoutées`,
-            {
-              description: `${missing.length} permission(s) manquante(s) après l'appel API. Erreur côté backend.`,
-              duration: 10000,
-            }
-          );
+          toast.error("Certaines permissions n'ont pas pu être ajoutées", {
+            description: `${missing.length} permission(s) n'ont pas été enregistrée(s). Réessaie ou contacte le support technique si ça persiste.`,
+            duration: 10000,
+          });
         }
       } else {
         const created = await createRole({ name: data.name, description: data.description });
         if (data.permissionIds.size > 0) {
           await assignPermissions(created.id, Array.from(data.permissionIds));
         }
-        toast.success(`Rôle "${data.name}" créé`);
+        toast.success(`Rôle "${data.name}" créé`, {
+          description: `${data.permissionIds.size} permission(s) associée(s). Tu peux maintenant l'assigner à des utilisateurs.`,
+        });
       }
 
       setFormModal({ open: false });
       await loadData(); // refresh from server
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Erreur";
-      toast.error(`Échec de l'enregistrement: ${msg}`);
+      const { title, description } = humanizeError(formModal.role ? "modifier le rôle" : "créer le rôle", e);
+      toast.error(title, { description });
     } finally {
       setIsSaving(false);
     }
   }, [formModal.role, loadData]);
 
-  const handleDeleteRole = useCallback(async (id: string) => {
-    const role = roles.find(r => r.id === id);
-    if (!role) return;
-    if (role.isSystem) { toast.error("Impossible de supprimer un rôle système"); return; }
-    if (!confirm(`Supprimer le rôle "${role.name}" ?`)) return;
-    try {
-      await deleteRole(role.apiId);
-      toast.success("Rôle supprimé");
-      await loadData();
-    } catch (e) {
-      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
-    }
-  }, [roles, loadData]);
-
   const handleToggleRole = useCallback(async (id: string) => {
     // Search in both active and archived lists
     const role = roles.find(r => r.id === id) ?? deletedRoles.find(r => r.id === id);
-    if (!role) { toast.error("Rôle introuvable"); return; }
+    if (!role) {
+      toast.error("Rôle introuvable", {
+        description: "Il a peut-être été supprimé entre-temps. Rafraîchis la page.",
+      });
+      return;
+    }
     try {
       if (role.isActive) {
         await deleteRole(role.apiId);
-        toast.success(`Rôle "${role.name}" archivé`);
+        toast.success(`Rôle "${role.name}" archivé`, {
+          description: "Il est dans la corbeille. Les utilisateurs assignés ne perdent pas leur rôle tant que tu ne le supprimes pas définitivement.",
+        });
       } else {
         await restoreRole(role.apiId);
-        toast.success(`Rôle "${role.name}" restauré`);
+        toast.success(`Rôle "${role.name}" restauré`, {
+          description: "Il est à nouveau utilisable et assignable aux utilisateurs.",
+        });
       }
       await loadData();
     } catch (e) {
-      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
+      const action = role.isActive ? "archiver le rôle" : "restaurer le rôle";
+      const { title, description } = humanizeError(action, e);
+      toast.error(title, { description });
     }
   }, [roles, deletedRoles, loadData]);
 
@@ -3220,10 +3207,13 @@ export function AdminRolesPage() {
       if (original.permissionIds.size > 0) {
         await assignPermissions(newRole.id, Array.from(original.permissionIds));
       }
-      toast.success(`Rôle "${original.name}" dupliqué`);
+      toast.success(`Rôle "${original.name}" dupliqué`, {
+        description: `Une copie avec ${original.permissionIds.size} permission(s) a été créée. Tu peux la renommer depuis la liste.`,
+      });
       await loadData();
     } catch (e) {
-      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
+      const { title, description } = humanizeError("dupliquer le rôle", e);
+      toast.error(title, { description });
     }
   }, [roles, loadData]);
 
@@ -3238,7 +3228,9 @@ export function AdminRolesPage() {
     setIsHardDeleting(true);
     try {
       await hardDeleteRole(role.apiId);
-      toast.success(`Rôle "${role.name}" supprimé définitivement`);
+      toast.success(`Rôle "${role.name}" supprimé définitivement`, {
+        description: "Cette suppression est irréversible — le rôle ne peut plus être restauré.",
+      });
       setHardDeleteModal(null);
       await loadData();
     } catch (e) {
@@ -3250,16 +3242,20 @@ export function AdminRolesPage() {
         try {
           await restoreRole(role.apiId);
           await hardDeleteRole(role.apiId);
-          toast.success(`Rôle "${role.name}" supprimé définitivement`);
+          toast.success(`Rôle "${role.name}" supprimé définitivement`, {
+            description: "Cette suppression est irréversible — le rôle ne peut plus être restauré.",
+          });
           setHardDeleteModal(null);
           await loadData();
           return;
         } catch (e2) {
-          toast.error(`Échec: ${e2 instanceof Error ? e2.message : "erreur"}`);
+          const { title, description } = humanizeError("supprimer définitivement le rôle", e2);
+          toast.error(title, { description });
           return;
         }
       }
-      toast.error(`Échec: ${msg}`);
+      const { title, description } = humanizeError("supprimer définitivement le rôle", e);
+      toast.error(title, { description });
     } finally {
       setIsHardDeleting(false);
     }
@@ -3271,16 +3267,22 @@ export function AdminRolesPage() {
     try {
       if (permModal.permission) {
         await updatePermission(permModal.permission.id, payload);
-        toast.success(`Permission "${permModal.permission.name}" mise à jour`);
+        toast.success(`Permission "${permModal.permission.name}" modifiée`, {
+          description: "Les rôles qui utilisent cette permission ont été mis à jour automatiquement.",
+        });
       } else {
         const p = payload as CreatePermissionPayload;
         const created = await createPermission(p);
-        toast.success(`Permission "${created.name}" créée`);
+        toast.success(`Permission "${created.name}" créée`, {
+          description: "Tu peux maintenant l'associer à un ou plusieurs rôles.",
+        });
       }
       setPermModal({ open: false });
       await loadData();
     } catch (e) {
-      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
+      const action = permModal.permission ? "modifier la permission" : "créer la permission";
+      const { title, description } = humanizeError(action, e);
+      toast.error(title, { description });
     } finally {
       setIsSavingPerm(false);
     }
@@ -3297,11 +3299,14 @@ export function AdminRolesPage() {
     setIsDeletingPerm(true);
     try {
       await deletePermission(perm.id);
-      toast.success(`Permission "${perm.name}" supprimée`);
+      toast.success(`Permission "${perm.name}" supprimée`, {
+        description: "Elle a été retirée de tous les rôles qui l'utilisaient.",
+      });
       setDeletePermModal(null);
       await loadData();
     } catch (e) {
-      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
+      const { title, description } = humanizeError("supprimer la permission", e);
+      toast.error(title, { description });
     } finally {
       setIsDeletingPerm(false);
     }
@@ -3312,12 +3317,16 @@ export function AdminRolesPage() {
     setUsers(prev => prev.map(u => u.id === userId ? { ...u, roles: [...u.roles, roleId] } : u));
     const user = users.find(u => u.id === userId);
     const role = roles.find(r => r.id === roleId);
-    toast.success(`${role?.name} assigné à ${user?.name}`);
+    toast.success(`Rôle assigné`, {
+      description: `${role?.name ?? "Le rôle"} a été ajouté à ${user?.name ?? "l'utilisateur"}.`,
+    });
   }, [users, roles]);
 
   const handleRemoveRole = useCallback((userId: string, roleId: string) => {
     setUsers(prev => prev.map(u => u.id === userId ? { ...u, roles: u.roles.filter(r => r !== roleId) } : u));
-    toast.success("Rôle retiré");
+    toast.success("Rôle retiré", {
+      description: "Les permissions liées à ce rôle ne s'appliquent plus à l'utilisateur.",
+    });
   }, []);
 
   // Loading state
@@ -3400,7 +3409,6 @@ export function AdminRolesPage() {
               viewMode={rolesViewMode}
               onViewModeChange={setRolesViewMode}
               onEdit={role => setFormModal({ open: true, role })}
-              onDelete={handleDeleteRole}
               onToggle={handleToggleRole}
               onDuplicate={handleDuplicateRole}
               onCreate={() => setFormModal({ open: true })}

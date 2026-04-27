@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import Notifications from "@/components/layout/header/notifications";
 import Search from "@/components/layout/header/search";
 import ThemeSwitch from "@/components/layout/header/theme-switch";
-import UserMenu from "@/components/layout/header/user-menu";
 import { SpaceSwitcher } from "@/components/layout/header/space-switcher";
 import { ThemeCustomizerPanel } from "@/components/theme-customizer";
 import { Button } from "@/components/ui/button";

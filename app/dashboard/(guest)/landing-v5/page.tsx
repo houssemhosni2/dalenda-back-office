@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
+import { useLocalePath } from "@/hooks/use-locale";
 import {
   HeartIcon,
   ArrowRightIcon,
@@ -177,6 +178,7 @@ function Testimonials() {
 // ─── CTA Block ────────────────────────────────────────────────────────────────
 
 function CtaBlock() {
+  const localePath = useLocalePath();
   return (
     <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
       className="mt-3 rounded-2xl border border-white/[0.04] bg-gradient-to-b from-white/[0.02] to-transparent p-6 text-center">
@@ -187,7 +189,7 @@ function CtaBlock() {
       </motion.div>
       <h3 className="text-base font-bold text-white/80 mb-1">Prêt à commencer ?</h3>
       <p className="text-[11px] text-white/20 mb-4">Gratuit. Sans carte. En 30 secondes.</p>
-      <Link href="/fr/dashboard/admin-login"
+      <Link href={localePath("/dashboard/admin-login")}
         className="group inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-[12px] font-semibold transition-all hover:-translate-y-0.5 overflow-hidden"
         style={{ background: "linear-gradient(135deg, #FBBF7A, #F9A8D4, #A78BFA)" }}>
         <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
@@ -217,6 +219,7 @@ function TypingDots() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export default function LandingV5() {
+  const localePath = useLocalePath();
   const [visibleMsgs, setVisibleMsgs] = useState<number[]>([]);
   const [isTyping, setIsTyping] = useState(false);
   const [inputValue, setInputValue] = useState("");
@@ -291,7 +294,7 @@ export default function LandingV5() {
               </div>
             </div>
           </div>
-          <Link href="/fr/dashboard/admin-login"
+          <Link href={localePath("/dashboard/admin-login")}
             className="rounded-full px-4 py-1.5 text-[11px] font-medium transition-all hover:-translate-y-0.5"
             style={{ background: "linear-gradient(135deg, #FBBF7A, #F9A8D4, #A78BFA)" }}>
             Essayer gratuitement

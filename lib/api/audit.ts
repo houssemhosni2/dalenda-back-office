@@ -168,7 +168,7 @@ export function formatAuditAction(action: string): string {
   if (map[action]) return map[action];
 
   // Fallback: "role.hard_deleted" → "Rôle · hard deleted"
-  const [cat, ...rest] = action.split(".");
+  const [, ...rest] = action.split(".");
   const verb = rest.join(".").replace(/_/g, " ");
   const catLabel = AUDIT_CATEGORIES[categoryForAction(action)].short;
   return `${catLabel} · ${verb}`;

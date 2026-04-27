@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { KeyRoundIcon, CheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/components/providers/auth-provider";
+import { AUTH_STORAGE_KEY } from "@/lib/constants";
 
 /**
  * Dev-only floating button that refreshes the JWT and copies it to the clipboard,
@@ -28,7 +29,7 @@ export function DevTokenButton() {
       // Force a refresh first so the token is guaranteed fresh
       await refreshNow();
       // Read the latest token from localStorage
-      const raw = typeof window !== "undefined" ? localStorage.getItem("jaido-auth") : null;
+      const raw = typeof window !== "undefined" ? localStorage.getItem(AUTH_STORAGE_KEY) : null;
       if (!raw) throw new Error("Pas de session active. Reconnecte-toi.");
       const parsed = JSON.parse(raw) as { access_token?: string };
       const token = parsed.access_token;
@@ -36,13 +37,15 @@ export function DevTokenButton() {
       const bearer = `Bearer ${token}`;
       await navigator.clipboard.writeText(bearer);
       setJustCopied(true);
-      toast.success("Token frais copié", {
-        description: "Colle-le dans Swagger → Authorize. Commence par \"Bearer \"",
+      toast.success("Token frais copié dans le presse-papier", {
+        description: "Colle-le dans Swagger → bouton Authorize. Le préfixe \"Bearer \" est déjà inclus.",
         duration: 4000,
       });
       setTimeout(() => setJustCopied(false), 2000);
     } catch (e) {
-      toast.error(`Échec: ${e instanceof Error ? e.message : "erreur"}`);
+      toast.error("Impossible de copier le token", {
+        description: e instanceof Error ? e.message : "Vérifie que tu es connecté et que ton navigateur autorise l'accès au presse-papier.",
+      });
     } finally {
       setCopying(false);
     }

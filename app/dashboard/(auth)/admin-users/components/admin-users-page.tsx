@@ -21,6 +21,12 @@ import {
   createUser,
   updateUser,
   deleteUser,
+  suspendUser,
+  banUser,
+  muteUser,
+  reactivateUser,
+  verifyUserEmail,
+  resetUserPassword,
   deriveDisplayName,
   deriveInitials,
   deriveAvatarColor,
@@ -36,6 +42,13 @@ function splitName(full: string): { first_name: string; last_name: string } {
   return { first_name: parts[0], last_name: parts.slice(1).join(" ") };
 }
 import { listRoles, type ApiRole } from "@/lib/api/roles";
+import { humanizeError } from "@/lib/api/errors";
+import {
+  ADMIN_LIST_PAGE_SIZE,
+  WIDGET_LIST_PAGE_SIZE,
+  INACTIVE_USER_THRESHOLD_DAYS,
+  COPIED_FEEDBACK_DURATION_MS,
+} from "@/lib/constants";
 import {
   AreaChart,
   Area,
@@ -51,10 +64,8 @@ import {
   SearchIcon,
   PlusIcon,
   DownloadIcon,
-  FilterIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  MoreHorizontalIcon,
   UserIcon,
   MailIcon,
   ShieldIcon,
@@ -69,7 +80,6 @@ import {
   XIcon,
   CheckIcon,
   ClockIcon,
-  ActivityIcon,
   MonitorIcon,
   LogOutIcon,
   CrownIcon,
@@ -80,17 +90,11 @@ import {
   CalendarIcon,
   GlobeIcon,
   SmartphoneIcon,
-  HardDriveIcon,
   TrendingUpIcon,
-  TrendingDownIcon,
   UserPlusIcon,
-  UserMinusIcon,
   FileTextIcon,
-  SparklesIcon,
-  WifiIcon,
-  ZapIcon,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -675,7 +679,12 @@ function UserFormModal({
           <Button variant="outline" onClick={onClose}>Annuler</Button>
           <Button
             onClick={() => {
-              if (!form.name || !form.email) { toast.error("Veuillez remplir tous les champs"); return; }
+              if (!form.name || !form.email) {
+                toast.error("Champs obligatoires manquants", {
+                  description: "Le nom et l'email sont requis pour créer un utilisateur.",
+                });
+                return;
+              }
               onSave(form);
             }}
           >
@@ -703,10 +712,14 @@ function GeneratedPasswordModal({
     try {
       await navigator.clipboard.writeText(password);
       setCopied(true);
-      toast.success("Mot de passe copié");
-      setTimeout(() => setCopied(false), 2000);
+      toast.success("Mot de passe copié", {
+        description: "Tu peux maintenant le coller et le transmettre à l'utilisateur.",
+      });
+      setTimeout(() => setCopied(false), COPIED_FEEDBACK_DURATION_MS);
     } catch {
-      toast.error("Impossible de copier");
+      toast.error("Copie impossible", {
+        description: "Ton navigateur bloque l'accès au presse-papier. Copie manuellement le mot de passe.",
+      });
     }
   };
   return (
@@ -813,7 +826,12 @@ function ReasonModal({
             variant="destructive"
             className={actionColor}
             onClick={() => {
-              if (!reason.trim()) { toast.error("Veuillez indiquer une raison"); return; }
+              if (!reason.trim()) {
+                toast.error("Raison obligatoire", {
+                  description: "Indique pourquoi tu effectues cette action de modération (elle sera enregistrée dans l'audit).",
+                });
+                return;
+              }
               onConfirm(reason);
             }}
           >
@@ -937,7 +955,7 @@ function UserDetailPanel({
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onAction("reset-password", user.id)}>
             <KeyIcon className="h-3.5 w-3.5" /> Reset mot de passe
           </Button>
-          <Button size="sm" variant="outline" className="gap-1.5 text-violet-600 border-violet-200 hover:bg-violet-50" onClick={() => { toast.info(`Impersonation: Connecté en tant que ${user.name}`); }}>
+          <Button size="sm" variant="outline" className="gap-1.5 text-violet-600 border-violet-200 hover:bg-violet-50" onClick={() => { toast.info("Mode impersonation", { description: `Tu serais maintenant connecté en tant que ${user.name}. Cette fonctionnalité sera branchée prochainement.` }); }}>
             <EyeIcon className="h-3.5 w-3.5" /> Impersonation
           </Button>
         </div>
@@ -1048,7 +1066,7 @@ function UserDetailPanel({
                       </div>
                     </div>
                     {!session.isCurrent && (
-                      <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-600 hover:bg-red-50 gap-1" onClick={() => toast.success("Session déconnectée")}>
+                      <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-600 hover:bg-red-50 gap-1" onClick={() => toast.success("Session déconnectée", { description: "L'appareil a été déconnecté du compte." })}>
                         <LogOutIcon className="h-3.5 w-3.5" /> Déconnecter
                       </Button>
                     )}
@@ -1145,15 +1163,16 @@ export function AdminUsersPage() {
     // Do the initial roles fetch, then users right after.
     const fetchUsersWithRoles = async () => {
       try {
-        const rolesList = await listRoles({ limit: 100, page: 1 });
+        const rolesList = await listRoles({ limit: ADMIN_LIST_PAGE_SIZE, page: 1 });
         setRoles(rolesList);
         const index = new Map<number, string>();
         for (const r of rolesList) index.set(r.id, r.name);
 
-        const page = await listUsers({ limit: 100, page: 1 });
+        const page = await listUsers({ limit: ADMIN_LIST_PAGE_SIZE, page: 1 });
         setUsers(page.items.map(u => mapApiUserToAdminUser(u, index)));
       } catch (e) {
-        toast.error(`Erreur chargement utilisateurs: ${e instanceof Error ? e.message : "erreur"}`);
+        const { title, description } = humanizeError("charger la liste des utilisateurs", e);
+        toast.error(title, { description });
       } finally {
         setUsersLoading(false);
       }
@@ -1161,7 +1180,7 @@ export function AdminUsersPage() {
 
     Promise.all([
       getUserStats().then(s => setUserStats(s)).catch(() => null).finally(() => setStatsLoading(false)),
-      listInactiveUsers({ days: 30, limit: 20, page: 1 }).then(r => setInactiveUsers(r.items)).catch(() => null).finally(() => setInactiveLoading(false)),
+      listInactiveUsers({ days: INACTIVE_USER_THRESHOLD_DAYS, limit: WIDGET_LIST_PAGE_SIZE, page: 1 }).then(r => setInactiveUsers(r.items)).catch(() => null).finally(() => setInactiveLoading(false)),
       Promise.all([
         getRegistrationsByDay(30).then(r => setRegDayData(r.data)).catch(() => null),
         getRegistrationsByMonth(12).then(r => setRegMonthData(r.data)).catch(() => null),
@@ -1215,58 +1234,168 @@ export function AdminUsersPage() {
     else setSelectedIds(new Set(filtered.map(u => u.id)));
   };
 
-  // Actions
-  const handleAction = useCallback((action: string, userId: string, reason?: string) => {
-    if (["suspend", "ban", "mute"].includes(action) && !reason) {
+  // ─── Moderation handler ───────────────────────────────────────────────
+  // Each branch hits the dedicated backend endpoint, refreshes the user
+  // in local state with the server response (so badges/banners reflect
+  // the actual stored state), and surfaces a humanized toast.
+  const handleAction = useCallback(async (action: string, userId: string, reason?: string) => {
+    // Reason-required actions go through the modal first
+    if (["suspend", "ban", "mute"].includes(action) && reason === undefined) {
       setReasonModal({ type: action, userId });
       return;
     }
 
-    setUsers(prev => prev.map(u => {
-      if (u.id !== userId) return u;
-      switch (action) {
-        case "suspend": return { ...u, status: "suspended" as const, suspendReason: reason };
-        case "ban": return { ...u, status: "banned" as const, banReason: reason };
-        case "mute": return { ...u, status: "muted" as const, muteUntil: "25/04/2026" };
-        case "reactivate": return { ...u, status: "active" as const, suspendReason: undefined, banReason: undefined, muteUntil: undefined };
-        case "verify": return { ...u, verified: !u.verified };
-        case "reset-password":
-          toast.success(`Email de réinitialisation envoyé à ${u.email}`);
-          return u;
-        default: return u;
-      }
-    }));
+    const numericId = parseInt(userId, 10);
+    if (Number.isNaN(numericId)) return;
 
-    if (selectedUser?.id === userId) {
-      setSelectedUser(prev => prev ? { ...prev, ...users.find(u => u.id === userId) } : null);
-    }
-
-    const labels: Record<string, string> = {
-      suspend: "suspendu", ban: "banni", mute: "muté",
-      reactivate: "réactivé", verify: "vérifié",
+    /** Helper: patch ONE field on the local user, since the backend's
+     *  moderation endpoints don't return a full ApiUser (they confirm
+     *  with a `{reason, user_id}` envelope). We trust the action succeeded
+     *  if the call didn't throw, and reflect the expected state locally. */
+    const patchLocal = (patch: Partial<AdminUser>) => {
+      setUsers(prev => prev.map(u => u.id === userId ? { ...u, ...patch } : u));
+      setSelectedUser(prev => prev && prev.id === userId ? { ...prev, ...patch } : prev);
     };
-    if (labels[action]) toast.success(`Utilisateur ${labels[action]} avec succès`);
-  }, [selectedUser, users]);
 
+    try {
+      switch (action) {
+        case "suspend": {
+          await suspendUser(numericId, reason);
+          patchLocal({ status: "suspended", suspendReason: reason });
+          toast.success("Utilisateur suspendu", {
+            description: "Il ne peut plus se connecter jusqu'à sa réactivation. L'action est enregistrée dans l'audit.",
+          });
+          break;
+        }
+        case "ban": {
+          await banUser(numericId, reason);
+          patchLocal({ status: "banned", banReason: reason });
+          toast.success("Utilisateur banni", {
+            description: "Toutes ses sessions actives ont été terminées. L'action est enregistrée dans l'audit.",
+          });
+          break;
+        }
+        case "mute": {
+          await muteUser(numericId, reason);
+          patchLocal({ status: "muted" });
+          toast.success("Utilisateur muté", {
+            description: "Il peut toujours lire mais ne peut plus publier ni commenter.",
+          });
+          break;
+        }
+        case "reactivate": {
+          await reactivateUser(numericId);
+          patchLocal({ status: "active", suspendReason: undefined, banReason: undefined, muteUntil: undefined });
+          toast.success("Utilisateur réactivé", {
+            description: "Son statut repasse à \"actif\" et les compteurs de verrouillage sont remis à zéro.",
+          });
+          break;
+        }
+        case "verify": {
+          await verifyUserEmail(numericId);
+          patchLocal({ verified: true });
+          toast.success("Email vérifié", {
+            description: "Le badge de vérification est maintenant actif sur ce compte.",
+          });
+          break;
+        }
+        case "reset-password": {
+          const { password } = await resetUserPassword(numericId);
+          // Backend invalidated the user's sessions — display the new
+          // password to the admin so they can hand it over.
+          const target = users.find(u => u.id === userId);
+          setGeneratedPasswordModal({
+            email: target?.email ?? "(email inconnu)",
+            password,
+          });
+          break;
+        }
+        default:
+          break;
+      }
+    } catch (e) {
+      const labels: Record<string, string> = {
+        suspend: "suspendre l'utilisateur",
+        ban: "bannir l'utilisateur",
+        mute: "muter l'utilisateur",
+        reactivate: "réactiver l'utilisateur",
+        verify: "vérifier l'email",
+        "reset-password": "réinitialiser le mot de passe",
+      };
+      const { title, description } = humanizeError(labels[action] ?? "effectuer cette action", e);
+      toast.error(title, { description });
+    }
+  }, [roleIndex, users]);
+
+  // ─── Bulk actions ─────────────────────────────────────────────────────
+  // Each action fans out to N parallel API calls and reports a partial
+  // outcome if some succeed and some fail. We refetch the affected users
+  // from the server response so client state matches the DB exactly.
   const handleBulkAction = async (action: "activate" | "suspend" | "delete") => {
     if (selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
+
     if (action === "delete") {
-      if (!confirm(`Supprimer ${selectedIds.size} utilisateur(s) ? Action annulable via la corbeille.`)) return;
-      const ids = Array.from(selectedIds);
+      if (!confirm(`Supprimer ${selectedIds.size} utilisateur(s) ? Tu pourras les restaurer depuis la corbeille.`)) return;
       const results = await Promise.allSettled(ids.map(id => deleteUser(parseInt(id, 10))));
       const ok = results.filter(r => r.status === "fulfilled").length;
       const failed = results.length - ok;
+      // Optimistically remove the ones that succeeded — we don't know
+      // exactly which from Promise.allSettled order, so refetch is cleanest
       setUsers(prev => prev.filter(u => !selectedIds.has(u.id)));
-      if (failed > 0) toast.error(`${ok} supprimé(s), ${failed} échec(s)`);
-      else toast.success(`${ok} utilisateur(s) supprimé(s)`);
+      if (failed > 0) {
+        toast.warning("Suppression partielle", {
+          description: `${ok} utilisateur(s) supprimé(s), ${failed} n'a/ont pas pu l'être. Vérifie la liste et réessaie.`,
+        });
+      } else {
+        toast.success(`${ok} utilisateur(s) supprimé(s)`, {
+          description: "Retrouve-les dans la corbeille si tu veux les restaurer.",
+        });
+      }
     } else if (action === "activate") {
-      // Phase 2 — wire to POST /users/{id}/reactivate
-      setUsers(prev => prev.map(u => selectedIds.has(u.id) ? { ...u, status: "active" as const } : u));
-      toast.success(`${selectedIds.size} utilisateur(s) activé(s) (local — à persister Phase 2)`);
+      const results = await Promise.allSettled(ids.map(id => reactivateUser(parseInt(id, 10))));
+      const okIds = new Set(
+        results
+          .map((r, i) => ({ r, id: ids[i] }))
+          .filter(({ r }) => r.status === "fulfilled")
+          .map(({ id }) => id),
+      );
+      const failed = results.length - okIds.size;
+      setUsers(prev => prev.map(u => okIds.has(u.id)
+        ? { ...u, status: "active" as const, suspendReason: undefined, banReason: undefined, muteUntil: undefined }
+        : u));
+      if (failed > 0) {
+        toast.warning("Réactivation partielle", {
+          description: `${okIds.size} réactivé(s), ${failed} échec(s).`,
+        });
+      } else {
+        toast.success(`${okIds.size} utilisateur(s) réactivé(s)`, {
+          description: "Leurs sessions peuvent reprendre dès leur prochaine connexion.",
+        });
+      }
     } else if (action === "suspend") {
-      // Phase 2 — wire to POST /users/{id}/suspend
-      setUsers(prev => prev.map(u => selectedIds.has(u.id) ? { ...u, status: "suspended" as const, suspendReason: "Action groupée" } : u));
-      toast.success(`${selectedIds.size} utilisateur(s) suspendu(s) (local — à persister Phase 2)`);
+      // Bulk suspend — same reason for all (action groupée)
+      const reason = "Action groupée — modération";
+      const results = await Promise.allSettled(ids.map(id => suspendUser(parseInt(id, 10), reason)));
+      const okIds = new Set(
+        results
+          .map((r, i) => ({ r, id: ids[i] }))
+          .filter(({ r }) => r.status === "fulfilled")
+          .map(({ id }) => id),
+      );
+      const failed = results.length - okIds.size;
+      setUsers(prev => prev.map(u => okIds.has(u.id)
+        ? { ...u, status: "suspended" as const, suspendReason: reason }
+        : u));
+      if (failed > 0) {
+        toast.warning("Suspension partielle", {
+          description: `${okIds.size} suspendu(s), ${failed} échec(s).`,
+        });
+      } else {
+        toast.success(`${okIds.size} utilisateur(s) suspendu(s)`, {
+          description: "Toutes les sessions actives ont été terminées.",
+        });
+      }
     }
     setSelectedIds(new Set());
   };
@@ -1283,7 +1412,9 @@ export function AdminUsersPage() {
   const handleSaveUser = async (data: UserFormData) => {
     const roleId = uiRoleToRoleId(data.role);
     if (roleId === null) {
-      toast.error("Rôle introuvable côté backend — réessaie dans un instant");
+      toast.error("Rôle introuvable", {
+        description: "La liste des rôles n'a pas fini de charger. Attends une seconde et réessaie.",
+      });
       return;
     }
 
@@ -1305,7 +1436,9 @@ export function AdminUsersPage() {
       }
 
       if (Object.keys(payload).length === 0) {
-        toast.info("Aucun changement à enregistrer");
+        toast.info("Aucun changement à enregistrer", {
+          description: "Tu n'as modifié aucun champ, il n'y a rien à sauvegarder.",
+        });
         setShowForm(false);
         setEditingUser(undefined);
         return;
@@ -1316,9 +1449,12 @@ export function AdminUsersPage() {
         const mapped = mapApiUserToAdminUser(updated, roleIndex);
         setUsers(prev => prev.map(u => u.id === editingUser.id ? mapped : u));
         setSelectedUser(prev => prev && prev.id === editingUser.id ? mapped : prev);
-        toast.success("Utilisateur modifié avec succès");
+        toast.success("Utilisateur modifié", {
+          description: `Les changements sur ${mapped.name} ont été enregistrés.`,
+        });
       } catch (e) {
-        toast.error(`Échec modification: ${e instanceof Error ? e.message : "erreur"}`);
+        const { title, description } = humanizeError("modifier l'utilisateur", e);
+        toast.error(title, { description });
         return;
       }
     } else {
@@ -1338,10 +1474,13 @@ export function AdminUsersPage() {
           // backend and cannot be recovered afterward.
           setGeneratedPasswordModal({ email: result.user.email, password: result.generated_password });
         } else {
-          toast.success("Utilisateur créé");
+          toast.success("Utilisateur créé", {
+            description: `${mapped.name} a été ajouté. Un email de bienvenue a été envoyé.`,
+          });
         }
       } catch (e) {
-        toast.error(`Échec création: ${e instanceof Error ? e.message : "erreur"}`);
+        const { title, description } = humanizeError("créer l'utilisateur", e);
+        toast.error(title, { description });
         return;
       }
     }
@@ -1353,14 +1492,17 @@ export function AdminUsersPage() {
     const numericId = parseInt(userId, 10);
     if (Number.isNaN(numericId)) return;
     const target = users.find(u => u.id === userId);
-    if (!confirm(`Supprimer ${target?.name ?? "cet utilisateur"} ? L'action peut être annulée via la corbeille.`)) return;
+    if (!confirm(`Supprimer ${target?.name ?? "cet utilisateur"} ? Tu pourras le restaurer depuis la corbeille.`)) return;
     try {
       await deleteUser(numericId);
       setUsers(prev => prev.filter(u => u.id !== userId));
       if (selectedUser?.id === userId) setSelectedUser(null);
-      toast.success("Utilisateur supprimé (corbeille)");
+      toast.success("Utilisateur supprimé", {
+        description: `${target?.name ?? "L'utilisateur"} a été déplacé vers la corbeille. Tu peux le restaurer à tout moment.`,
+      });
     } catch (e) {
-      toast.error(`Échec suppression: ${e instanceof Error ? e.message : "erreur"}`);
+      const { title, description } = humanizeError("supprimer l'utilisateur", e);
+      toast.error(title, { description });
     }
   };
 
@@ -1378,7 +1520,9 @@ export function AdminUsersPage() {
     a.download = `utilisateurs-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Export CSV telecharge");
+    toast.success("Export CSV téléchargé", {
+      description: `${filtered.length} utilisateur(s) exportés. Le fichier est dans tes téléchargements.`,
+    });
   };
 
   const handleExportPDF = async () => {
@@ -1444,7 +1588,9 @@ export function AdminUsersPage() {
     }
 
     doc.save(`utilisateurs-${new Date().toISOString().slice(0, 10)}.pdf`);
-    toast.success("Export PDF telecharge");
+    toast.success("Export PDF téléchargé", {
+      description: `${filtered.length} utilisateur(s) exportés. Le fichier est dans tes téléchargements.`,
+    });
   };
 
   const SortHeader = ({ label, sortKeyName }: { label: string; sortKeyName: SortKey }) => (

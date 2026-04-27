@@ -2,6 +2,8 @@
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import type { Workspace } from "@/components/layout/sidebar/workspace-creator";
+import { useAuth } from "@/components/providers/auth-provider";
+import { deriveDisplayNameFromEmail, deriveInitialsFromName } from "@/lib/user-display";
 
 export interface TeamMember {
   id: string;
@@ -37,15 +39,25 @@ const CURRENT_USER_WORKSPACES: Workspace[] = [
   { id: "1", name: "Espace principal", palette: "default", specialized: false },
 ];
 
-const CURRENT_USER: Omit<TeamMember, "workspaces"> = {
-  id: "self",
-  name: "Toby Belhome",
-  email: "hello@tobybelhome.com",
-  initials: "TB",
-  color: "#6366f1",
-  status: "active",
-};
+/** Build a TeamMember stub from the real authenticated user (name derived
+ *  from email). Delegates to the shared helpers in @/lib/user-display so
+ *  the sidebar avatar and this dropdown stay visually in sync. */
+function buildCurrentUser(email: string | null, id: number | null): Omit<TeamMember, "workspaces"> {
+  const name = deriveDisplayNameFromEmail(email);
+  const initials = deriveInitialsFromName(name, email);
+  return {
+    id: id ? String(id) : "self",
+    name,
+    email: email ?? "",
+    initials,
+    color: "#6366f1",
+    status: "active",
+  };
+}
 
+// Mock team roster for the supervision feature. Stays hardcoded until the
+// backend exposes a /team or /members endpoint — at that point, fetch it
+// like we already do for /users.
 const TEAM_MEMBERS: TeamMember[] = [
   {
     id: "2",
@@ -100,11 +112,15 @@ const TEAM_MEMBERS: TeamMember[] = [
 ];
 
 export function SupervisionProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const [viewingUser, setViewingUser] = useState<TeamMember | null>(null);
   const [ownWorkspaces, setOwnWorkspaces] = useState<Workspace[]>(CURRENT_USER_WORKSPACES);
   const [activeWsMap, setActiveWsMap] = useState<Record<string, string>>({});
 
-  const currentUser: TeamMember = { ...CURRENT_USER, workspaces: ownWorkspaces };
+  const currentUser: TeamMember = {
+    ...buildCurrentUser(user?.email ?? null, user?.id ?? null),
+    workspaces: ownWorkspaces,
+  };
   const isSupervising = viewingUser !== null;
   const viewedWorkspaces = isSupervising ? viewingUser.workspaces : ownWorkspaces;
 

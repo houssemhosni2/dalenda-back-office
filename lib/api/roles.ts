@@ -2,7 +2,11 @@ import { authFetch } from "@/components/providers/auth-provider";
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
-export const API_BASE = "https://dev-user.devysia.eu/api/v1";
+/** Base URL for every API call. Read from env so we can point the same
+ *  build at dev / staging / prod without touching the code.
+ *  Set NEXT_PUBLIC_API_BASE_URL in .env.local (see .env.example). */
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://dev-user.devysia.eu/api/v1";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
