@@ -18,13 +18,18 @@ import {
   type CreateUserPayload,
   type UpdateUserPayload,
   listUsers,
+  listDeletedUsers,
+  getUser,
   createUser,
   updateUser,
   deleteUser,
+  hardDeleteUser,
+  restoreUser,
   suspendUser,
   banUser,
   muteUser,
   reactivateUser,
+  unbanUser,
   verifyUserEmail,
   resetUserPassword,
   deriveDisplayName,
@@ -43,6 +48,7 @@ function splitName(full: string): { first_name: string; last_name: string } {
 }
 import { listRoles, type ApiRole } from "@/lib/api/roles";
 import { humanizeError } from "@/lib/api/errors";
+import { invalidateUserDirectory } from "@/hooks/use-user-directory";
 import {
   ADMIN_LIST_PAGE_SIZE,
   WIDGET_LIST_PAGE_SIZE,
@@ -70,6 +76,7 @@ import {
   MailIcon,
   ShieldIcon,
   ShieldCheckIcon,
+  LockIcon,
   BanIcon,
   VolumeOffIcon,
   BadgeCheckIcon,
@@ -202,9 +209,17 @@ function roleIdToUiRole(roleId: number, roleIndex: Map<number, string>): UserRol
   return "user";
 }
 
-function apiStatusToUiStatus(status: string): UserStatus {
+/** Resolve the displayed status from the backend status + login history.
+ *  Special rule: a user with backend status "active" who has NEVER logged
+ *  in is shown as "Inactif" (slate badge) — the backend just means "the
+ *  account is enabled", but for the admin "active" should imply "actually
+ *  using the platform". Moderation states (suspended/banned/muted) are
+ *  preserved as-is — they're set explicitly by an admin and shouldn't be
+ *  overridden by activity heuristics. */
+function apiStatusToUiStatus(status: string, lastLogin: string | null): UserStatus {
   const s = status.toLowerCase();
-  if (s === "active" || s === "suspended" || s === "banned" || s === "muted") return s;
+  if (s === "suspended" || s === "banned" || s === "muted") return s;
+  if (s === "active") return lastLogin ? "active" : "inactive";
   return "inactive";
 }
 
@@ -242,7 +257,7 @@ function mapApiUserToAdminUser(api: ApiUser, roleIndex: Map<number, string>): Ad
     color: deriveAvatarColor(api),
     role: roleIdToUiRole(api.role_id, roleIndex),
     plan: "free",
-    status: apiStatusToUiStatus(api.status),
+    status: apiStatusToUiStatus(api.status, api.last_login),
     verified: api.email_verified,
     dateJoined: formatDateFr(api.created_at),
     lastLogin: formatLastLoginFr(api.last_login),
@@ -562,6 +577,195 @@ function KpiCards({ stats, loading }: { stats: ApiUserStats | null; loading: boo
   );
 }
 
+// ─── Registrations breakdown (4-period grid) ─────────────────────────────────
+
+/** Compact KPI grid showing registration counts for today / week / month /
+ *  year. Complements the registrations chart by surfacing exact numbers
+ *  without having to hover the curve. */
+function RegistrationsBreakdownCard({ stats, loading }: { stats: ApiUserStats | null; loading: boolean }) {
+  const periods = [
+    { label: "Aujourd'hui", value: stats?.registered_today ?? 0,       icon: ClockIcon,   color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { label: "Cette semaine", value: stats?.registered_this_week ?? 0, icon: CalendarIcon, color: "text-blue-500",    bg: "bg-blue-500/10" },
+    { label: "Ce mois", value: stats?.registered_this_month ?? 0,      icon: CalendarIcon, color: "text-violet-500",  bg: "bg-violet-500/10" },
+    { label: "Cette année", value: stats?.registered_this_year ?? 0,   icon: TrendingUpIcon, color: "text-amber-500",  bg: "bg-amber-500/10" },
+  ];
+
+  return (
+    <Card className="h-full relative overflow-hidden">
+      <div className="pointer-events-none absolute -right-20 -bottom-20 h-48 w-48 rounded-full bg-emerald-500/5 blur-3xl" />
+      <CardContent className="relative p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
+            <UserPlusIcon className="h-4 w-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold">Inscriptions par période</h3>
+            <p className="text-[11px] text-muted-foreground">
+              Compteurs précis sur les 4 fenêtres de temps clés
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {periods.map((p, i) => (
+            <motion.div
+              key={p.label}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+              className="rounded-lg border bg-background p-3"
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <div className={`flex h-6 w-6 items-center justify-center rounded ${p.bg} ${p.color}`}>
+                  <p.icon className="h-3 w-3" />
+                </div>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground truncate">
+                  {p.label}
+                </p>
+              </div>
+              {loading ? (
+                <div className="h-7 w-12 rounded bg-muted animate-pulse" />
+              ) : (
+                <p className="text-2xl font-bold tabular-nums">{p.value.toLocaleString()}</p>
+              )}
+            </motion.div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Security Card ───────────────────────────────────────────────────────────
+
+/** Three security indicators that surface what /admin/stats/users already
+ *  tells us but we'd otherwise ignore:
+ *    - locked_accounts          → users currently rate-limited (auto-lock
+ *                                  after N failed login attempts)
+ *    - total_failed_login_attempts → cumulative counter; a sudden spike =
+ *                                     likely brute-force in progress
+ *    - two_fa_enabled / total   → percentage with 2FA active. Higher is
+ *                                  better. Targets >50% in admin orgs.
+ *
+ *  Visual cues (color of the stat number) escalate as the situation gets
+ *  worse — green when nothing to do, amber when admin attention helpful,
+ *  red when likely action needed. */
+function SecurityCard({ stats, loading }: { stats: ApiUserStats | null; loading: boolean }) {
+  const total = stats?.total ?? 0;
+  const locked = stats?.locked_accounts ?? 0;
+  const failedAttempts = stats?.total_failed_login_attempts ?? 0;
+  const twoFa = stats?.two_fa_enabled ?? 0;
+  const twoFaPercent = total > 0 ? Math.round((twoFa / total) * 100) : 0;
+
+  // Severity per indicator. Thresholds are first-pass heuristics — tune
+  // to your audit team's expectations once you have real data.
+  const lockedSeverity = locked === 0 ? "ok" : locked < 5 ? "warn" : "alert";
+  const failedSeverity = failedAttempts < 20 ? "ok" : failedAttempts < 100 ? "warn" : "alert";
+  const twoFaSeverity = total === 0 ? "ok" : twoFaPercent >= 50 ? "ok" : twoFaPercent >= 20 ? "warn" : "alert";
+
+  const overallAlerts = [lockedSeverity, failedSeverity, twoFaSeverity].filter(s => s !== "ok").length;
+
+  const severityClasses = {
+    ok:    { number: "text-emerald-600 dark:text-emerald-400", icon: "bg-emerald-500/10 text-emerald-600", dot: "bg-emerald-500" },
+    warn:  { number: "text-amber-600 dark:text-amber-400",     icon: "bg-amber-500/10 text-amber-600",     dot: "bg-amber-500" },
+    alert: { number: "text-red-600 dark:text-red-400",         icon: "bg-red-500/10 text-red-600",         dot: "bg-red-500" },
+  } as const;
+
+  const indicators: Array<{
+    label: string;
+    sublabel: string;
+    value: string;
+    icon: typeof LockIcon;
+    severity: "ok" | "warn" | "alert";
+  }> = [
+    {
+      label: "Comptes verrouillés",
+      sublabel: locked === 0 ? "Aucun blocage actif" : "Reset auto possible",
+      value: locked.toString(),
+      icon: LockIcon,
+      severity: lockedSeverity,
+    },
+    {
+      label: "Tentatives échouées",
+      sublabel: "Cumul total — pic = attaque ?",
+      value: failedAttempts.toLocaleString(),
+      icon: AlertTriangleIcon,
+      severity: failedSeverity,
+    },
+    {
+      label: "2FA activée",
+      sublabel: total > 0 ? `${twoFa} / ${total} utilisateurs` : "—",
+      value: total > 0 ? `${twoFaPercent}%` : "—",
+      icon: ShieldCheckIcon,
+      severity: twoFaSeverity,
+    },
+  ];
+
+  return (
+    <Card className="h-full relative overflow-hidden">
+      <div className="pointer-events-none absolute -right-20 -top-20 h-48 w-48 rounded-full bg-red-500/5 blur-3xl" />
+      <CardContent className="relative p-5 space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-md">
+              <ShieldIcon className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold">Sécurité</h3>
+              <p className="text-[11px] text-muted-foreground">
+                {overallAlerts === 0
+                  ? "Aucune alerte — tout est calme"
+                  : `${overallAlerts} indicateur${overallAlerts > 1 ? "s" : ""} à surveiller`}
+              </p>
+            </div>
+          </div>
+          {overallAlerts === 0 ? (
+            <Badge variant="outline" className="text-[10px] bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-0 gap-1">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              OK
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="text-[10px] bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-0 gap-1">
+              <AlertTriangleIcon className="h-2.5 w-2.5" />
+              Attention
+            </Badge>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {indicators.map((ind, i) => {
+            const sev = severityClasses[ind.severity];
+            return (
+              <motion.div
+                key={ind.label}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.05 }}
+                className="rounded-lg border bg-background p-3"
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <div className={`flex h-6 w-6 items-center justify-center rounded ${sev.icon}`}>
+                    <ind.icon className="h-3 w-3" />
+                  </div>
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground truncate">
+                    {ind.label}
+                  </p>
+                </div>
+                {loading ? (
+                  <div className="h-7 w-16 rounded bg-muted animate-pulse" />
+                ) : (
+                  <p className={`text-2xl font-bold tabular-nums ${sev.number}`}>{ind.value}</p>
+                )}
+                <p className="text-[10px] text-muted-foreground mt-1 truncate">{ind.sublabel}</p>
+              </motion.div>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── User Avatar ──────────────────────────────────────────────────────────────
 
 function UserAvatar({ user, size = "md" }: { user: AdminUser; size?: "sm" | "md" | "lg" }) {
@@ -849,15 +1053,28 @@ function UserDetailPanel({
   user,
   onClose,
   onAction,
+  onRefresh,
 }: {
   user: AdminUser;
   onClose: () => void;
   onAction: (action: string, userId: string, reason?: string) => void;
+  onRefresh: (userId: string) => Promise<void>;
 }) {
   const [detailTab, setDetailTab] = useState<"profile" | "activity" | "sessions" | "invoices">("profile");
+  const [refreshing, setRefreshing] = useState(false);
   const status = statusConfig[user.status];
   const role = roleConfig[user.role];
   const plan = planConfig[user.plan];
+
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await onRefresh(user.id);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <motion.div
@@ -867,7 +1084,9 @@ function UserDetailPanel({
       transition={{ type: "spring", damping: 30, stiffness: 300 }}
       className="fixed inset-y-0 right-0 z-40 w-full max-w-xl border-l bg-background shadow-2xl overflow-y-auto"
     >
-      {/* Header */}
+      {/* Header — sticky so the close button stays accessible while scrolling.
+          The "Rafraîchir" button lives in the Quick Actions row below where
+          it's more discoverable next to the other action buttons. */}
       <div className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
         <div className="flex items-center justify-between p-4">
           <h3 className="font-semibold">Détails utilisateur</h3>
@@ -944,7 +1163,15 @@ function UserDetailPanel({
               </Button>
             </>
           )}
-          {(user.status === "suspended" || user.status === "banned" || user.status === "muted") && (
+          {/* Banned users get a dedicated "Débannir" CTA — calls
+              POST /users/{id}/unban specifically (vs the generic
+              /reactivate). Audit logs benefit from the explicit verb. */}
+          {user.status === "banned" && (
+            <Button size="sm" variant="outline" className="gap-1.5 text-emerald-600 border-emerald-200 hover:bg-emerald-50" onClick={() => onAction("unban", user.id)}>
+              <BanIcon className="h-3.5 w-3.5 line-through" /> Débannir
+            </Button>
+          )}
+          {(user.status === "suspended" || user.status === "muted" || user.status === "inactive") && (
             <Button size="sm" variant="outline" className="gap-1.5 text-green-600 border-green-200 hover:bg-green-50" onClick={() => onAction("reactivate", user.id)}>
               <RefreshCwIcon className="h-3.5 w-3.5" /> Réactiver
             </Button>
@@ -957,6 +1184,18 @@ function UserDetailPanel({
           </Button>
           <Button size="sm" variant="outline" className="gap-1.5 text-violet-600 border-violet-200 hover:bg-violet-50" onClick={() => { toast.info("Mode impersonation", { description: `Tu serais maintenant connecté en tant que ${user.name}. Cette fonctionnalité sera branchée prochainement.` }); }}>
             <EyeIcon className="h-3.5 w-3.5" /> Impersonation
+          </Button>
+          {/* Pull the latest snapshot from the server — useful after a
+              moderation action to confirm the DB matches the displayed state. */}
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5 text-slate-600 border-slate-200 hover:bg-slate-50"
+            onClick={handleRefresh}
+            disabled={refreshing}
+          >
+            <RefreshCwIcon className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            {refreshing ? "Actualisation…" : "Rafraîchir"}
           </Button>
         </div>
       </div>
@@ -1140,6 +1379,29 @@ export function AdminUsersPage() {
   const [reasonModal, setReasonModal] = useState<{ type: string; userId: string } | null>(null);
   const [generatedPasswordModal, setGeneratedPasswordModal] = useState<{ email: string; password: string } | null>(null);
 
+  // ─── Trash view ──────────────────────────────────────────────────────
+  // Active = working list shown by default. Archived = soft-deleted users
+  // fetched on demand so we don't waste a request when the admin never
+  // visits the trash.
+  const [viewMode, setViewMode] = useState<"active" | "archived">("active");
+  const [archivedUsers, setArchivedUsers] = useState<AdminUser[]>([]);
+  const [archivedLoading, setArchivedLoading] = useState(false);
+  const [archivedFetched, setArchivedFetched] = useState(false);
+  /** Modal for "permanently delete" — hard-delete is irreversible so we
+   *  always confirm via a dedicated dialog rather than window.confirm. */
+  const [hardDeleteModal, setHardDeleteModal] = useState<AdminUser | null>(null);
+
+  /** Soft-delete confirmation. Two modes:
+   *   - { kind: "single", user }   → single-user delete from the active list
+   *   - { kind: "bulk", count }    → bulk delete from the selection
+   *  Either way, the action is reversible (corbeille), but we still show a
+   *  proper modal for affordance + brand consistency. */
+  const [deleteConfirmModal, setDeleteConfirmModal] = useState<
+    | { kind: "single"; user: AdminUser }
+    | { kind: "bulk"; count: number }
+    | null
+  >(null);
+
   // Real API stats
   const { isAuthenticated } = useAuth();
   const [userStats, setUserStats] = useState<ApiUserStats | null>(null);
@@ -1191,6 +1453,68 @@ export function AdminUsersPage() {
 
   // Auto-open "Add user" modal when navigated from a dashboard quick action
   useAutoOpenAction(() => setShowForm("add"));
+
+  // Lazy-load the trash the first time the admin opens it. Subsequent
+  // visits re-use the cached list unless `archivedFetched` is reset.
+  useEffect(() => {
+    if (viewMode !== "archived" || archivedFetched || !isAuthenticated || roles.length === 0) return;
+    setArchivedLoading(true);
+    listDeletedUsers({ limit: ADMIN_LIST_PAGE_SIZE, page: 1 })
+      .then(page => {
+        setArchivedUsers(page.items.map(u => mapApiUserToAdminUser(u, roleIndex)));
+        setArchivedFetched(true);
+      })
+      .catch(e => {
+        const { title, description } = humanizeError("charger la corbeille", e);
+        toast.error(title, { description });
+      })
+      .finally(() => setArchivedLoading(false));
+  }, [viewMode, archivedFetched, isAuthenticated, roles, roleIndex]);
+
+  // ─── Trash actions ───────────────────────────────────────────────────
+  const handleRestoreUser = useCallback(async (userId: string) => {
+    const numericId = parseInt(userId, 10);
+    if (Number.isNaN(numericId)) return;
+    const target = archivedUsers.find(u => u.id === userId);
+    try {
+      await restoreUser(numericId);
+      // Move user from archived → active list (we'll refetch archived on
+      // next view to be safe, but optimistic local update keeps the UI
+      // snappy).
+      setArchivedUsers(prev => prev.filter(u => u.id !== userId));
+      setArchivedFetched(false); // force refetch next time
+      invalidateUserDirectory();
+      toast.success(`${target?.name ?? "Utilisateur"} restauré`, {
+        description: "Il réapparaît dans la liste active et peut à nouveau se connecter.",
+      });
+    } catch (e) {
+      const { title, description } = humanizeError("restaurer l'utilisateur", e);
+      toast.error(title, { description });
+    }
+  }, [archivedUsers]);
+
+  const handleHardDeleteRequest = useCallback((user: AdminUser) => {
+    setHardDeleteModal(user);
+  }, []);
+
+  const confirmHardDelete = useCallback(async () => {
+    if (!hardDeleteModal) return;
+    const numericId = parseInt(hardDeleteModal.id, 10);
+    if (Number.isNaN(numericId)) return;
+    const name = hardDeleteModal.name;
+    try {
+      await hardDeleteUser(numericId);
+      setArchivedUsers(prev => prev.filter(u => u.id !== hardDeleteModal.id));
+      invalidateUserDirectory();
+      setHardDeleteModal(null);
+      toast.success("Utilisateur supprimé définitivement", {
+        description: `${name} et ses données ont été retirés. Cette action est irréversible.`,
+      });
+    } catch (e) {
+      const { title, description } = humanizeError("supprimer définitivement l'utilisateur", e);
+      toast.error(title, { description });
+    }
+  }, [hardDeleteModal]);
 
   // Filtering & Sorting
   const filtered = useMemo(() => {
@@ -1257,11 +1581,29 @@ export function AdminUsersPage() {
       setSelectedUser(prev => prev && prev.id === userId ? { ...prev, ...patch } : prev);
     };
 
+    /** Refetch this user from the backend and replace the local copy with
+     *  the authoritative server state. Used after moderation actions so
+     *  the UI reflects exactly what the DB stores (no risk of optimistic
+     *  patches diverging from reality). */
+    const refreshFromBackend = async () => {
+      try {
+        const fresh = await getUser(numericId);
+        const mapped = mapApiUserToAdminUser(fresh, roleIndex);
+        setUsers(prev => prev.map(u => u.id === userId ? mapped : u));
+        setSelectedUser(prev => prev && prev.id === userId ? mapped : prev);
+      } catch {
+        // Silent fail — the optimistic patch already gives the user
+        // visible feedback, and we don't want a refresh failure to look
+        // like the action failed.
+      }
+    };
+
     try {
       switch (action) {
         case "suspend": {
           await suspendUser(numericId, reason);
           patchLocal({ status: "suspended", suspendReason: reason });
+          await refreshFromBackend();
           toast.success("Utilisateur suspendu", {
             description: "Il ne peut plus se connecter jusqu'à sa réactivation. L'action est enregistrée dans l'audit.",
           });
@@ -1270,6 +1612,7 @@ export function AdminUsersPage() {
         case "ban": {
           await banUser(numericId, reason);
           patchLocal({ status: "banned", banReason: reason });
+          await refreshFromBackend();
           toast.success("Utilisateur banni", {
             description: "Toutes ses sessions actives ont été terminées. L'action est enregistrée dans l'audit.",
           });
@@ -1278,25 +1621,64 @@ export function AdminUsersPage() {
         case "mute": {
           await muteUser(numericId, reason);
           patchLocal({ status: "muted" });
+          await refreshFromBackend();
           toast.success("Utilisateur muté", {
             description: "Il peut toujours lire mais ne peut plus publier ni commenter.",
           });
           break;
         }
         case "reactivate": {
+          // "Inactif" is a UI-only status (backend says "active" but the
+          // user has never logged in). Calling /reactivate on such a user
+          // returns an error since there's nothing to reactivate. Catch
+          // this case here and explain it to the admin instead.
+          const target = users.find(u => u.id === userId);
+          if (target?.status === "inactive") {
+            toast.info("Ce compte est déjà actif", {
+              description: "L'utilisateur n'a jamais connecté mais son compte est activé côté serveur — il n'y a rien à réactiver. Pour qu'il puisse se connecter, envoie-lui un nouveau mot de passe via le bouton \"Reset mot de passe\".",
+              duration: 8000,
+            });
+            return;
+          }
           await reactivateUser(numericId);
           patchLocal({ status: "active", suspendReason: undefined, banReason: undefined, muteUntil: undefined });
+          await refreshFromBackend();
           toast.success("Utilisateur réactivé", {
             description: "Son statut repasse à \"actif\" et les compteurs de verrouillage sont remis à zéro.",
           });
           break;
         }
-        case "verify": {
-          await verifyUserEmail(numericId);
-          patchLocal({ verified: true });
-          toast.success("Email vérifié", {
-            description: "Le badge de vérification est maintenant actif sur ce compte.",
+        case "unban": {
+          // Dedicated /unban endpoint — preferred over /reactivate when
+          // the user was specifically banned (preserves audit clarity).
+          await unbanUser(numericId);
+          patchLocal({ status: "active", banReason: undefined });
+          await refreshFromBackend();
+          toast.success("Utilisateur débanni", {
+            description: "Il peut à nouveau se connecter. L'action est enregistrée dans l'audit comme un \"unban\" explicite.",
           });
+          break;
+        }
+        case "verify": {
+          // Real toggle: the dedicated /verify endpoint only knows how to
+          // SET email_verified=true (admin override). To REMOVE the badge
+          // we go through the generic PUT with `email_verified: false`.
+          const target = users.find(u => u.id === userId);
+          if (target?.verified) {
+            await updateUser(numericId, { email_verified: false });
+            patchLocal({ verified: false });
+            await refreshFromBackend();
+            toast.success("Badge de vérification retiré", {
+              description: "Le compte n'est plus marqué comme vérifié.",
+            });
+          } else {
+            await verifyUserEmail(numericId);
+            patchLocal({ verified: true });
+            await refreshFromBackend();
+            toast.success("Email vérifié", {
+              description: "Le badge de vérification est maintenant actif sur ce compte.",
+            });
+          }
           break;
         }
         case "reset-password": {
@@ -1319,13 +1701,14 @@ export function AdminUsersPage() {
         ban: "bannir l'utilisateur",
         mute: "muter l'utilisateur",
         reactivate: "réactiver l'utilisateur",
-        verify: "vérifier l'email",
+        unban: "débannir l'utilisateur",
+        verify: "modifier la vérification",
         "reset-password": "réinitialiser le mot de passe",
       };
       const { title, description } = humanizeError(labels[action] ?? "effectuer cette action", e);
       toast.error(title, { description });
     }
-  }, [roleIndex, users]);
+  }, [users, roleIndex]);
 
   // ─── Bulk actions ─────────────────────────────────────────────────────
   // Each action fans out to N parallel API calls and reports a partial
@@ -1333,26 +1716,15 @@ export function AdminUsersPage() {
   // from the server response so client state matches the DB exactly.
   const handleBulkAction = async (action: "activate" | "suspend" | "delete") => {
     if (selectedIds.size === 0) return;
-    const ids = Array.from(selectedIds);
 
     if (action === "delete") {
-      if (!confirm(`Supprimer ${selectedIds.size} utilisateur(s) ? Tu pourras les restaurer depuis la corbeille.`)) return;
-      const results = await Promise.allSettled(ids.map(id => deleteUser(parseInt(id, 10))));
-      const ok = results.filter(r => r.status === "fulfilled").length;
-      const failed = results.length - ok;
-      // Optimistically remove the ones that succeeded — we don't know
-      // exactly which from Promise.allSettled order, so refetch is cleanest
-      setUsers(prev => prev.filter(u => !selectedIds.has(u.id)));
-      if (failed > 0) {
-        toast.warning("Suppression partielle", {
-          description: `${ok} utilisateur(s) supprimé(s), ${failed} n'a/ont pas pu l'être. Vérifie la liste et réessaie.`,
-        });
-      } else {
-        toast.success(`${ok} utilisateur(s) supprimé(s)`, {
-          description: "Retrouve-les dans la corbeille si tu veux les restaurer.",
-        });
-      }
-    } else if (action === "activate") {
+      // Open the modal — actual delete happens via `executeBulkDelete`.
+      setDeleteConfirmModal({ kind: "bulk", count: selectedIds.size });
+      return;
+    }
+
+    const ids = Array.from(selectedIds);
+    if (action === "activate") {
       const results = await Promise.allSettled(ids.map(id => reactivateUser(parseInt(id, 10))));
       const okIds = new Set(
         results
@@ -1398,6 +1770,48 @@ export function AdminUsersPage() {
       }
     }
     setSelectedIds(new Set());
+  };
+
+  /** Manual refresh — fetch one user from the backend and replace the
+   *  local copy. Used by the "↻" button in the drawer header so an admin
+   *  can verify the displayed state matches the DB at any moment. */
+  const handleRefreshUser = useCallback(async (userId: string) => {
+    const numericId = parseInt(userId, 10);
+    if (Number.isNaN(numericId)) return;
+    try {
+      const fresh = await getUser(numericId);
+      const mapped = mapApiUserToAdminUser(fresh, roleIndex);
+      setUsers(prev => prev.map(u => u.id === userId ? mapped : u));
+      setSelectedUser(prev => prev && prev.id === userId ? mapped : prev);
+      toast.success("Profil rafraîchi", {
+        description: "Les données affichées sont synchronisées avec le serveur.",
+      });
+    } catch (e) {
+      const { title, description } = humanizeError("rafraîchir l'utilisateur", e);
+      toast.error(title, { description });
+    }
+  }, [roleIndex]);
+
+  /** Run after the bulk-delete modal is confirmed. Same fan-out pattern as
+   *  the other bulk actions: parallel calls + partial-success reporting. */
+  const executeBulkDelete = async () => {
+    const ids = Array.from(selectedIds);
+    const results = await Promise.allSettled(ids.map(id => deleteUser(parseInt(id, 10))));
+    const ok = results.filter(r => r.status === "fulfilled").length;
+    const failed = results.length - ok;
+    setUsers(prev => prev.filter(u => !selectedIds.has(u.id)));
+    if (ok > 0) invalidateUserDirectory();
+    setDeleteConfirmModal(null);
+    setSelectedIds(new Set());
+    if (failed > 0) {
+      toast.warning("Suppression partielle", {
+        description: `${ok} utilisateur(s) supprimé(s), ${failed} n'a/ont pas pu l'être. Vérifie la liste et réessaie.`,
+      });
+    } else {
+      toast.success(`${ok} utilisateur(s) supprimé(s)`, {
+        description: "Retrouve-les dans la corbeille si tu veux les restaurer.",
+      });
+    }
   };
 
   /** Map a UI role enum ("admin" / "user" / …) back to a backend role_id,
@@ -1449,6 +1863,7 @@ export function AdminUsersPage() {
         const mapped = mapApiUserToAdminUser(updated, roleIndex);
         setUsers(prev => prev.map(u => u.id === editingUser.id ? mapped : u));
         setSelectedUser(prev => prev && prev.id === editingUser.id ? mapped : prev);
+        invalidateUserDirectory();
         toast.success("Utilisateur modifié", {
           description: `Les changements sur ${mapped.name} ont été enregistrés.`,
         });
@@ -1469,6 +1884,7 @@ export function AdminUsersPage() {
         const result = await createUser(payload);
         const mapped = mapApiUserToAdminUser(result.user, roleIndex);
         setUsers(prev => [mapped, ...prev]);
+        invalidateUserDirectory();
         if (result.generated_password) {
           // Show password modal — the password is displayed ONCE by the
           // backend and cannot be recovered afterward.
@@ -1488,17 +1904,25 @@ export function AdminUsersPage() {
     setEditingUser(undefined);
   };
 
-  const handleDeleteUser = async (userId: string) => {
-    const numericId = parseInt(userId, 10);
-    if (Number.isNaN(numericId)) return;
+  /** Open the confirmation modal — actual deletion happens in
+   *  `executeSingleDelete` after the user clicks "Supprimer" in the modal. */
+  const handleDeleteUser = (userId: string) => {
     const target = users.find(u => u.id === userId);
-    if (!confirm(`Supprimer ${target?.name ?? "cet utilisateur"} ? Tu pourras le restaurer depuis la corbeille.`)) return;
+    if (!target) return;
+    setDeleteConfirmModal({ kind: "single", user: target });
+  };
+
+  const executeSingleDelete = async (target: AdminUser) => {
+    const numericId = parseInt(target.id, 10);
+    if (Number.isNaN(numericId)) return;
     try {
       await deleteUser(numericId);
-      setUsers(prev => prev.filter(u => u.id !== userId));
-      if (selectedUser?.id === userId) setSelectedUser(null);
+      setUsers(prev => prev.filter(u => u.id !== target.id));
+      if (selectedUser?.id === target.id) setSelectedUser(null);
+      invalidateUserDirectory();
+      setDeleteConfirmModal(null);
       toast.success("Utilisateur supprimé", {
-        description: `${target?.name ?? "L'utilisateur"} a été déplacé vers la corbeille. Tu peux le restaurer à tout moment.`,
+        description: `${target.name} a été déplacé vers la corbeille. Tu peux le restaurer à tout moment.`,
       });
     } catch (e) {
       const { title, description } = humanizeError("supprimer l'utilisateur", e);
@@ -1656,6 +2080,15 @@ export function AdminUsersPage() {
         <InactiveUsersPanel users={inactiveUsers} loading={inactiveLoading} />
       </div>
 
+      {/* Registrations breakdown — exact counters per period, complements
+          the curve chart above with discrete numbers. Same endpoint as the
+          KPIs (no extra API call). */}
+      <RegistrationsBreakdownCard stats={userStats} loading={statsLoading} />
+
+      {/* Security indicators — locked accounts / failed-login attempts /
+          2FA adoption rate. Same source endpoint, no extra cost. */}
+      <SecurityCard stats={userStats} loading={statsLoading} />
+
       {/* Filters & Search */}
       <Card>
         <CardContent className="p-4">
@@ -1739,7 +2172,34 @@ export function AdminUsersPage() {
         </CardContent>
       </Card>
 
-      {/* Users Table */}
+      {/* View mode toggle (Active / Trash) */}
+      <div className="inline-flex rounded-lg border bg-muted/30 p-0.5 self-start">
+        {([
+          { key: "active" as const, label: "Actifs", count: users.length, icon: UsersIcon },
+          { key: "archived" as const, label: "Corbeille", count: archivedFetched ? archivedUsers.length : "?", icon: Trash2Icon },
+        ]).map(opt => (
+          <button
+            key={opt.key}
+            onClick={() => setViewMode(opt.key)}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+              viewMode === opt.key
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <opt.icon className="h-3.5 w-3.5" />
+            {opt.label}
+            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+              viewMode === opt.key ? "bg-muted text-foreground" : "bg-muted/60 text-muted-foreground"
+            }`}>
+              {opt.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* ─── Active users table (default view) ─────────────────────── */}
+      {viewMode === "active" && (
       <Card>
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -1847,6 +2307,103 @@ export function AdminUsersPage() {
           </div>
         )}
       </Card>
+      )}
+
+      {/* ─── Archived users (trash) ─────────────────────────────────── */}
+      {viewMode === "archived" && (
+        <Card>
+          <div className="border-b bg-muted/20 px-5 py-3">
+            <div className="flex items-center gap-2">
+              <Trash2Icon className="h-4 w-4 text-muted-foreground" />
+              <h3 className="text-sm font-semibold">Corbeille — utilisateurs archivés</h3>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Ces utilisateurs ont été supprimés mais leurs données sont conservées. Tu peux les restaurer à tout moment, ou les supprimer définitivement.
+            </p>
+          </div>
+
+          {archivedLoading && (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <RefreshCwIcon className="h-6 w-6 animate-spin text-muted-foreground mb-3" />
+              <p className="text-sm text-muted-foreground">Chargement de la corbeille…</p>
+            </div>
+          )}
+
+          {!archivedLoading && archivedUsers.length === 0 && archivedFetched && (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <BadgeCheckIcon className="h-10 w-10 text-emerald-500/60 mb-3" />
+              <p className="text-sm font-medium">Corbeille vide</p>
+              <p className="text-xs text-muted-foreground mt-1">Aucun utilisateur archivé pour le moment.</p>
+            </div>
+          )}
+
+          {!archivedLoading && archivedUsers.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b">
+                    <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Utilisateur</th>
+                    <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Rôle</th>
+                    <th className="px-4 py-3 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Inscrit le</th>
+                    <th className="px-4 py-3 text-right text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {archivedUsers.map((user, i) => {
+                    const role = roleConfig[user.role];
+                    return (
+                      <motion.tr
+                        key={user.id}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: i * 0.03 }}
+                        className="border-b last:border-0 opacity-70"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <UserAvatar user={user} size="sm" />
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium truncate italic">{user.name}</p>
+                              <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-1.5">
+                            <role.icon className={`h-3.5 w-3.5 ${role.color}`} />
+                            <span className="text-sm">{role.label}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-sm text-muted-foreground">{user.dateJoined}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1.5 text-emerald-600 border-emerald-200 hover:bg-emerald-50 dark:border-emerald-900/50"
+                              onClick={() => handleRestoreUser(user.id)}
+                            >
+                              <RefreshCwIcon className="h-3.5 w-3.5" /> Restaurer
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1.5 text-red-600 border-red-200 hover:bg-red-50 dark:border-red-900/50"
+                              onClick={() => handleHardDeleteRequest(user)}
+                            >
+                              <Trash2Icon className="h-3.5 w-3.5" /> Définitif
+                            </Button>
+                          </div>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* Detail Panel */}
       <AnimatePresence>
@@ -1863,6 +2420,7 @@ export function AdminUsersPage() {
               user={users.find(u => u.id === selectedUser.id) || selectedUser}
               onClose={() => setSelectedUser(null)}
               onAction={handleAction}
+              onRefresh={handleRefreshUser}
             />
           </>
         )}
@@ -1916,6 +2474,135 @@ export function AdminUsersPage() {
               setReasonModal(null);
             }}
           />
+        )}
+      </AnimatePresence>
+
+      {/* Soft delete (corbeille) confirmation — single or bulk */}
+      <AnimatePresence>
+        {deleteConfirmModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => setDeleteConfirmModal(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-background border shadow-2xl"
+            >
+              <div className="p-5 border-b">
+                <div className="flex items-center gap-2">
+                  <div className="rounded-xl bg-amber-500/10 p-2 text-amber-600">
+                    <Trash2Icon className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold">
+                      {deleteConfirmModal.kind === "single" ? "Supprimer l'utilisateur ?" : "Supprimer plusieurs utilisateurs ?"}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">Action réversible — corbeille</p>
+                  </div>
+                </div>
+              </div>
+              <div className="p-5 space-y-3">
+                {deleteConfirmModal.kind === "single" ? (
+                  <>
+                    <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
+                      <UserAvatar user={deleteConfirmModal.user} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold truncate">{deleteConfirmModal.user.name}</p>
+                        <p className="text-xs text-muted-foreground truncate">{deleteConfirmModal.user.email}</p>
+                      </div>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Cet utilisateur sera déplacé vers la <strong>corbeille</strong>. Tu pourras le restaurer à tout moment ou le supprimer définitivement plus tard.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="rounded-lg border bg-muted/30 p-3 text-center">
+                      <p className="text-2xl font-bold">{deleteConfirmModal.count}</p>
+                      <p className="text-xs text-muted-foreground">utilisateur{deleteConfirmModal.count > 1 ? "s" : ""} sélectionné{deleteConfirmModal.count > 1 ? "s" : ""}</p>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Ces utilisateurs seront déplacés vers la <strong>corbeille</strong>. Tu pourras les restaurer un par un ou tous ensemble depuis la corbeille.
+                    </p>
+                  </>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 border-t p-5">
+                <Button variant="outline" onClick={() => setDeleteConfirmModal(null)}>
+                  Annuler
+                </Button>
+                <Button
+                  className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
+                  onClick={() => {
+                    if (deleteConfirmModal.kind === "single") {
+                      executeSingleDelete(deleteConfirmModal.user);
+                    } else {
+                      executeBulkDelete();
+                    }
+                  }}
+                >
+                  <Trash2Icon className="h-4 w-4" />
+                  {deleteConfirmModal.kind === "single" ? "Déplacer vers la corbeille" : `Supprimer les ${deleteConfirmModal.count}`}
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Hard delete (irréversible) confirmation */}
+      <AnimatePresence>
+        {hardDeleteModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={() => setHardDeleteModal(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-background border shadow-2xl"
+            >
+              <div className="p-5 border-b">
+                <div className="flex items-center gap-2">
+                  <div className="rounded-xl bg-red-500/10 p-2 text-red-600">
+                    <AlertTriangleIcon className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-semibold">Suppression définitive</h3>
+                    <p className="text-sm text-muted-foreground">Cette action est irréversible.</p>
+                  </div>
+                </div>
+              </div>
+              <div className="p-5 space-y-3">
+                <p className="text-sm">
+                  Tu vas supprimer <strong>{hardDeleteModal.name}</strong> ({hardDeleteModal.email}) <strong>définitivement</strong>.
+                </p>
+                <div className="rounded-lg bg-red-50 dark:bg-red-900/20 p-3 text-xs text-red-700 dark:text-red-400 flex gap-2">
+                  <AlertTriangleIcon className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Toutes ses données seront perdues</strong> : sessions, historique, contributions à la communauté. Aucun retour en arrière n'est possible.
+                  </div>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 border-t p-5">
+                <Button variant="outline" onClick={() => setHardDeleteModal(null)}>Annuler</Button>
+                <Button variant="destructive" onClick={confirmHardDelete}>
+                  Supprimer définitivement
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

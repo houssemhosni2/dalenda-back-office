@@ -43,6 +43,9 @@ import {
   WIDGET_LIST_PAGE_SIZE,
   AUDIT_LOGS_PAGE_SIZE,
 } from "@/lib/constants";
+import { UserChip } from "@/components/user-chip";
+import { UserPicker } from "@/components/user-picker";
+import { useUserDirectory } from "@/hooks/use-user-directory";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ShieldCheckIcon,
@@ -136,17 +139,6 @@ interface Role {
   permissionIds: Set<number>;
   createdAt: string;
   updatedAt: string;
-}
-
-interface UserAssignment {
-  id: string;
-  name: string;
-  email: string;
-  initials: string;
-  color: string;
-  roles: string[];
-  verified: boolean;
-  lastLogin: string;
 }
 
 // ─── Module metadata (label/icon/color per resource) ──────────────────────────
@@ -280,44 +272,30 @@ function mapApiRoleToRole(api: ApiRole, index: number, usersCount = 0): Role {
   };
 }
 
-// ─── Mock users (no API yet) ──────────────────────────────────────────────────
-
-const initialUsers: UserAssignment[] = [
-  { id: "USR-001", name: "Toby Belhome", email: "hello@tobybelhome.com", initials: "TB", color: "bg-violet-500", roles: [], verified: true, lastLogin: "Aujourd'hui, 14h32" },
-  { id: "USR-002", name: "Sofia Martin", email: "sofia.martin@gmail.com", initials: "SM", color: "bg-rose-500", roles: [], verified: true, lastLogin: "Aujourd'hui, 09h15" },
-  { id: "USR-003", name: "Karim Benzaoui", email: "karim.benz@outlook.com", initials: "KB", color: "bg-emerald-500", roles: [], verified: false, lastLogin: "Hier, 21h30" },
-  { id: "USR-004", name: "Lisa Kowalski", email: "lisa.k@hotmail.com", initials: "LK", color: "bg-pink-500", roles: [], verified: false, lastLogin: "Il y a 5 jours" },
-  { id: "USR-005", name: "Nadia Boukhris", email: "nadia.b@gmail.com", initials: "NB", color: "bg-teal-500", roles: [], verified: true, lastLogin: "Aujourd'hui, 11h00" },
-];
-
 const tabs = [
   { id: "roles", label: "Rôles", icon: ShieldCheckIcon, badge: null as string | null },
   { id: "permissions", label: "Matrice", icon: KeyIcon, badge: null as string | null },
-  { id: "assignment", label: "Assignation", icon: UsersIcon, badge: null as string | null },
   { id: "audit", label: "Audit", icon: EyeIcon, badge: null as string | null },
 ];
 
 // ─── KPI Card ─────────────────────────────────────────────────────────────────
 
-function KpiCards({ roles, users, modulesCount, totalPermissions }: {
+function KpiCards({ roles, modulesCount, totalPermissions }: {
   roles: Role[];
-  users: UserAssignment[];
   modulesCount: number;
   totalPermissions: number;
 }) {
   const activeRoles = roles.filter(r => r.isActive).length;
   const totalAssigned = roles.reduce((acc, r) => acc + r.permissionIds.size, 0);
-  const usersWithRoles = users.filter(u => u.roles.length > 0).length;
 
   const kpis = [
     { label: "RÔLES ACTIFS", value: activeRoles, sub: `${roles.length} au total`, icon: ShieldCheckIcon, iconColor: "text-violet-500", iconBg: "bg-violet-50 dark:bg-violet-900/20" },
     { label: "PERMISSIONS", value: totalPermissions, sub: `${modulesCount} modules`, icon: KeyIcon, iconColor: "text-blue-500", iconBg: "bg-blue-50 dark:bg-blue-900/20" },
     { label: "ASSIGNATIONS", value: totalAssigned, sub: "permissions attribuées", icon: BadgeCheckIcon, iconColor: "text-emerald-500", iconBg: "bg-emerald-50 dark:bg-emerald-900/20" },
-    { label: "UTILISATEURS", value: usersWithRoles, sub: `sur ${users.length} utilisateurs`, icon: UsersIcon, iconColor: "text-amber-500", iconBg: "bg-amber-50 dark:bg-amber-900/20" },
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {kpis.map((kpi, i) => (
         <motion.div
           key={kpi.label}
@@ -553,7 +531,6 @@ function RoleFormModal({
 function RolesTab({
   roles,
   deletedRoles,
-  users,
   viewMode,
   onViewModeChange,
   onEdit,
@@ -564,7 +541,6 @@ function RolesTab({
 }: {
   roles: Role[];
   deletedRoles: Role[];
-  users: UserAssignment[];
   viewMode: "active" | "archived";
   onViewModeChange: (mode: "active" | "archived") => void;
   onEdit: (role: Role) => void;
@@ -645,7 +621,6 @@ function RolesTab({
       {/* Role cards grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {filtered.map((role, i) => {
-          const roleUsers = users.filter(u => u.roles.includes(role.id));
           const isArchived = viewMode === "archived";
 
           return (
@@ -683,11 +658,7 @@ function RolesTab({
 
                   <p className="mt-3 text-xs text-muted-foreground line-clamp-2">{role.description || "Pas de description"}</p>
 
-                  <div className="mt-4 grid grid-cols-3 gap-2">
-                    <div className="rounded-lg bg-muted/50 p-2 text-center">
-                      <p className="text-lg font-bold">{roleUsers.length}</p>
-                      <p className="text-[10px] text-muted-foreground">Utilisateurs</p>
-                    </div>
+                  <div className="mt-4 grid grid-cols-2 gap-2">
                     <div className="rounded-lg bg-muted/50 p-2 text-center">
                       <p className="text-lg font-bold">{role.permissionIds.size}</p>
                       <p className="text-[10px] text-muted-foreground">Permissions</p>
@@ -1346,163 +1317,7 @@ function PermissionsMatrix({
   );
 }
 
-// ─── Tab 3: Assignment (mock users) ───────────────────────────────────────────
-
-function AssignmentTab({
-  users,
-  roles,
-  onAssign,
-  onRemoveRole,
-}: {
-  users: UserAssignment[];
-  roles: Role[];
-  onAssign: (userId: string, roleId: string) => void;
-  onRemoveRole: (userId: string, roleId: string) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [assignModal, setAssignModal] = useState<string | null>(null);
-
-  const filtered = useMemo(() => {
-    if (!search) return users;
-    const q = search.toLowerCase();
-    return users.filter(u => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
-  }, [users, search]);
-
-  const activeRoles = roles.filter(r => r.isActive);
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-50/50 dark:bg-amber-900/10 px-3 py-2">
-        <AlertTriangleIcon className="h-4 w-4 text-amber-500 shrink-0" />
-        <p className="text-xs text-amber-700 dark:text-amber-400">
-          Les assignations utilisateur sont mockées — l'API user↔role n'est pas encore disponible.
-        </p>
-      </div>
-
-      <div className="relative max-w-md">
-        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Rechercher un utilisateur..." className="pl-9" />
-      </div>
-
-      <div className="space-y-2">
-        {filtered.map((user, i) => {
-          const userRoles = roles.filter(r => user.roles.includes(r.id));
-          return (
-            <motion.div
-              key={user.id}
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: i * 0.04 }}
-            >
-              <Card className="border-border/50">
-                <CardContent className="flex items-center gap-4 p-4">
-                  <div className="relative">
-                    <div className={`h-10 w-10 rounded-full ${user.color} flex items-center justify-center text-xs font-bold text-white`}>
-                      {user.initials}
-                    </div>
-                    {user.verified && (
-                      <div className="absolute -bottom-0.5 -right-0.5 h-4 w-4 rounded-full bg-background flex items-center justify-center">
-                        <BadgeCheckIcon className="h-3.5 w-3.5 text-blue-500" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm truncate">{user.name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{user.email}</p>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                    {userRoles.map(role => (
-                      <div key={role.id} className="group/badge flex items-center">
-                        <Badge variant="outline" className="gap-1 text-[10px] h-6 pr-1">
-                          <div className={`h-3 w-3 rounded ${role.color}`} />
-                          {role.name}
-                          <button
-                            onClick={() => onRemoveRole(user.id, role.id)}
-                            className="ml-0.5 h-4 w-4 rounded-full hover:bg-red-100 dark:hover:bg-red-900/30 flex items-center justify-center opacity-0 group-hover/badge:opacity-100 transition-opacity"
-                          >
-                            <XIcon className="h-2.5 w-2.5 text-red-500" />
-                          </button>
-                        </Badge>
-                      </div>
-                    ))}
-                    {userRoles.length === 0 && (
-                      <span className="text-xs text-muted-foreground italic">Aucun rôle</span>
-                    )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-6 w-6 p-0"
-                      onClick={() => setAssignModal(user.id)}
-                    >
-                      <PlusIcon className="h-3 w-3" />
-                    </Button>
-                  </div>
-
-                  <span className="text-[10px] text-muted-foreground hidden sm:block w-28 text-right">{user.lastLogin}</span>
-                </CardContent>
-              </Card>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      <AnimatePresence>
-        {assignModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            onClick={() => setAssignModal(null)}
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              onClick={e => e.stopPropagation()}
-              className="w-full max-w-sm rounded-2xl border bg-background p-6 shadow-2xl"
-            >
-              <h3 className="font-semibold mb-1">Assigner un rôle</h3>
-              <p className="text-xs text-muted-foreground mb-4">
-                {users.find(u => u.id === assignModal)?.name}
-              </p>
-              <div className="space-y-2 max-h-[50vh] overflow-y-auto">
-                {activeRoles.map(role => {
-                  const user = users.find(u => u.id === assignModal)!;
-                  const hasRole = user.roles.includes(role.id);
-                  return (
-                    <button
-                      key={role.id}
-                      disabled={hasRole}
-                      onClick={() => { onAssign(assignModal, role.id); setAssignModal(null); }}
-                      className={`w-full flex items-center gap-3 rounded-lg border p-3 text-left transition-all ${
-                        hasRole ? "opacity-40 cursor-not-allowed border-primary/20 bg-primary/5" : "hover:border-primary/40 hover:bg-muted/50"
-                      }`}
-                    >
-                      <div className={`h-8 w-8 rounded-lg ${role.color} flex items-center justify-center text-white`}>
-                        <role.icon className="h-4 w-4" />
-                      </div>
-                      <div className="flex-1">
-                        <p className="text-sm font-medium">{role.name}</p>
-                        <p className="text-[10px] text-muted-foreground line-clamp-1">{role.description || "—"}</p>
-                      </div>
-                      {hasRole && <CheckIcon className="h-4 w-4 text-primary" />}
-                    </button>
-                  );
-                })}
-              </div>
-              <Button variant="outline" className="w-full mt-4" onClick={() => setAssignModal(null)}>Fermer</Button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-// ─── Tab 4: Audit Log (real API) ──────────────────────────────────────────────
+// ─── Tab 3: Audit Log (real API) ──────────────────────────────────────────────
 
 /**
  * Visual theme per audit category (used for icons, borders, chips).
@@ -2211,6 +2026,10 @@ function UserProfileDrawer({ userId, onClose, onGoToHistory }: {
   onClose: () => void;
   onGoToHistory: (id: number) => void;
 }) {
+  const directory = useUserDirectory();
+  const drawerName = userId !== null ? directory.getDisplayName(userId) : null;
+  const drawerEmail = userId !== null ? directory.getEmail(userId) : null;
+
   const [logs, setLogs] = useState<ApiAuditLog[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -2310,10 +2129,11 @@ function UserProfileDrawer({ userId, onClose, onGoToHistory }: {
                     <UserIcon className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-base font-bold flex items-center gap-2">
-                      User <span className="font-mono text-violet-600 dark:text-violet-400">#{userId}</span>
+                    <h3 className="text-base font-bold truncate">
+                      {drawerName ?? `User #${userId}`}
                     </h3>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {drawerEmail ? `${drawerEmail} · ` : ""}
                       {loading ? "Chargement..." : `${total} événement${total > 1 ? "s" : ""} au total`}
                     </p>
                   </div>
@@ -2486,6 +2306,7 @@ function UserProfileDrawer({ userId, onClose, onGoToHistory }: {
 
 function AuditTab() {
   const { isAuthenticated } = useAuth();
+  const directory = useUserDirectory();
   // Merged dataset from /audit-logs + /admin/audit/roles + /admin/audit/permissions
   const [allLogs, setAllLogs] = useState<ApiAuditLog[]>([]);
   const [chartLoading, setChartLoading] = useState(true);
@@ -2677,16 +2498,13 @@ function AuditTab() {
           </div>
 
           <div>
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1">User ID</label>
-            <div className="relative">
-              <UserIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                value={userIdFilter}
-                onChange={e => setUserIdFilter(e.target.value.replace(/[^\d]/g, ""))}
-                placeholder="ex: 45"
-                className="h-9 pl-8 w-[140px]"
-              />
-            </div>
+            <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1">Utilisateur</label>
+            <UserPicker
+              value={userIdFilter ? parseInt(userIdFilter) || null : null}
+              onChange={(id) => setUserIdFilter(id !== null ? String(id) : "")}
+              placeholder="Tous les utilisateurs"
+              className="w-[220px]"
+            />
           </div>
 
           <div className="flex items-center gap-2 ml-auto">
@@ -2715,11 +2533,11 @@ function AuditTab() {
             <UserIcon className="h-3.5 w-3.5" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-foreground">
-              Historique complet de l'utilisateur <span className="font-mono text-violet-600 dark:text-violet-400">#{userIdFilter}</span>
+            <p className="text-xs font-semibold text-foreground truncate">
+              Historique complet de <span className="text-violet-600 dark:text-violet-400">{directory.getDisplayName(parseInt(userIdFilter))}</span>
             </p>
-            <p className="text-[10px] text-muted-foreground">
-              Incluant les actions faites PAR lui et SUR lui — via <span className="font-mono">/admin/audit/users/{userIdFilter}</span>
+            <p className="text-[10px] text-muted-foreground truncate">
+              {directory.getEmail(parseInt(userIdFilter)) ?? `#${userIdFilter}`} · actions PAR lui et SUR lui
             </p>
           </div>
           <Button variant="ghost" size="sm" onClick={() => setUserIdFilter("")} className="gap-1.5 text-xs">
@@ -2816,15 +2634,11 @@ function AuditTab() {
                               <span className={status.textColor}>{status.label}</span>
                               <span className="text-muted-foreground/40">·</span>
                               {log.user_id ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); setProfileUserId(log.user_id as number); }}
-                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-violet-600 dark:text-violet-400 hover:bg-violet-500/10 hover:underline transition-colors"
-                                  title="Voir le profil complet"
-                                >
-                                  <UserIcon className="h-2.5 w-2.5" />
-                                  User #{log.user_id}
-                                </button>
+                                <UserChip
+                                  userId={log.user_id}
+                                  size="xs"
+                                  onClick={(id) => setProfileUserId(id)}
+                                />
                               ) : (
                                 <span>Anonyme</span>
                               )}
@@ -2962,7 +2776,9 @@ function AuditTab() {
 
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
                     <dt className="font-medium text-muted-foreground">Utilisateur</dt>
-                    <dd className="font-mono">{selected.user_id ? `#${selected.user_id}` : "—"}</dd>
+                    <dd>{selected.user_id
+                      ? <UserChip userId={selected.user_id} size="xs" showEmail onClick={(id) => { setSelected(null); setProfileUserId(id); }} />
+                      : <span className="text-muted-foreground">—</span>}</dd>
 
                     <dt className="font-medium text-muted-foreground">Ressource</dt>
                     <dd>
@@ -3056,7 +2872,6 @@ export function AdminRolesPage() {
   const [hardDeleteModal, setHardDeleteModal] = useState<Role | null>(null);
   const [isHardDeleting, setIsHardDeleting] = useState(false);
   const [allPerms, setAllPerms] = useState<ApiPermission[]>([]);
-  const [users, setUsers] = useState<UserAssignment[]>(initialUsers);
   const [formModal, setFormModal] = useState<{ open: boolean; role?: Role }>({ open: false });
   const [permModal, setPermModal] = useState<{ open: boolean; permission?: ApiPermission }>({ open: false });
   const [isSavingPerm, setIsSavingPerm] = useState(false);
@@ -3312,23 +3127,6 @@ export function AdminRolesPage() {
     }
   }, [deletePermModal, loadData]);
 
-  // Mock assignment handlers (user↔role no API yet)
-  const handleAssign = useCallback((userId: string, roleId: string) => {
-    setUsers(prev => prev.map(u => u.id === userId ? { ...u, roles: [...u.roles, roleId] } : u));
-    const user = users.find(u => u.id === userId);
-    const role = roles.find(r => r.id === roleId);
-    toast.success(`Rôle assigné`, {
-      description: `${role?.name ?? "Le rôle"} a été ajouté à ${user?.name ?? "l'utilisateur"}.`,
-    });
-  }, [users, roles]);
-
-  const handleRemoveRole = useCallback((userId: string, roleId: string) => {
-    setUsers(prev => prev.map(u => u.id === userId ? { ...u, roles: u.roles.filter(r => r !== roleId) } : u));
-    toast.success("Rôle retiré", {
-      description: "Les permissions liées à ce rôle ne s'appliquent plus à l'utilisateur.",
-    });
-  }, []);
-
   // Loading state
   if (isLoading || authLoading) {
     return (
@@ -3365,13 +3163,13 @@ export function AdminRolesPage() {
           </div>
           <div>
             <h1 className="text-xl font-bold tracking-tight">Rôles & Permissions</h1>
-            <p className="text-sm text-muted-foreground">Gérez les accès, permissions et assignations des utilisateurs</p>
+            <p className="text-sm text-muted-foreground">Gérez les accès et permissions des utilisateurs</p>
           </div>
         </div>
         <Badge variant="outline" className="gap-1.5 px-3 py-1"><LockIcon className="h-3 w-3" /> Admin</Badge>
       </div>
 
-      <KpiCards roles={roles} users={users} modulesCount={modules.length} totalPermissions={allPerms.length} />
+      <KpiCards roles={roles} modulesCount={modules.length} totalPermissions={allPerms.length} />
 
       <div className="border-b">
         <div className="flex gap-1 overflow-x-auto">
@@ -3405,7 +3203,6 @@ export function AdminRolesPage() {
             <RolesTab
               roles={roles}
               deletedRoles={deletedRoles}
-              users={users}
               viewMode={rolesViewMode}
               onViewModeChange={setRolesViewMode}
               onEdit={role => setFormModal({ open: true, role })}
@@ -3423,9 +3220,6 @@ export function AdminRolesPage() {
               onEditPermission={(perm) => setPermModal({ open: true, permission: perm })}
               onDeletePermission={handleDeletePermission}
             />
-          )}
-          {activeTab === "assignment" && (
-            <AssignmentTab users={users} roles={roles} onAssign={handleAssign} onRemoveRole={handleRemoveRole} />
           )}
           {activeTab === "audit" && <AuditTab />}
         </motion.div>

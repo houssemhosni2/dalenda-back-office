@@ -243,21 +243,44 @@ export async function verifyUserEmail(id: number): Promise<void> {
 
 /** Generates a NEW random password server-side, invalidates the user's
  *  active sessions, and returns the plaintext password. The caller MUST
- *  display it to the admin (it's not stored anywhere recoverable). */
+ *  display it to the admin (it's not stored anywhere recoverable).
+ *
+ *  Tolerant to several backend response shapes since Swagger's spec only
+ *  documents `data: "string"` but other deployments wrap it in an object:
+ *    1. data = "abc123!"                            (plain string)
+ *    2. data = { password: "abc123!" }
+ *    3. data = { generated_password: "abc123!" }
+ *    4. data = { new_password: "abc123!" }
+ *    5. data = { reset_password: "abc123!" }
+ *    6. data = { user: {...}, password: "abc123!" } (envelope variant)
+ *  As a last resort we pick the FIRST string-typed field in the object —
+ *  most backends only have one string in this response anyway. */
 export async function resetUserPassword(id: number): Promise<{ password: string }> {
   const res = await authFetch(`${API_BASE}/users/${id}/reset-password`, {
     method: "POST",
     body: JSON.stringify({}),
   });
   const data = await handle<unknown>(res);
-  // Backend returns either a plain string or an object — normalize.
-  if (typeof data === "string") return { password: data };
-  if (data && typeof data === "object" && "password" in data) {
-    return { password: String((data as { password: unknown }).password) };
+
+  // Plain string — what Swagger documents
+  if (typeof data === "string" && data.length > 0) return { password: data };
+
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    // Try the well-known field names first
+    for (const key of ["password", "generated_password", "new_password", "reset_password", "plain_password"]) {
+      if (typeof obj[key] === "string" && (obj[key] as string).length > 0) {
+        return { password: obj[key] as string };
+      }
+    }
+    // Fallback: any string-typed value that "looks" like a password (≥6 chars)
+    for (const value of Object.values(obj)) {
+      if (typeof value === "string" && value.length >= 6) {
+        return { password: value };
+      }
+    }
   }
-  if (data && typeof data === "object" && "generated_password" in data) {
-    return { password: String((data as { generated_password: unknown }).generated_password) };
-  }
+
   throw new Error("Reset password response did not contain a password");
 }
 

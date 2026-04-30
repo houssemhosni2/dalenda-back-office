@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/sidebar";
 import {
   BadgeDollarSignIcon,
+  BookOpenIcon,
   BrainCircuitIcon,
   BrainIcon,
   ChevronRight,
@@ -115,7 +116,6 @@ export const navItems: NavGroup[] = [
           { title: "Landing V5", href: "/dashboard/landing-v5", newTab: true },
         ]
       },
-      { title: "Admin Support", href: "/dashboard/admin-support", icon: LifeBuoy },
       { title: "Admin Boîte à Idées", href: "/dashboard/admin-ideas", icon: LightbulbIcon },
       { title: "Admin Communauté", href: "/dashboard/admin-community", icon: MessageSquareHeartIcon },
       { title: "Codes Promo", href: "/dashboard/promo-codes", icon: TagIcon },
@@ -131,6 +131,8 @@ export const navItems: NavGroup[] = [
       { title: "LLM Clients", href: "/dashboard/llm-clients", icon: SparklesIcon },
       { title: "IA Agent", href: "/dashboard/ia-agent", icon: BrainCircuitIcon },
       { title: "Admin Formation", href: "/dashboard/admin-formation", icon: GraduationCapIcon },
+      { title: "Tutoriels Admin", href: "/dashboard/admin-tutorials", icon: BookOpenIcon },
+      { title: "Admin Support", href: "/dashboard/admin-support", icon: LifeBuoy },
     ]
   }
 ];
