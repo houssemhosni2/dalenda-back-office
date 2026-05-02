@@ -14,7 +14,9 @@ import { TUTORIALS as SEED, type Tutorial } from "./tutorials-data";
  * mutators below enforce this so a careless edit doesn't break the hero card.
  */
 
-const STORAGE_KEY = "jaido.admin.tutorials.catalog.v1";
+// v2: catalog now mirrors the CLIENT-facing learning center (was admin-internal in v1).
+// Bumping the version forces a reseed for users with the v1 catalog cached.
+const STORAGE_KEY = "jaido.admin.tutorials.catalog.v2";
 
 function loadCatalog(): Tutorial[] {
   if (typeof window === "undefined") return SEED;
@@ -33,8 +35,26 @@ function saveCatalog(tutorials: Tutorial[]) {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tutorials));
-  } catch {
-    // localStorage quota — ignore, in-memory state still works for the session.
+  } catch (err) {
+    // The most common failure here is QuotaExceededError — usually caused by
+    // a recently-uploaded video pushing the total past the ~5 MB browser cap.
+    // Surface it loudly so the admin can swap the upload for a YouTube link.
+    const isQuota =
+      err instanceof DOMException &&
+      (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
+    if (typeof window !== "undefined") {
+      // Lazy-import sonner so this module can be used in non-toast contexts.
+      import("sonner").then(({ toast }) => {
+        toast.error(
+          isQuota ? "Stockage local saturé" : "Sauvegarde impossible",
+          {
+            description: isQuota
+              ? "Le catalogue dépasse la limite localStorage (~5 Mo). Remplace une vidéo importée par une URL YouTube/Vimeo, ou supprime un tutoriel."
+              : err instanceof Error ? err.message : "Erreur inconnue",
+          },
+        );
+      }).catch(() => { /* ignore */ });
+    }
   }
 }
 
@@ -75,7 +95,12 @@ export interface TutorialsStore {
   hydrated: boolean;
   addTutorial: (t: Tutorial) => void;
   updateTutorial: (slug: string, patch: Partial<Tutorial>) => void;
+  /** Hard-delete a tutorial (irreversible). Use archiveTutorial for soft-delete. */
   deleteTutorial: (slug: string) => void;
+  /** Move a published tutorial into the archive (reversible). */
+  archiveTutorial: (slug: string) => void;
+  /** Bring an archived tutorial back to published. */
+  republishTutorial: (slug: string) => void;
   /** Wipe localStorage and reload from the SEED catalog. */
   resetToDefaults: () => void;
   /** Returns the catalog as pretty-printed JSON for download/copy. */
@@ -127,6 +152,31 @@ export function useTutorialsStore(): TutorialsStore {
     });
   }, []);
 
+  const archiveTutorial = useCallback((slug: string) => {
+    const archivedAt = new Date().toISOString();
+    setTutorials(prev => {
+      const next = prev.map(t =>
+        t.slug === slug
+          // Archiving also drops the featured flag — a hidden featured tutorial
+          // would just leave the hero card empty without explanation.
+          ? { ...t, status: "archived" as const, archivedAt, isFeatured: undefined }
+          : t,
+      );
+      saveCatalog(next);
+      return next;
+    });
+  }, []);
+
+  const republishTutorial = useCallback((slug: string) => {
+    setTutorials(prev => {
+      const next = prev.map(t =>
+        t.slug === slug ? { ...t, status: "published" as const, archivedAt: undefined } : t,
+      );
+      saveCatalog(next);
+      return next;
+    });
+  }, []);
+
   const resetToDefaults = useCallback(() => {
     persist(SEED);
   }, [persist]);
@@ -163,6 +213,8 @@ export function useTutorialsStore(): TutorialsStore {
     addTutorial,
     updateTutorial,
     deleteTutorial,
+    archiveTutorial,
+    republishTutorial,
     resetToDefaults,
     exportCatalog,
     importCatalog,

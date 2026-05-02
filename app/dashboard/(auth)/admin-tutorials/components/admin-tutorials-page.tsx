@@ -1,35 +1,35 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "motion/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, AnimatePresence, useScroll, useSpring, useMotionValue, animate, useInView } from "motion/react";
 import {
   GraduationCapIcon,
   SearchIcon,
   PlayCircleIcon,
   FileTextIcon,
   CheckCircle2Icon,
-  CircleIcon,
   ClockIcon,
   SparklesIcon,
   XIcon,
   ArrowRightIcon,
-  TrophyIcon,
   ListChecksIcon,
-  RocketIcon,
   TargetIcon,
   StarIcon,
-  ExternalLinkIcon,
   BookOpenIcon,
   PlusIcon,
   PencilIcon,
   TrashIcon,
-  ShieldCheckIcon,
   RotateCcwIcon,
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  EyeOffIcon,
   DownloadIcon,
   UploadIcon,
   AlertTriangleIcon,
   Settings2Icon,
+  ArrowUpIcon,
+  Building2Icon,
+  Users2Icon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,34 +41,11 @@ import { toast } from "sonner";
 import {
   TUTORIAL_CATEGORIES,
   type Tutorial,
+  type TutorialAudience,
   type TutorialCategoryId,
 } from "./tutorials-data";
 import { useTutorialsStore } from "./tutorials-store";
-import { TutorialFormModal } from "./tutorial-form-modal";
-
-// ─── localStorage key for completion tracking ──────────────────────────────────
-const STORAGE_KEY = "jaido.admin.tutorials.completed.v1";
-
-function loadCompleted(): Set<string> {
-  if (typeof window === "undefined") return new Set();
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return new Set();
-    const arr = JSON.parse(raw) as string[];
-    return new Set(Array.isArray(arr) ? arr : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveCompleted(slugs: Set<string>) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(slugs)));
-  } catch {
-    // ignore quota errors
-  }
-}
+import { TutorialFormModal, VideoEmbed } from "./tutorial-form-modal";
 
 // ─── Tone palette (kept inline so Tailwind picks up every class) ──────────────
 type Tone = "blue" | "violet" | "rose" | "amber" | "emerald" | "cyan" | "purple" | "pink" | "slate" | "yellow";
@@ -146,21 +123,218 @@ function getCategoryLabel(id: TutorialCategoryId): string {
   return TUTORIAL_CATEGORIES.find(c => c.id === id)?.label ?? id;
 }
 
-// ─── Hero (gradient banner with progress) ─────────────────────────────────────
+// ─── Audience metadata + badge ────────────────────────────────────────────────
+
+const AUDIENCE_META: Record<TutorialAudience, { label: string; icon: typeof Building2Icon; chipClass: string }> = {
+  b2b: {
+    label: "B2B",
+    icon: Building2Icon,
+    chipClass: "border-blue-500/30 bg-blue-500/10 text-blue-600",
+  },
+  b2c: {
+    label: "B2C",
+    icon: Users2Icon,
+    chipClass: "border-rose-500/30 bg-rose-500/10 text-rose-600",
+  },
+};
+
+/**
+ * Renders one chip per selected audience. Empty/undefined renders a neutral
+ * "non spécifié" pill so admins notice the gap and fix it.
+ */
+function AudienceBadges({
+  audiences,
+  size = "sm",
+}: {
+  audiences: TutorialAudience[] | undefined;
+  size?: "xs" | "sm";
+}) {
+  if (!audiences || audiences.length === 0) {
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 rounded-full border border-dashed border-muted-foreground/40 bg-muted/30 font-semibold text-muted-foreground",
+          size === "xs" ? "px-1.5 py-0 text-[9px] uppercase" : "px-2 py-0.5 text-[10px] uppercase",
+        )}
+        title="Aucun public cible défini"
+      >
+        Public ?
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      {audiences.map(a => {
+        const meta = AUDIENCE_META[a];
+        const Icon = meta.icon;
+        return (
+          <span
+            key={a}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border font-semibold",
+              meta.chipClass,
+              size === "xs" ? "px-1.5 py-0 text-[9px] uppercase" : "px-2 py-0.5 text-[10px] uppercase",
+            )}
+            title={`Public cible : ${meta.label}`}
+          >
+            <Icon className={size === "xs" ? "h-2.5 w-2.5" : "h-3 w-3"} />
+            {meta.label}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+// ─── Animated number counter (counts up from 0 on mount) ─────────────────────
+
+function AnimatedCount({
+  to,
+  duration = 1.4,
+  suffix = "",
+  className,
+}: {
+  to: number;
+  duration?: number;
+  suffix?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const motionValue = useMotionValue(0);
+
+  useEffect(() => {
+    const controls = animate(motionValue, to, {
+      duration,
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (latest) => {
+        if (ref.current) ref.current.textContent = `${Math.round(latest).toLocaleString("fr-FR")}${suffix}`;
+      },
+    });
+    return () => controls.stop();
+  }, [to, duration, suffix, motionValue]);
+
+  return <span ref={ref} className={className}>0{suffix}</span>;
+}
+
+// ─── Scroll-linked top progress bar ───────────────────────────────────────────
+
+function ScrollProgressBar() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 200, damping: 30, restDelta: 0.001 });
+  return (
+    <motion.div
+      style={{ scaleX, transformOrigin: "left" }}
+      className="fixed inset-x-0 top-0 z-[60] h-0.5 bg-gradient-to-r from-violet-500 via-purple-500 to-pink-500"
+      aria-hidden
+    />
+  );
+}
+
+// ─── Floating "back to top" button (shows after scroll) ──────────────────────
+
+function BackToTop() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > 400);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return (
+    <AnimatePresence>
+      {visible && (
+        <motion.button
+          initial={{ opacity: 0, scale: 0.8, y: 10 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.8, y: 10 }}
+          transition={{ type: "spring", stiffness: 300, damping: 25 }}
+          whileHover={{ scale: 1.08 }}
+          whileTap={{ scale: 0.95 }}
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className="fixed bottom-6 right-6 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-2xl shadow-purple-500/30 hover:shadow-purple-500/50 transition-shadow"
+          aria-label="Retour en haut"
+        >
+          <ArrowUpIcon className="h-5 w-5" />
+        </motion.button>
+      )}
+    </AnimatePresence>
+  );
+}
+
+// ─── Hero floating sparkles (decorative, non-interactive) ────────────────────
+
+function HeroParticles({ count = 10 }: { count?: number }) {
+  // Deterministic positions so the layout doesn't reshuffle on each render —
+  // a tiny LCG seeded with the index keeps things stable.
+  const particles = useMemo(() => {
+    return Array.from({ length: count }, (_, i) => ({
+      id: i,
+      left: ((i * 37) % 100),
+      top: ((i * 71) % 100),
+      delay: (i * 0.3) % 4,
+      duration: 4 + ((i * 13) % 5),
+      size: 6 + ((i * 7) % 8),
+    }));
+  }, [count]);
+
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {particles.map((p) => (
+        <motion.span
+          key={p.id}
+          initial={{ y: 0, opacity: 0 }}
+          animate={{ y: -30, opacity: [0, 0.7, 0] }}
+          transition={{ duration: p.duration, repeat: Infinity, delay: p.delay, ease: "easeOut" }}
+          className="absolute text-white/70"
+          style={{ left: `${p.left}%`, top: `${p.top}%`, fontSize: `${p.size}px` }}
+        >
+          ✦
+        </motion.span>
+      ))}
+    </div>
+  );
+}
+
+// ─── Reveal-on-scroll wrapper ────────────────────────────────────────────────
+
+function Reveal({
+  children,
+  delay = 0,
+  className,
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { once: true, margin: "-50px" });
+  return (
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, y: 16 }}
+      animate={inView ? { opacity: 1, y: 0 } : {}}
+      transition={{ duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+// ─── Hero (gradient banner with catalog status) ──────────────────────────────
 
 function HeroBanner({
-  completed,
-  total,
-  onStartTour,
+  publishedCount,
+  archivedCount,
+  onCreate,
   onExplore,
 }: {
-  completed: number;
-  total: number;
-  onStartTour: () => void;
+  publishedCount: number;
+  archivedCount: number;
+  onCreate: () => void;
   onExplore: () => void;
 }) {
-  const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -169,32 +343,44 @@ function HeroBanner({
       className="relative overflow-hidden rounded-2xl p-6 sm:p-8"
       style={{
         background:
-          "linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%)",
+          "linear-gradient(135deg, #0d9488 0%, #14b8a6 50%, #2dd4bf 100%)",
       }}
     >
-      {/* Decorative blobs */}
-      <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" aria-hidden />
-      <div className="pointer-events-none absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-white/10 blur-3xl" aria-hidden />
+      {/* Decorative blobs — slowly float to add life */}
+      <motion.div
+        animate={{ x: [0, 12, 0], y: [0, -8, 0] }}
+        transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
+        className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl"
+        aria-hidden
+      />
+      <motion.div
+        animate={{ x: [0, -10, 0], y: [0, 10, 0] }}
+        transition={{ duration: 11, repeat: Infinity, ease: "easeInOut" }}
+        className="pointer-events-none absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-white/10 blur-3xl"
+        aria-hidden
+      />
 
-      <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+      <HeroParticles count={12} />
+
+      <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-3 max-w-2xl">
           <Badge className="gap-1.5 border-white/30 bg-white/15 text-white hover:bg-white/20">
             <SparklesIcon className="h-3 w-3" />
-            Centre d'apprentissage Admin
+            Gestion du catalogue
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-            Maîtrisez votre <span className="bg-white/30 px-2 rounded">back-office Jaido</span> à votre rythme
+            Pilotez le centre d&apos;apprentissage de <span className="bg-white/30 px-2 rounded">Dalenda</span>
           </h1>
           <p className="text-sm text-white/80">
-            Vidéos courtes et guides pratiques pour exploiter chaque module — de la modération à la facturation, en passant par l'IA et l'audit.
+            Créez, publiez ou archivez les tutoriels visibles dans l&apos;app cliente.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <Button
-              onClick={onStartTour}
-              className="gap-2 bg-white text-violet-600 hover:bg-white/90"
+              onClick={onCreate}
+              className="gap-2 bg-white text-teal-600 hover:bg-white/90"
             >
-              <PlayCircleIcon className="h-4 w-4" />
-              Commencer le tour
+              <PlusIcon className="h-4 w-4" />
+              Nouveau tutoriel
             </Button>
             <Button
               onClick={onExplore}
@@ -202,24 +388,43 @@ function HeroBanner({
               className="gap-2 border-white/40 bg-white/10 text-white hover:bg-white/20"
             >
               <BookOpenIcon className="h-4 w-4" />
-              Explorer
+              Voir le catalogue
             </Button>
           </div>
         </div>
 
-        {/* Progress badge */}
+        {/* Catalog status panel — published vs archived counts */}
         <motion.div
-          initial={{ scale: 0.85, opacity: 0 }}
+          initial={{ scale: 0.92, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
-          className="relative shrink-0"
+          className="shrink-0 rounded-2xl border border-white/20 bg-white/15 backdrop-blur-sm p-4 min-w-[180px]"
         >
-          <div className="flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center rounded-full bg-white/15 backdrop-blur-sm border border-white/20">
-            <div className="text-center">
-              <p className="text-3xl sm:text-4xl font-bold tracking-tight text-white">{percentage}%</p>
-              <p className="text-[10px] text-white/70 uppercase tracking-wider">
-                {completed}/{total} terminés
-              </p>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20">
+              <CheckCircle2Icon className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <AnimatedCount
+                to={publishedCount}
+                duration={1.4}
+                className="block text-2xl font-bold tracking-tight text-white tabular-nums"
+              />
+              <p className="text-[10px] text-white/80 uppercase tracking-wider">Publiés</p>
+            </div>
+          </div>
+          <div className="my-2 h-px bg-white/20" />
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
+              <ArchiveIcon className="h-5 w-5 text-white/80" />
+            </div>
+            <div>
+              <AnimatedCount
+                to={archivedCount}
+                duration={1.4}
+                className="block text-2xl font-bold tracking-tight text-white/90 tabular-nums"
+              />
+              <p className="text-[10px] text-white/70 uppercase tracking-wider">Archivés</p>
             </div>
           </div>
         </motion.div>
@@ -232,20 +437,32 @@ function HeroBanner({
 
 function StatsStrip({
   total,
-  completed,
-  totalMinutes,
-  byLevel,
+  publishedCount,
+  archivedCount,
+  byType,
 }: {
   total: number;
-  completed: number;
-  totalMinutes: number;
-  byLevel: Record<Tutorial["level"], number>;
+  publishedCount: number;
+  archivedCount: number;
+  byType: { video: number; article: number };
 }) {
-  const stats = [
-    { label: "Tutoriels", value: total, icon: ListChecksIcon, tone: "blue" as Tone },
-    { label: "Terminés", value: completed, icon: TrophyIcon, tone: "emerald" as Tone },
-    { label: "Durée totale", value: `${totalMinutes} min`, icon: ClockIcon, tone: "violet" as Tone },
-    { label: "Niveaux", value: `${byLevel.debutant} · ${byLevel.intermediaire} · ${byLevel.avance}`, icon: TargetIcon, tone: "amber" as Tone },
+  const stats: {
+    label: string;
+    icon: typeof ListChecksIcon;
+    tone: Tone;
+    /** Number to count up to, OR an inline ReactNode for non-numeric labels. */
+    value: number | React.ReactNode;
+    suffix?: string;
+  }[] = [
+    { label: "Total catalogue", value: total, icon: ListChecksIcon, tone: "blue" },
+    { label: "Publiés", value: publishedCount, icon: CheckCircle2Icon, tone: "emerald" },
+    { label: "Archivés", value: archivedCount, icon: ArchiveIcon, tone: "amber" },
+    {
+      label: "Format",
+      value: <span className="tabular-nums">{byType.video} vidéos · {byType.article} articles</span>,
+      icon: TargetIcon,
+      tone: "violet",
+    },
   ];
 
   return (
@@ -255,16 +472,25 @@ function StatsStrip({
           key={s.label}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 + i * 0.05 }}
+          transition={{ delay: 0.05 + i * 0.07, ease: [0.22, 1, 0.36, 1] }}
+          whileHover={{ y: -2 }}
         >
-          <Card className="border-border/60">
+          <Card className="border-border/60 transition-shadow hover:shadow-md">
             <CardContent className="flex items-center gap-3 p-4">
-              <div className={cn("flex h-10 w-10 items-center justify-center rounded-xl", TONE_BG[s.tone])}>
+              <motion.div
+                whileHover={{ rotate: 8, scale: 1.08 }}
+                transition={{ type: "spring", stiffness: 300 }}
+                className={cn("flex h-10 w-10 items-center justify-center rounded-xl", TONE_BG[s.tone])}
+              >
                 <s.icon className={cn("h-5 w-5", TONE_TEXT[s.tone])} />
-              </div>
+              </motion.div>
               <div className="min-w-0">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{s.label}</p>
-                <p className="text-lg font-bold tracking-tight">{s.value}</p>
+                <p className="text-lg font-bold tracking-tight">
+                  {typeof s.value === "number"
+                    ? <AnimatedCount to={s.value} suffix={s.suffix} />
+                    : s.value}
+                </p>
               </div>
             </CardContent>
           </Card>
@@ -321,64 +547,76 @@ function CategoryPills({
 
 function FeaturedCard({
   tutorial,
-  isCompleted,
   onOpen,
-  editMode,
   onEdit,
-  onDelete,
+  onArchive,
 }: {
   tutorial: Tutorial;
-  isCompleted: boolean;
   onOpen: (t: Tutorial) => void;
-  editMode: boolean;
   onEdit: (t: Tutorial) => void;
-  onDelete: (t: Tutorial) => void;
+  /** Archive (unpublish) the tutorial — soft-delete equivalent. */
+  onArchive: (t: Tutorial) => void;
 }) {
   const tone = getCategoryTone(tutorial.category);
+  const hasCover = !!tutorial.coverImage;
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.1, duration: 0.4 }}
+      transition={{ delay: 0.1, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
     >
-      <Card className="group relative overflow-hidden border-border/60 transition-all hover:shadow-xl">
-        <div className={cn("absolute inset-x-0 top-0 h-1 bg-gradient-to-r", TONE_GRADIENT[tone])} />
+      <Card className="group relative overflow-hidden border-border/60 transition-all duration-300 hover:shadow-2xl">
+        {/* Top accent bar pulses subtly to draw the eye to the hero */}
+        <motion.div
+          animate={{ opacity: [0.7, 1, 0.7] }}
+          transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+          className={cn("absolute inset-x-0 top-0 z-10 h-1 bg-gradient-to-r", TONE_GRADIENT[tone])}
+        />
 
-        {/* Admin floating actions (top-right) */}
-        {editMode && (
-          <div className="absolute right-3 top-3 z-10 flex gap-1.5">
-            <button
-              onClick={(e) => { e.stopPropagation(); onEdit(tutorial); }}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-sm hover:bg-violet-500/10 hover:text-violet-600 transition-colors"
-              title="Modifier"
-              aria-label="Modifier le tutoriel"
-            >
-              <PencilIcon className="h-3.5 w-3.5" />
-            </button>
-            <button
-              onClick={(e) => { e.stopPropagation(); onDelete(tutorial); }}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-sm hover:bg-rose-500/10 hover:text-rose-600 transition-colors"
-              title="Supprimer"
-              aria-label="Supprimer le tutoriel"
-            >
-              <TrashIcon className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
+        {/* Admin floating actions (top-right) — always visible since this is the back-office */}
+        <div className="absolute right-3 top-3 z-30 flex gap-1.5">
+          <motion.button
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={(e) => { e.stopPropagation(); onEdit(tutorial); }}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-md hover:bg-violet-500/10 hover:text-violet-600 hover:border-violet-500/40 transition-colors"
+            title="Modifier"
+            aria-label="Modifier le tutoriel"
+          >
+            <PencilIcon className="h-4 w-4" />
+          </motion.button>
+          <motion.button
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={(e) => { e.stopPropagation(); onArchive(tutorial); }}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-md hover:bg-amber-500/10 hover:text-amber-600 hover:border-amber-500/40 transition-colors"
+            title="Dépublier (déplacer vers archive)"
+            aria-label="Dépublier le tutoriel"
+          >
+            <ArchiveIcon className="h-4 w-4" />
+          </motion.button>
+        </div>
 
         <CardContent className="relative p-0">
-          <div className="grid items-stretch gap-0 md:grid-cols-[1fr_320px]">
+          <div className="grid items-stretch gap-0 md:grid-cols-[1fr_360px]">
             {/* Left: text */}
             <div className="p-6 sm:p-8">
-              <div className="flex items-center gap-2">
-                <Badge className="gap-1 bg-amber-500/10 text-amber-600 border-amber-500/20 hover:bg-amber-500/20">
-                  <StarIcon className="h-3 w-3 fill-current" />
-                  À LA UNE
-                </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <motion.div
+                  initial={{ scale: 0.9 }}
+                  animate={{ scale: 1 }}
+                  transition={{ delay: 0.3, type: "spring", stiffness: 300 }}
+                >
+                  <Badge className="gap-1 bg-gradient-to-r from-amber-400 to-orange-500 text-white border-0 shadow-sm hover:opacity-90">
+                    <StarIcon className="h-3 w-3 fill-current" />
+                    À LA UNE
+                  </Badge>
+                </motion.div>
                 <Badge variant="outline" className={cn("gap-1 border-border/60", TONE_BG[tone], TONE_TEXT[tone])}>
                   {getCategoryLabel(tutorial.category)}
                 </Badge>
+                <AudienceBadges audiences={tutorial.audiences} />
                 <span className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
                   <ClockIcon className="h-3 w-3" />
                   {tutorial.duration}
@@ -386,31 +624,64 @@ function FeaturedCard({
                 <LevelBadge level={tutorial.level} />
               </div>
 
-              <h2 className="mt-4 text-xl sm:text-2xl font-bold tracking-tight">{tutorial.title}</h2>
-              <p className="mt-2 text-sm text-muted-foreground">{tutorial.description}</p>
+              <h2 className="mt-4 text-xl sm:text-2xl font-bold tracking-tight bg-clip-text">{tutorial.title}</h2>
+              <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{tutorial.description}</p>
 
               <div className="mt-5 flex items-center gap-2">
                 <Button
                   onClick={() => onOpen(tutorial)}
-                  className={cn("gap-2 bg-gradient-to-r text-white", TONE_GRADIENT[tone])}
+                  className={cn(
+                    "gap-2 bg-gradient-to-r text-white shadow-md transition-all hover:shadow-lg hover:-translate-y-0.5",
+                    TONE_GRADIENT[tone],
+                  )}
                 >
                   {tutorial.type === "video" ? <PlayCircleIcon className="h-4 w-4" /> : <BookOpenIcon className="h-4 w-4" />}
                   {tutorial.type === "video" ? "Regarder" : "Lire"}
                 </Button>
-                {isCompleted && (
-                  <Badge className="gap-1 bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
-                    <CheckCircle2Icon className="h-3 w-3" />
-                    Terminé
-                  </Badge>
-                )}
               </div>
             </div>
 
-            {/* Right: visual */}
-            <div className={cn("relative hidden md:flex items-center justify-center bg-gradient-to-br p-6", TONE_GRADIENT[tone])}>
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,rgba(255,255,255,0.25),transparent_55%)]" />
-              <PlayCircleIcon className="relative h-20 w-20 text-white drop-shadow-lg" />
-            </div>
+            {/* Right: visual — cinematic with cover image when available */}
+            <button
+              type="button"
+              onClick={() => onOpen(tutorial)}
+              className="relative hidden md:block min-h-[220px] overflow-hidden"
+              aria-label={`Ouvrir ${tutorial.title}`}
+            >
+              {hasCover ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={tutorial.coverImage!}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-1000 group-hover:scale-110"
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-l from-transparent to-background/40" />
+                  <div className={cn(
+                    "absolute inset-0 opacity-30 mix-blend-multiply bg-gradient-to-br",
+                    TONE_GRADIENT[tone],
+                  )} />
+                </>
+              ) : (
+                <>
+                  <div className={cn("absolute inset-0 bg-gradient-to-br transition-transform duration-1000 group-hover:scale-105", TONE_GRADIENT[tone])} />
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,rgba(255,255,255,0.3),transparent_55%)]" />
+                </>
+              )}
+              {/* Animated play button — pulses + scales on hover */}
+              <span className="absolute inset-0 flex items-center justify-center">
+                <motion.span
+                  animate={{ scale: [1, 1.04, 1] }}
+                  transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+                  className="flex h-20 w-20 items-center justify-center rounded-full bg-white/95 text-foreground shadow-2xl backdrop-blur-sm transition-transform duration-300 group-hover:scale-110"
+                >
+                  {tutorial.type === "video"
+                    ? <PlayCircleIcon className="h-10 w-10 fill-current" />
+                    : <BookOpenIcon className="h-9 w-9" />}
+                </motion.span>
+              </span>
+            </button>
           </div>
         </CardContent>
       </Card>
@@ -444,93 +715,184 @@ function LevelBadge({ level }: { level: Tutorial["level"] }) {
 
 function TutorialCard({
   tutorial,
-  isCompleted,
   onOpen,
-  onToggleComplete,
   index,
-  editMode,
+  viewMode,
   onEdit,
-  onDelete,
+  onArchive,
+  onRepublish,
+  onHardDelete,
 }: {
   tutorial: Tutorial;
-  isCompleted: boolean;
   onOpen: (t: Tutorial) => void;
-  onToggleComplete: (slug: string) => void;
   index: number;
-  editMode: boolean;
+  /** Drives which set of action buttons to show. */
+  viewMode: "published" | "archived";
   onEdit: (t: Tutorial) => void;
-  onDelete: (t: Tutorial) => void;
+  /** Move from published → archive (soft delete). */
+  onArchive: (t: Tutorial) => void;
+  /** Bring back from archive → published. */
+  onRepublish: (t: Tutorial) => void;
+  /** Hard delete from the catalog (irreversible). Only used in the archive view. */
+  onHardDelete: (t: Tutorial) => void;
 }) {
   const tone = getCategoryTone(tutorial.category);
   const TypeIcon = tutorial.type === "video" ? PlayCircleIcon : FileTextIcon;
 
+  const hasCover = !!tutorial.coverImage;
+  const isArchived = viewMode === "archived";
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.04 * (index % 6), duration: 0.3 }}
+      transition={{ delay: 0.04 * (index % 6), duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      whileHover={{ y: -4 }}
     >
       <Card
         className={cn(
-          "group relative h-full overflow-hidden border-border/60 transition-all hover:shadow-md hover:-translate-y-0.5",
-          isCompleted && "ring-1 ring-emerald-500/30",
+          "group relative h-full overflow-hidden border-border/60 transition-shadow hover:shadow-xl",
+          // Archived cards are visually dimmed to make the distinction obvious
+          isArchived && "border-dashed opacity-90",
         )}
       >
-        {/* Admin floating actions (always-visible on hover when in edit mode) */}
-        {editMode && (
-          <div className="absolute right-3 top-3 z-20 flex gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
-            <button
-              onClick={(e) => { e.stopPropagation(); onEdit(tutorial); }}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-sm hover:bg-violet-500/20 hover:text-violet-600 transition-colors"
-              title="Modifier"
-              aria-label="Modifier le tutoriel"
-            >
-              <PencilIcon className="h-3 w-3" />
-            </button>
-            <button
-              onClick={(e) => { e.stopPropagation(); onDelete(tutorial); }}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-sm hover:bg-rose-500/20 hover:text-rose-600 transition-colors"
-              title="Supprimer"
-              aria-label="Supprimer le tutoriel"
-            >
-              <TrashIcon className="h-3 w-3" />
-            </button>
-          </div>
-        )}
-
-        {/* Top visual */}
-        <div className={cn("relative flex h-28 items-center justify-center bg-gradient-to-br", TONE_GRADIENT[tone])}>
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_40%,rgba(255,255,255,0.25),transparent_55%)]" />
-          <TypeIcon className="relative h-12 w-12 text-white drop-shadow-md" />
-
-          {/* Top-left type chip */}
-          <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold uppercase text-foreground shadow-sm">
-            <TypeIcon className="h-2.5 w-2.5" />
-            {tutorial.type === "video" ? "Vidéo" : "Article"}
-          </span>
-
-          {/* Top-right duration chip (hidden in edit mode to leave room for actions) */}
-          {!editMode && (
-            <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/30 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
-              <ClockIcon className="h-2.5 w-2.5" />
-              {tutorial.duration}
-            </span>
-          )}
-
-          {/* New badge */}
-          {tutorial.isNew && (
-            <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-600 shadow-sm">
-              <SparklesIcon className="h-2.5 w-2.5" />
-              Nouveau
-            </span>
+        {/* Admin floating actions — change set based on view mode */}
+        <div className="absolute right-3 top-3 z-30 flex gap-1.5">
+          {!isArchived ? (
+            <>
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={(e) => { e.stopPropagation(); onEdit(tutorial); }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-md hover:bg-violet-500/15 hover:text-violet-600 hover:border-violet-500/40 transition-colors"
+                title="Modifier"
+                aria-label="Modifier le tutoriel"
+              >
+                <PencilIcon className="h-3.5 w-3.5" />
+              </motion.button>
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={(e) => { e.stopPropagation(); onArchive(tutorial); }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-md hover:bg-amber-500/15 hover:text-amber-600 hover:border-amber-500/40 transition-colors"
+                title="Dépublier (déplacer vers archive)"
+                aria-label="Dépublier le tutoriel"
+              >
+                <ArchiveIcon className="h-3.5 w-3.5" />
+              </motion.button>
+            </>
+          ) : (
+            <>
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={(e) => { e.stopPropagation(); onRepublish(tutorial); }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-md hover:bg-emerald-500/15 hover:text-emerald-600 hover:border-emerald-500/40 transition-colors"
+                title="Republier"
+                aria-label="Republier le tutoriel"
+              >
+                <ArchiveRestoreIcon className="h-3.5 w-3.5" />
+              </motion.button>
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={(e) => { e.stopPropagation(); onHardDelete(tutorial); }}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-background/95 backdrop-blur-sm border shadow-md hover:bg-rose-500/15 hover:text-rose-600 hover:border-rose-500/40 transition-colors"
+                title="Supprimer définitivement"
+                aria-label="Supprimer définitivement le tutoriel"
+              >
+                <TrashIcon className="h-3.5 w-3.5" />
+              </motion.button>
+            </>
           )}
         </div>
 
+        {/* Top visual — clickable, opens drawer */}
+        <button
+          type="button"
+          onClick={() => onOpen(tutorial)}
+          className="relative block h-32 w-full overflow-hidden text-left"
+          aria-label={`Ouvrir ${tutorial.title}`}
+        >
+          {/* Background : real cover image OR tone gradient */}
+          {hasCover ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={tutorial.coverImage!}
+                alt=""
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+              />
+              {/* Dark vignette to keep chips/icons legible on any image */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-black/30" />
+              <div className={cn(
+                "absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-30 bg-gradient-to-br",
+                TONE_GRADIENT[tone],
+              )} />
+            </>
+          ) : (
+            <>
+              <div className={cn("absolute inset-0 bg-gradient-to-br transition-transform duration-700 group-hover:scale-105", TONE_GRADIENT[tone])} />
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_40%,rgba(255,255,255,0.25),transparent_55%)]" />
+            </>
+          )}
+
+          {/* Center icon — Play button for video, Article icon for article */}
+          {tutorial.type === "video" ? (
+            <span className="absolute inset-0 flex items-center justify-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-foreground shadow-lg backdrop-blur-sm transition-transform duration-300 group-hover:scale-110 group-hover:bg-white">
+                <PlayCircleIcon className="h-7 w-7 fill-current" />
+              </span>
+            </span>
+          ) : !hasCover ? (
+            <TypeIcon className="absolute inset-0 m-auto h-12 w-12 text-white drop-shadow-md transition-transform duration-300 group-hover:scale-110" />
+          ) : null}
+
+          {/* Top-left chips: type + duration (paired since admin actions own top-right) */}
+          <div className="absolute left-3 top-3 flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold uppercase text-foreground shadow-sm backdrop-blur-sm">
+              <TypeIcon className="h-2.5 w-2.5" />
+              {tutorial.type === "video" ? "Vidéo" : "Article"}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm">
+              <ClockIcon className="h-2.5 w-2.5" />
+              {tutorial.duration}
+            </span>
+          </div>
+
+          {/* Archived ribbon (replaces "completed" indicator) */}
+          {isArchived && (
+            <span
+              className="absolute left-3 bottom-3 inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold uppercase text-white shadow-md"
+              title="Tutoriel archivé — non visible côté client"
+            >
+              <EyeOffIcon className="h-2.5 w-2.5" />
+              Archivé
+            </span>
+          )}
+
+          {/* New badge — pulses subtly to draw attention */}
+          {tutorial.isNew && (
+            <motion.span
+              animate={{ scale: [1, 1.06, 1] }}
+              transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
+              className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-600 shadow-md"
+            >
+              <SparklesIcon className="h-2.5 w-2.5" />
+              Nouveau
+            </motion.span>
+          )}
+        </button>
+
         <CardContent className="space-y-3 p-4">
           <div className="flex items-center justify-between gap-2">
-            <Badge variant="outline" className={cn("gap-1 border-border/60 text-[10px]", TONE_BG[tone], TONE_TEXT[tone])}>
-              {getCategoryLabel(tutorial.category)}
-            </Badge>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Badge variant="outline" className={cn("gap-1 border-border/60 text-[10px] shrink-0", TONE_BG[tone], TONE_TEXT[tone])}>
+                {getCategoryLabel(tutorial.category)}
+              </Badge>
+              <AudienceBadges audiences={tutorial.audiences} size="xs" />
+            </div>
             <LevelBadge level={tutorial.level} />
           </div>
 
@@ -544,31 +906,22 @@ function TutorialCard({
               onClick={() => onOpen(tutorial)}
               className="inline-flex items-center gap-1 text-xs font-medium text-foreground/80 hover:text-foreground"
             >
-              {tutorial.type === "video" ? "Regarder" : "Lire"}
+              {tutorial.type === "video" ? "Aperçu vidéo" : "Aperçu article"}
               <ArrowRightIcon className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
             </button>
 
-            <button
-              onClick={() => onToggleComplete(tutorial.slug)}
+            {/* Status chip — quick visual cue without re-opening admin actions */}
+            <span
               className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium transition-colors",
-                isCompleted
-                  ? "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
+                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                isArchived
+                  ? "bg-amber-500/10 text-amber-600"
+                  : "bg-emerald-500/10 text-emerald-600",
               )}
             >
-              {isCompleted ? (
-                <>
-                  <CheckCircle2Icon className="h-3 w-3" />
-                  Terminé
-                </>
-              ) : (
-                <>
-                  <CircleIcon className="h-3 w-3" />
-                  Marquer terminé
-                </>
-              )}
-            </button>
+              {isArchived ? <EyeOffIcon className="h-2.5 w-2.5" /> : <CheckCircle2Icon className="h-2.5 w-2.5" />}
+              {isArchived ? "Archivé" : "Publié"}
+            </span>
           </div>
         </CardContent>
       </Card>
@@ -580,20 +933,24 @@ function TutorialCard({
 
 function TutorialDetailDrawer({
   tutorial,
-  isCompleted,
   onClose,
-  onToggleComplete,
+  onEdit,
+  onArchive,
+  onRepublish,
+  onHardDelete,
 }: {
   tutorial: Tutorial | null;
-  isCompleted: boolean;
   onClose: () => void;
-  onToggleComplete: (slug: string) => void;
+  onEdit: (t: Tutorial) => void;
+  onArchive: (t: Tutorial) => void;
+  onRepublish: (t: Tutorial) => void;
+  onHardDelete: (t: Tutorial) => void;
 }) {
-  const router = useRouter();
   if (!tutorial) return null;
 
   const tone = getCategoryTone(tutorial.category);
   const TypeIcon = tutorial.type === "video" ? PlayCircleIcon : FileTextIcon;
+  const isArchived = (tutorial.status ?? "published") === "archived";
 
   return (
     <motion.div
@@ -607,108 +964,202 @@ function TutorialDetailDrawer({
         initial={{ x: "100%" }}
         animate={{ x: 0 }}
         exit={{ x: "100%" }}
-        transition={{ type: "spring", damping: 28, stiffness: 280 }}
+        transition={{ type: "spring", damping: 30, stiffness: 320 }}
         onClick={e => e.stopPropagation()}
         className="absolute right-0 top-0 flex h-full w-full max-w-xl flex-col overflow-hidden bg-background shadow-2xl"
       >
-        {/* Hero visual */}
-        <div className={cn("relative flex h-44 shrink-0 items-center justify-center bg-gradient-to-br", TONE_GRADIENT[tone])}>
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.25),transparent_55%)]" />
-          <TypeIcon className="relative h-16 w-16 text-white drop-shadow-xl" />
-          <button
-            onClick={onClose}
-            className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-colors hover:bg-black/50"
-            aria-label="Fermer"
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
+        {/* Floating close button — always visible top-right, glass effect */}
+        <button
+          onClick={onClose}
+          className="absolute right-3 top-3 z-30 inline-flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-md transition-all hover:bg-black/70 hover:scale-110 active:scale-95 shadow-lg"
+          aria-label="Fermer"
+        >
+          <XIcon className="h-4 w-4" />
+        </button>
+
+        {/* Hero visual — video embed / cover image / gradient fallback. Fixed height
+            for a consistent drawer rhythm. */}
+        <div className="relative shrink-0 h-52 overflow-hidden">
+          {tutorial.type === "video" && tutorial.videoUrl ? (
+            <div className="absolute inset-0 bg-black">
+              <VideoEmbed url={tutorial.videoUrl} cover={tutorial.coverImage} />
+            </div>
+          ) : tutorial.coverImage ? (
+            <motion.div
+              initial={{ scale: 1.1 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={tutorial.coverImage}
+                alt=""
+                className="h-full w-full object-cover"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-background via-background/30 to-transparent" />
+              <div className={cn(
+                "absolute inset-0 opacity-25 mix-blend-multiply bg-gradient-to-br",
+                TONE_GRADIENT[tone],
+              )} />
+            </motion.div>
+          ) : (
+            <div className={cn("relative flex h-full items-center justify-center bg-gradient-to-br", TONE_GRADIENT[tone])}>
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.25),transparent_55%)]" />
+              <motion.div
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ delay: 0.15, type: "spring", stiffness: 200 }}
+              >
+                <TypeIcon className="relative h-20 w-20 text-white drop-shadow-2xl" />
+              </motion.div>
+            </div>
+          )}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          {/* Meta */}
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Meta — fades in from below */}
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="flex flex-wrap items-center gap-2"
+          >
             <Badge variant="outline" className={cn("gap-1 border-border/60", TONE_BG[tone], TONE_TEXT[tone])}>
               {getCategoryLabel(tutorial.category)}
             </Badge>
+            <AudienceBadges audiences={tutorial.audiences} />
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <ClockIcon className="h-3 w-3" />
               {tutorial.duration}
             </span>
             <LevelBadge level={tutorial.level} />
-            {isCompleted && (
-              <Badge className="gap-1 bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
-                <CheckCircle2Icon className="h-3 w-3" />
-                Terminé
-              </Badge>
-            )}
-          </div>
+            <Badge
+              variant="outline"
+              className={cn(
+                "gap-1",
+                isArchived
+                  ? "bg-amber-500/10 text-amber-600 border-amber-500/20"
+                  : "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
+              )}
+            >
+              {isArchived ? <EyeOffIcon className="h-3 w-3" /> : <CheckCircle2Icon className="h-3 w-3" />}
+              {isArchived ? "Archivé" : "Publié"}
+            </Badge>
+          </motion.div>
 
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight">{tutorial.title}</h2>
-            <p className="mt-2 text-sm text-muted-foreground">{tutorial.description}</p>
-          </div>
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15 }}
+          >
+            <h2 className="text-2xl font-bold tracking-tight leading-tight">{tutorial.title}</h2>
+            <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{tutorial.description}</p>
+          </motion.div>
 
-          {/* Steps */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          {/* Steps — staggered reveal */}
+          <div className="space-y-3">
+            <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className={cn("h-3 w-0.5 rounded-full bg-gradient-to-b", TONE_GRADIENT[tone])} />
               Ce que tu vas apprendre
+              <span className="ml-auto text-[10px] text-muted-foreground/70 normal-case tracking-normal">
+                {tutorial.steps.length} étape{tutorial.steps.length > 1 ? "s" : ""}
+              </span>
             </h3>
             <ol className="space-y-2">
               {tutorial.steps.map((step, i) => (
-                <li
+                <motion.li
                   key={i}
-                  className="group flex items-start gap-3 rounded-lg border border-border/60 bg-muted/20 p-3 transition-colors hover:bg-muted/40"
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.2 + i * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                  className="group/step flex items-start gap-3 rounded-lg border border-border/60 bg-muted/20 p-3 transition-all hover:bg-muted/40 hover:border-border hover:shadow-sm"
                 >
                   <span className={cn(
-                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white shadow-sm bg-gradient-to-br",
+                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white shadow-sm bg-gradient-to-br transition-transform group-hover/step:scale-110",
                     TONE_GRADIENT[tone],
                   )}>
                     {i + 1}
                   </span>
                   <p className="text-sm leading-relaxed">{step}</p>
-                </li>
+                </motion.li>
               ))}
             </ol>
           </div>
+
+          {/* Article body — pro typography for reading comfort */}
+          {tutorial.type === "article" && tutorial.articleBody && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.3 }}
+              className="space-y-3"
+            >
+              <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className={cn("h-3 w-0.5 rounded-full bg-gradient-to-b", TONE_GRADIENT[tone])} />
+                Article
+                <span className="ml-auto text-[10px] text-muted-foreground/70 normal-case tracking-normal">
+                  {(() => {
+                    const w = tutorial.articleBody.trim().split(/\s+/).length;
+                    return `${w} mot${w > 1 ? "s" : ""} · ~${Math.max(1, Math.ceil(w / 220))} min`;
+                  })()}
+                </span>
+              </h3>
+              <article className="rounded-xl border bg-card p-5 prose prose-sm max-w-none dark:prose-invert">
+                {/* Plain-text body with paragraph breaks preserved */}
+                {tutorial.articleBody.split(/\n{2,}/).map((para, i) => (
+                  <p
+                    key={i}
+                    className="text-sm leading-7 text-foreground/85 whitespace-pre-wrap [&:not(:first-child)]:mt-4"
+                  >
+                    {para}
+                  </p>
+                ))}
+              </article>
+            </motion.div>
+          )}
         </div>
 
-        {/* Footer actions */}
+        {/* Footer admin actions — adapt to publication status */}
         <div className="border-t bg-background/95 backdrop-blur-sm p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              onClick={() => onToggleComplete(tutorial.slug)}
-              variant={isCompleted ? "outline" : "default"}
-              className={cn(
-                "gap-2",
-                isCompleted ? "" : "bg-gradient-to-r text-white",
-                isCompleted ? "" : TONE_GRADIENT[tone],
-              )}
-            >
-              {isCompleted ? (
-                <>
-                  <CircleIcon className="h-4 w-4" />
-                  Marquer non terminé
-                </>
-              ) : (
-                <>
-                  <CheckCircle2Icon className="h-4 w-4" />
-                  Marquer comme terminé
-                </>
-              )}
-            </Button>
-
-            {tutorial.deepLink && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  router.push(tutorial.deepLink!);
-                  onClose();
-                }}
-                className="gap-2"
-              >
-                <ExternalLinkIcon className="h-4 w-4" />
-                Ouvrir le module
-              </Button>
+            {!isArchived ? (
+              <>
+                <Button
+                  onClick={() => { onEdit(tutorial); }}
+                  className={cn("gap-2 bg-gradient-to-r text-white", TONE_GRADIENT[tone])}
+                >
+                  <PencilIcon className="h-4 w-4" />
+                  Modifier
+                </Button>
+                <Button
+                  onClick={() => { onArchive(tutorial); onClose(); }}
+                  variant="outline"
+                  className="gap-2 border-amber-500/40 text-amber-600 hover:bg-amber-500/10"
+                >
+                  <ArchiveIcon className="h-4 w-4" />
+                  Dépublier
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  onClick={() => { onRepublish(tutorial); onClose(); }}
+                  className="gap-2 bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
+                >
+                  <ArchiveRestoreIcon className="h-4 w-4" />
+                  Republier
+                </Button>
+                <Button
+                  onClick={() => { onHardDelete(tutorial); }}
+                  variant="outline"
+                  className="gap-2 border-rose-500/40 text-rose-600 hover:bg-rose-500/10"
+                >
+                  <TrashIcon className="h-4 w-4" />
+                  Supprimer définitivement
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -725,54 +1176,85 @@ export function AdminTutorialsPage() {
     addTutorial,
     updateTutorial,
     deleteTutorial,
+    archiveTutorial,
+    republishTutorial,
     resetToDefaults,
     exportCatalog,
     importCatalog,
   } = useTutorialsStore();
 
-  const [completed, setCompleted] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<TutorialCategoryId | "all">("all");
   const [activeLevel, setActiveLevel] = useState<Tutorial["level"] | "all">("all");
   const [activeType, setActiveType] = useState<Tutorial["type"] | "all">("all");
+  const [activeAudience, setActiveAudience] = useState<TutorialAudience | "all">("all");
   const [openTutorial, setOpenTutorial] = useState<Tutorial | null>(null);
-  const [hideCompleted, setHideCompleted] = useState(false);
+
+  // Tab between "published" (live in client app) and "archived" (hidden).
+  const [viewMode, setViewMode] = useState<"published" | "archived">("published");
 
   // Admin-mode state
-  const [editMode, setEditMode] = useState(false);
   const [formModal, setFormModal] = useState<{ open: boolean; tutorial?: Tutorial }>({ open: false });
   const [deleteModal, setDeleteModal] = useState<Tutorial | null>(null);
   const [resetModal, setResetModal] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
 
-  // Hydrate completion state from localStorage on mount.
+  // Search input ref — focused by the "/" keyboard shortcut.
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Keyboard shortcut: "/" focuses search (only when not typing in another field).
   useEffect(() => {
-    setCompleted(loadCompleted());
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const isEditable = tag === "input" || tag === "textarea" || target?.isContentEditable;
+      if (isEditable) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const featured = useMemo(() => tutorials.find(t => t.isFeatured), [tutorials]);
+  // The featured hero card only makes sense on the published tab — an archived
+  // featured tutorial would be invisible client-side anyway.
+  const featured = useMemo(() =>
+    viewMode === "published"
+      ? tutorials.find(t => t.isFeatured && (t.status ?? "published") === "published")
+      : undefined,
+    [tutorials, viewMode],
+  );
 
-  const totalMinutes = useMemo(() => {
-    return tutorials.reduce((acc, t) => {
-      const m = parseInt(t.duration, 10);
-      return acc + (Number.isNaN(m) ? 0 : m);
-    }, 0);
-  }, [tutorials]);
-
-  const byLevel = useMemo(() => {
-    const out = { debutant: 0, intermediaire: 0, avance: 0 } as Record<Tutorial["level"], number>;
-    for (const t of tutorials) out[t.level]++;
+  const publishedCount = useMemo(
+    () => tutorials.filter(t => (t.status ?? "published") === "published").length,
+    [tutorials],
+  );
+  const archivedCount = useMemo(
+    () => tutorials.filter(t => t.status === "archived").length,
+    [tutorials],
+  );
+  const byType = useMemo(() => {
+    const out = { video: 0, article: 0 };
+    for (const t of tutorials) out[t.type]++;
     return out;
   }, [tutorials]);
 
-  // Filtered list (excluding the featured card which is shown at the top).
+  // Filtered list — current tab + filters. Featured is excluded (shown above).
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return tutorials.filter(t => !t.isFeatured).filter(t => {
+    return tutorials.filter(t => {
+      const status = t.status ?? "published";
+      if (status !== viewMode) return false;
+      if (t.isFeatured && viewMode === "published") return false;
       if (activeCategory !== "all" && t.category !== activeCategory) return false;
       if (activeLevel !== "all" && t.level !== activeLevel) return false;
       if (activeType !== "all" && t.type !== activeType) return false;
-      if (hideCompleted && completed.has(t.slug)) return false;
+      // Multi-audience filter: a tutorial matches when its audiences[] includes
+      // the active filter (so a B2B-only tutorial appears under "B2B", a
+      // B2B+B2C tutorial appears under both filters).
+      if (activeAudience !== "all" && !(t.audiences ?? []).includes(activeAudience)) return false;
       if (q) {
         const haystack =
           `${t.title} ${t.description} ${t.steps.join(" ")} ${getCategoryLabel(t.category)}`.toLowerCase();
@@ -780,26 +1262,7 @@ export function AdminTutorialsPage() {
       }
       return true;
     });
-  }, [tutorials, search, activeCategory, activeLevel, activeType, hideCompleted, completed]);
-
-  const toggleComplete = (slug: string) => {
-    setCompleted(prev => {
-      const next = new Set(prev);
-      if (next.has(slug)) next.delete(slug);
-      else next.add(slug);
-      saveCompleted(next);
-      return next;
-    });
-  };
-
-  const completedCount = completed.size;
-
-  // Smart "Continue learning" — first non-completed, sorted to put debutant first.
-  const nextRecommended = useMemo(() => {
-    const order: Tutorial["level"][] = ["debutant", "intermediaire", "avance"];
-    return tutorials.filter(t => !t.isFeatured && !completed.has(t.slug))
-      .sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level))[0];
-  }, [tutorials, completed]);
+  }, [tutorials, search, activeCategory, activeLevel, activeType, activeAudience, viewMode]);
 
   // ─── Admin handlers ─────────────────────────────────────────────────────────
   const handleSaveTutorial = (next: Tutorial) => {
@@ -808,10 +1271,29 @@ export function AdminTutorialsPage() {
       updateTutorial(next.slug, next);
       toast.success("Tutoriel mis à jour", { description: next.title });
     } else {
-      addTutorial(next);
-      toast.success("Tutoriel créé", { description: next.title });
+      // New tutorials are published by default.
+      addTutorial({ ...next, status: next.status ?? "published" });
+      toast.success("Tutoriel créé et publié", { description: next.title });
     }
     setFormModal({ open: false });
+  };
+
+  const handleArchive = (t: Tutorial) => {
+    archiveTutorial(t.slug);
+    toast.success("Tutoriel dépublié", {
+      description: `"${t.title}" est maintenant dans l'archive.`,
+      action: {
+        label: "Annuler",
+        onClick: () => republishTutorial(t.slug),
+      },
+    });
+  };
+
+  const handleRepublish = (t: Tutorial) => {
+    republishTutorial(t.slug);
+    toast.success("Tutoriel republié", {
+      description: `"${t.title}" est de nouveau visible côté client.`,
+    });
   };
 
   const handleDeleteFromForm = (slug: string) => {
@@ -824,7 +1306,7 @@ export function AdminTutorialsPage() {
   const handleConfirmDelete = () => {
     if (!deleteModal) return;
     deleteTutorial(deleteModal.slug);
-    toast.success("Tutoriel supprimé", { description: deleteModal.title });
+    toast.success("Tutoriel supprimé définitivement", { description: deleteModal.title });
     setDeleteModal(null);
   };
 
@@ -869,16 +1351,28 @@ export function AdminTutorialsPage() {
 
   return (
     <div className="space-y-6 pb-10">
+      <ScrollProgressBar />
+      <BackToTop />
+
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <motion.div
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        className="flex flex-wrap items-start justify-between gap-3"
+      >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md">
+          <motion.div
+            whileHover={{ rotate: -5, scale: 1.05 }}
+            transition={{ type: "spring", stiffness: 300 }}
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-purple-500/30"
+          >
             <GraduationCapIcon className="h-5 w-5" />
-          </div>
+          </motion.div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight">Tutoriels Admin</h1>
+            <h1 className="text-xl font-bold tracking-tight">Tutoriels — Gestion du catalogue client</h1>
             <p className="text-sm text-muted-foreground">
-              Centre d'apprentissage du back-office Jaido — toutes les fonctionnalités, expliquées simplement.
+              Gérez le centre d'apprentissage Dalenda affiché à vos utilisateurs — vidéos, articles, catégories.
             </p>
           </div>
         </div>
@@ -889,90 +1383,60 @@ export function AdminTutorialsPage() {
             {tutorials.length} tutoriels
           </Badge>
 
-          {/* Edit-mode toggle */}
-          <button
-            onClick={() => setEditMode(v => !v)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all",
-              editMode
-                ? "border-violet-500/40 bg-violet-500/10 text-violet-600 shadow-sm"
-                : "bg-background hover:bg-muted/40",
-            )}
-            aria-pressed={editMode}
+          {/* + Nouveau tutoriel — always available since admin pages need direct CRUD */}
+          <Button
+            onClick={() => setFormModal({ open: true })}
+            size="sm"
+            className="gap-1.5 bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-md shadow-purple-500/30 hover:opacity-90 hover:shadow-lg hover:-translate-y-0.5 transition-all"
           >
-            <ShieldCheckIcon className="h-3.5 w-3.5" />
-            Mode édition {editMode && <span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-violet-500 animate-pulse" />}
-          </button>
+            <PlusIcon className="h-3.5 w-3.5" />
+            Nouveau tutoriel
+          </Button>
 
-          {editMode && (
-            <>
-              <Button
-                onClick={() => setFormModal({ open: true })}
-                size="sm"
-                className="gap-1.5 bg-gradient-to-r from-violet-500 to-purple-600 text-white hover:opacity-90"
+          {/* Admin tools popover (export / import / reset) */}
+          <Popover open={adminMenuOpen} onOpenChange={setAdminMenuOpen}>
+            <PopoverTrigger asChild>
+              <button
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border bg-background hover:bg-muted/40 transition-colors"
+                aria-label="Outils admin (export, import, reset)"
+                title="Outils admin"
               >
-                <PlusIcon className="h-3.5 w-3.5" />
-                Nouveau tutoriel
-              </Button>
-
-              <Popover open={adminMenuOpen} onOpenChange={setAdminMenuOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border bg-background hover:bg-muted/40 transition-colors"
-                    aria-label="Plus d'actions admin"
-                  >
-                    <Settings2Icon className="h-3.5 w-3.5" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-56 p-1.5">
-                  <button
-                    onClick={handleExport}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-muted text-left transition-colors"
-                  >
-                    <DownloadIcon className="h-3.5 w-3.5 text-muted-foreground" />
-                    Exporter le catalogue (JSON)
-                  </button>
-                  <button
-                    onClick={handleImportClick}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-muted text-left transition-colors"
-                  >
-                    <UploadIcon className="h-3.5 w-3.5 text-muted-foreground" />
-                    Importer un catalogue
-                  </button>
-                  <div className="my-1 h-px bg-border/60" />
-                  <button
-                    onClick={() => { setAdminMenuOpen(false); setResetModal(true); }}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-amber-500/10 hover:text-amber-600 text-left transition-colors"
-                  >
-                    <RotateCcwIcon className="h-3.5 w-3.5" />
-                    Réinitialiser au catalogue par défaut
-                  </button>
-                </PopoverContent>
-              </Popover>
-            </>
-          )}
+                <Settings2Icon className="h-3.5 w-3.5" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-56 p-1.5">
+              <button
+                onClick={handleExport}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-muted text-left transition-colors"
+              >
+                <DownloadIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                Exporter le catalogue (JSON)
+              </button>
+              <button
+                onClick={handleImportClick}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-muted text-left transition-colors"
+              >
+                <UploadIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                Importer un catalogue
+              </button>
+              <div className="my-1 h-px bg-border/60" />
+              <button
+                onClick={() => { setAdminMenuOpen(false); setResetModal(true); }}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-amber-500/10 hover:text-amber-600 text-left transition-colors"
+              >
+                <RotateCcwIcon className="h-3.5 w-3.5" />
+                Réinitialiser au catalogue par défaut
+              </button>
+            </PopoverContent>
+          </Popover>
         </div>
-      </div>
-
-      {/* Edit-mode banner */}
-      {editMode && (
-        <motion.div
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="rounded-lg border border-violet-500/30 bg-violet-500/5 px-3 py-2 flex items-center gap-2"
-        >
-          <ShieldCheckIcon className="h-4 w-4 text-violet-500 shrink-0" />
-          <p className="text-xs text-violet-700 dark:text-violet-300">
-            <strong>Mode édition activé.</strong> Survole une carte pour la modifier ou la supprimer. Les changements sont sauvegardés localement.
-          </p>
-        </motion.div>
-      )}
+      </motion.div>
 
       {/* Hero */}
       <HeroBanner
-        completed={completedCount}
-        total={tutorials.length}
-        onStartTour={() => featured && setOpenTutorial(featured)}
+        publishedCount={publishedCount}
+        archivedCount={archivedCount}
+        onCreate={() => setFormModal({ open: true })}
         onExplore={() => {
           const el = document.getElementById("tutorials-grid");
           el?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -980,161 +1444,272 @@ export function AdminTutorialsPage() {
       />
 
       {/* Stats strip */}
-      <StatsStrip total={tutorials.length} completed={completedCount} totalMinutes={totalMinutes} byLevel={byLevel} />
+      <StatsStrip
+        total={tutorials.length}
+        publishedCount={publishedCount}
+        archivedCount={archivedCount}
+        byType={byType}
+      />
 
-      {/* Continue learning */}
-      {nextRecommended && completedCount > 0 && (
+      {/* View mode toggle — Publiés / Archivés */}
+      <div className="inline-flex rounded-lg border bg-muted/30 p-0.5">
+        {([
+          { id: "published" as const, label: "Publiés", icon: CheckCircle2Icon, count: publishedCount },
+          { id: "archived" as const, label: "Archivés", icon: ArchiveIcon, count: archivedCount },
+        ]).map(opt => {
+          const active = viewMode === opt.id;
+          return (
+            <button
+              key={opt.id}
+              onClick={() => setViewMode(opt.id)}
+              className={cn(
+                "relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {active && (
+                <motion.span
+                  layoutId="view-mode-indicator"
+                  className="absolute inset-0 rounded-md bg-background shadow-sm"
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                />
+              )}
+              <span className="relative inline-flex items-center gap-1.5">
+                <opt.icon className="h-3.5 w-3.5" />
+                {opt.label}
+                <span className={cn(
+                  "rounded-full px-1.5 text-[9px] tabular-nums",
+                  active
+                    ? opt.id === "archived" ? "bg-amber-500/15 text-amber-600" : "bg-emerald-500/15 text-emerald-600"
+                    : "bg-muted text-muted-foreground",
+                )}>
+                  {opt.count}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Archive info banner */}
+      {viewMode === "archived" && (
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
+          className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-50/50 dark:bg-amber-900/10 px-3 py-2"
         >
-          <Card className="border-border/60 bg-gradient-to-r from-violet-500/5 via-background to-purple-500/5">
-            <CardContent className="flex flex-wrap items-center gap-3 p-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shrink-0">
-                <RocketIcon className="h-5 w-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Continuer ton apprentissage</p>
-                <p className="text-sm font-semibold truncate">{nextRecommended.title}</p>
-              </div>
-              <Button onClick={() => setOpenTutorial(nextRecommended)} size="sm" className="gap-2">
-                <PlayCircleIcon className="h-3.5 w-3.5" />
-                Reprendre
-              </Button>
-            </CardContent>
-          </Card>
+          <AlertTriangleIcon className="h-4 w-4 text-amber-500 shrink-0" />
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            Ces tutoriels sont <strong>archivés</strong> — ils ne sont plus visibles dans l&apos;app cliente.
+            Tu peux les <strong>republier</strong> ou les <strong>supprimer définitivement</strong>.
+          </p>
         </motion.div>
       )}
 
-      {/* Featured */}
-      {featured && (
+      {/* Featured (published view only) */}
+      {featured && viewMode === "published" && (
         <FeaturedCard
           tutorial={featured}
-          isCompleted={completed.has(featured.slug)}
           onOpen={setOpenTutorial}
-          editMode={editMode}
           onEdit={(t) => setFormModal({ open: true, tutorial: t })}
-          onDelete={(t) => setDeleteModal(t)}
+          onArchive={handleArchive}
         />
       )}
 
       {/* Search + secondary filters */}
-      <div className="space-y-3" id="tutorials-grid">
-        <div className="relative max-w-xl">
-          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <Reveal className="space-y-3" delay={0.05}>
+      <div id="tutorials-grid" className="space-y-3">
+        <div className="relative max-w-xl group/search">
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors group-focus-within/search:text-violet-500" />
           <Input
+            ref={searchRef}
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Rechercher un tutoriel..."
-            className="pl-9"
+            className="pl-9 pr-12 transition-all focus-visible:ring-violet-500/40"
           />
+          {/* Keyboard hint — fades when user is typing */}
+          <kbd className={cn(
+            "pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground transition-opacity duration-200",
+            search ? "opacity-0" : "opacity-100",
+          )}>
+            /
+          </kbd>
         </div>
 
         <CategoryPills selected={activeCategory} onChange={setActiveCategory} />
 
         {/* Type + level + hide-completed */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border bg-muted/30 p-0.5">
+          <div className="relative inline-flex rounded-lg border bg-muted/30 p-0.5">
             {[
               { id: "all" as const, label: "Tous types" },
               { id: "video" as const, label: "Vidéos", icon: PlayCircleIcon },
               { id: "article" as const, label: "Articles", icon: FileTextIcon },
-            ].map(opt => (
-              <button
-                key={opt.id}
-                onClick={() => setActiveType(opt.id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
-                  activeType === opt.id
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {opt.icon && <opt.icon className="h-3 w-3" />}
-                {opt.label}
-              </button>
-            ))}
+            ].map(opt => {
+              const active = activeType === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  onClick={() => setActiveType(opt.id)}
+                  className={cn(
+                    "relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {/* The active indicator slides between buttons via shared layoutId */}
+                  {active && (
+                    <motion.span
+                      layoutId="type-indicator"
+                      className="absolute inset-0 rounded-md bg-background shadow-sm"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    />
+                  )}
+                  <span className="relative inline-flex items-center gap-1.5">
+                    {opt.icon && <opt.icon className="h-3 w-3" />}
+                    {opt.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="inline-flex rounded-lg border bg-muted/30 p-0.5">
+          <div className="relative inline-flex rounded-lg border bg-muted/30 p-0.5">
             {[
               { id: "all" as const, label: "Tous niveaux" },
               { id: "debutant" as const, label: "Débutant" },
               { id: "intermediaire" as const, label: "Intermédiaire" },
               { id: "avance" as const, label: "Avancé" },
-            ].map(opt => (
-              <button
-                key={opt.id}
-                onClick={() => setActiveLevel(opt.id)}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-all",
-                  activeLevel === opt.id
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
+            ].map(opt => {
+              const active = activeLevel === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  onClick={() => setActiveLevel(opt.id)}
+                  className={cn(
+                    "relative rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="level-indicator"
+                      className="absolute inset-0 rounded-md bg-background shadow-sm"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    />
+                  )}
+                  <span className="relative">{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <button
-            onClick={() => setHideCompleted(v => !v)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-all",
-              hideCompleted
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600"
-                : "bg-background hover:bg-muted/40",
-            )}
-          >
-            {hideCompleted ? <CheckCircle2Icon className="h-3 w-3" /> : <CircleIcon className="h-3 w-3" />}
-            Masquer terminés
-          </button>
+          {/* Audience filter — Tous / B2B / B2C */}
+          <div className="relative inline-flex rounded-lg border bg-muted/30 p-0.5">
+            {([
+              { id: "all" as const, label: "Tous publics" },
+              { id: "b2b" as const, label: "B2B", icon: Building2Icon },
+              { id: "b2c" as const, label: "B2C", icon: Users2Icon },
+            ]).map(opt => {
+              const active = activeAudience === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  onClick={() => setActiveAudience(opt.id)}
+                  className={cn(
+                    "relative inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="audience-indicator"
+                      className="absolute inset-0 rounded-md bg-background shadow-sm"
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    />
+                  )}
+                  <span className="relative inline-flex items-center gap-1">
+                    {opt.icon && <opt.icon className="h-3 w-3" />}
+                    {opt.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
           <span className="ml-auto text-[11px] text-muted-foreground">
-            {filtered.length} résultat{filtered.length > 1 ? "s" : ""}
+            <AnimatePresence mode="popLayout">
+              <motion.span
+                key={filtered.length}
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 4 }}
+                transition={{ duration: 0.2 }}
+                className="inline-block tabular-nums"
+              >
+                {filtered.length} résultat{filtered.length > 1 ? "s" : ""}
+              </motion.span>
+            </AnimatePresence>
           </span>
         </div>
       </div>
+      </Reveal>
 
       {/* Grid */}
       {filtered.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center gap-2 py-16 text-center">
-            <SearchIcon className="h-10 w-10 text-muted-foreground/30" />
-            <p className="text-sm font-medium text-muted-foreground">Aucun tutoriel ne correspond</p>
-            <p className="text-[11px] text-muted-foreground/70">
-              Essaie un autre filtre ou efface ta recherche
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSearch("");
-                setActiveCategory("all");
-                setActiveLevel("all");
-                setActiveType("all");
-                setHideCompleted(false);
-              }}
-              className="mt-2"
-            >
-              Réinitialiser les filtres
-            </Button>
-          </CardContent>
-        </Card>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Card className="border-dashed">
+            <CardContent className="flex flex-col items-center justify-center gap-2 py-20 text-center">
+              {/* Animated empty-state illustration */}
+              <motion.div
+                animate={{ y: [0, -6, 0], rotate: [0, -4, 4, 0] }}
+                transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+                className="relative mb-2"
+              >
+                <div className="absolute inset-0 -m-2 rounded-full bg-violet-500/10 blur-xl" />
+                <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/15 to-purple-500/15 border border-violet-500/20">
+                  <SearchIcon className="h-7 w-7 text-violet-500" />
+                </div>
+              </motion.div>
+              <p className="text-sm font-medium text-foreground">Aucun tutoriel ne correspond</p>
+              <p className="text-[11px] text-muted-foreground/70 max-w-xs">
+                Essaie un autre filtre, efface ta recherche, ou réinitialise tout pour repartir de zéro.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearch("");
+                  setActiveCategory("all");
+                  setActiveLevel("all");
+                  setActiveType("all");
+                  setActiveAudience("all");
+                }}
+                className="mt-3 gap-1.5"
+              >
+                <RotateCcwIcon className="h-3.5 w-3.5" />
+                Réinitialiser les filtres
+              </Button>
+            </CardContent>
+          </Card>
+        </motion.div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((t, i) => (
             <TutorialCard
               key={t.slug}
               tutorial={t}
-              isCompleted={completed.has(t.slug)}
               onOpen={setOpenTutorial}
-              onToggleComplete={toggleComplete}
               index={i}
-              editMode={editMode}
-              onEdit={(t) => setFormModal({ open: true, tutorial: t })}
-              onDelete={(t) => setDeleteModal(t)}
+              viewMode={viewMode}
+              onEdit={(tt) => setFormModal({ open: true, tutorial: tt })}
+              onArchive={handleArchive}
+              onRepublish={handleRepublish}
+              onHardDelete={(tt) => setDeleteModal(tt)}
             />
           ))}
         </div>
@@ -1145,9 +1720,11 @@ export function AdminTutorialsPage() {
         {openTutorial && (
           <TutorialDetailDrawer
             tutorial={openTutorial}
-            isCompleted={completed.has(openTutorial.slug)}
             onClose={() => setOpenTutorial(null)}
-            onToggleComplete={toggleComplete}
+            onEdit={(t) => { setOpenTutorial(null); setFormModal({ open: true, tutorial: t }); }}
+            onArchive={handleArchive}
+            onRepublish={handleRepublish}
+            onHardDelete={(t) => { setOpenTutorial(null); setDeleteModal(t); }}
           />
         )}
       </AnimatePresence>

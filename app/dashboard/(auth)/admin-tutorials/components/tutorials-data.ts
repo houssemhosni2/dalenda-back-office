@@ -1,28 +1,36 @@
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboardIcon,
-  UsersIcon,
-  ShieldCheckIcon,
-  LifeBuoyIcon,
-  LightbulbIcon,
-  MessageSquareHeartIcon,
-  TagIcon,
-  CreditCardIcon,
-  BadgeDollarSignIcon,
-  ComponentIcon,
+  MessageSquareIcon,
+  BotIcon,
   ZapIcon,
-  BrainCircuitIcon,
-  HardDriveIcon,
-  BrainIcon,
-  SparklesIcon,
-  GraduationCapIcon,
-  SettingsIcon,
+  FolderIcon,
+  ImageIcon,
+  MailIcon,
+  MicIcon,
+  StickyNoteIcon,
+  KanbanIcon,
+  CalendarIcon,
+  Users2Icon,
+  LightbulbIcon,
 } from "lucide-react";
 
 /**
  * One tutorial entry. `slug` is used as a stable key for completion tracking
  * in localStorage so we don't lose progress if a card's title is renamed.
+ *
+ * This catalog mirrors the CLIENT-facing learning center (Dalenda app side).
+ * The admin manages it from this page; the client app just reads it.
  */
+export type TutorialAudience = "b2b" | "b2c";
+
+/** Lifecycle status on the admin side.
+ *  - "published" : visible to clients in the app
+ *  - "archived"  : hidden from clients but kept for republish or hard delete
+ *  Defaults to "published" everywhere for backward compat with seed entries.
+ */
+export type TutorialStatus = "published" | "archived";
+
 export interface Tutorial {
   slug: string;
   title: string;
@@ -34,12 +42,26 @@ export interface Tutorial {
   duration: string;
   /** beginner / intermediate / advanced — drives the chip color. */
   level: "debutant" | "intermediaire" | "avance";
-  /** Optional deep-link to actually try the feature after reading. */
-  deepLink?: string;
+  /** Target audiences — at least one of "b2b" / "b2c". A tutorial can target
+   *  either segment alone or both. Empty/undefined means "not set yet". */
+  audiences?: TutorialAudience[];
+  /** Publication state. Undefined is treated as "published". */
+  status?: TutorialStatus;
+  /** ISO timestamp set when the tutorial was archived; cleared on republish. */
+  archivedAt?: string;
   /** Featured at the top of the page in a hero card. Only one should be true. */
   isFeatured?: boolean;
   /** Light "NOUVEAU" badge for things shipped in the last week or two. */
   isNew?: boolean;
+
+  // ─── Type-specific media ────────────────────────────────────────────────────
+  /** Video tutorials only — YouTube, Vimeo or direct MP4/WebM URL. */
+  videoUrl?: string;
+  /** Article tutorials only — full body rendered in the detail drawer.
+   *  Plain text with line-breaks preserved (no markdown rendering yet). */
+  articleBody?: string;
+  /** Optional cover image URL displayed at the top of video/article. */
+  coverImage?: string;
 }
 
 export interface TutorialCategory {
@@ -52,462 +74,255 @@ export interface TutorialCategory {
 
 export type TutorialCategoryId =
   | "dashboard"
-  | "users"
-  | "roles"
-  | "support"
-  | "ideas"
+  | "chat-ia"
+  | "agents"
+  | "automation"
+  | "files"
+  | "images"
+  | "email"
+  | "audio"
+  | "notes"
+  | "kanban"
+  | "agenda"
   | "community"
-  | "promos"
-  | "credits"
-  | "invoices"
-  | "plans"
-  | "subscriptions"
-  | "automations"
-  | "storage"
-  | "llm"
-  | "ia-agent"
-  | "formation"
-  | "settings";
+  | "ideas";
 
 export const TUTORIAL_CATEGORIES: TutorialCategory[] = [
   { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboardIcon, tone: "blue" },
-  { id: "users", label: "Utilisateurs", icon: UsersIcon, tone: "violet" },
-  { id: "roles", label: "Rôles & Permissions", icon: ShieldCheckIcon, tone: "rose" },
-  { id: "support", label: "Support", icon: LifeBuoyIcon, tone: "amber" },
-  { id: "ideas", label: "Boîte à idées", icon: LightbulbIcon, tone: "yellow" },
-  { id: "community", label: "Communauté", icon: MessageSquareHeartIcon, tone: "pink" },
-  { id: "promos", label: "Codes promo", icon: TagIcon, tone: "emerald" },
-  { id: "credits", label: "Crédits", icon: CreditCardIcon, tone: "cyan" },
-  { id: "invoices", label: "Factures", icon: BadgeDollarSignIcon, tone: "emerald" },
-  { id: "plans", label: "Plans", icon: ComponentIcon, tone: "blue" },
-  { id: "subscriptions", label: "Abonnements", icon: ZapIcon, tone: "amber" },
-  { id: "automations", label: "Automatisations", icon: BrainCircuitIcon, tone: "purple" },
-  { id: "storage", label: "Stockage", icon: HardDriveIcon, tone: "slate" },
-  { id: "llm", label: "LLM Manager", icon: BrainIcon, tone: "violet" },
-  { id: "ia-agent", label: "IA Agent", icon: SparklesIcon, tone: "purple" },
-  { id: "formation", label: "Formations", icon: GraduationCapIcon, tone: "rose" },
-  { id: "settings", label: "Paramètres", icon: SettingsIcon, tone: "slate" },
+  { id: "chat-ia", label: "Chat IA", icon: MessageSquareIcon, tone: "emerald" },
+  { id: "agents", label: "Agents", icon: BotIcon, tone: "amber" },
+  { id: "automation", label: "Automatisation", icon: ZapIcon, tone: "violet" },
+  { id: "files", label: "Gestionnaire de fichiers", icon: FolderIcon, tone: "rose" },
+  { id: "images", label: "Images", icon: ImageIcon, tone: "pink" },
+  { id: "email", label: "Email", icon: MailIcon, tone: "cyan" },
+  { id: "audio", label: "Transcription audio", icon: MicIcon, tone: "purple" },
+  { id: "notes", label: "Notes", icon: StickyNoteIcon, tone: "yellow" },
+  { id: "kanban", label: "Kanban", icon: KanbanIcon, tone: "emerald" },
+  { id: "agenda", label: "Agenda", icon: CalendarIcon, tone: "blue" },
+  { id: "community", label: "Communauté", icon: Users2Icon, tone: "rose" },
+  { id: "ideas", label: "Boîte à idées", icon: LightbulbIcon, tone: "amber" },
 ];
 
 export const TUTORIALS: Tutorial[] = [
   // ─── Featured (hero) ────────────────────────────────────────────────────────
   {
-    slug: "tour-guide-admin",
-    title: "Tour guidé du back-office Jaido",
-    description: "En 5 minutes, repère les 12 modules clés, le menu rapide d'IA et les widgets temps réel du tableau de bord.",
+    slug: "decouvrir-tableau-de-bord",
+    title: "Découvrir le tableau de bord",
+    description: "Tour d'horizon de l'interface, des widgets et des raccourcis pour bien démarrer avec Dalenda.",
     steps: [
-      "Survol des sections principales : KPIs, Monitoring, Activité",
-      "Réorganiser la sidebar par drag & drop (mode édition)",
-      "Utiliser l'assistant IA et les actions rapides",
-      "Personnaliser ton dashboard avec un dashboard custom",
+      "Aperçu général : la sidebar, le menu rapide, la zone de travail",
+      "Les widgets clés : tâches, notifications, statistiques personnelles",
+      "Les raccourcis clavier (⌘K pour rechercher partout)",
+      "Personnaliser la disposition selon ton usage quotidien",
     ],
     category: "dashboard",
     type: "video",
-    duration: "5 min",
+    duration: "4 min",
     level: "debutant",
-    deepLink: "/dashboard/default",
     isFeatured: true,
   },
 
-  // ─── Tableau de bord ────────────────────────────────────────────────────────
+  // ─── Chat IA ────────────────────────────────────────────────────────────────
   {
-    slug: "dashboard-kpis",
-    title: "Lire les KPIs globaux",
-    description: "Comprendre Utilisateurs inscrits, actifs, nouveaux et workspaces — quoi regarder en premier le matin.",
+    slug: "maitriser-chat-ia",
+    title: "Maîtriser le Chat IA",
+    description: "Apprenez à poser les bonnes questions, gérer les conversations et exploiter au mieux le tone-bar.",
     steps: [
-      "KPIs alimentés par /admin/stats/users",
-      'Actif = statut "active" ET déjà connecté ; Inactif = jamais connecté',
-      "Vérifier les variations vs semaine / mois",
-      "Ouvrir le dashboard détaillé Utilisateurs si chiffre suspect",
+      "Formuler un prompt clair : contexte → tâche → format attendu",
+      "Utiliser le tone-bar pour ajuster le style (formel, créatif, concis)",
+      "Conserver et organiser tes conversations par projet",
+      "Exporter une réponse vers Notes ou Email en un clic",
     ],
-    category: "dashboard",
-    type: "article",
-    duration: "4 min",
-    level: "debutant",
-    deepLink: "/dashboard/default",
-  },
-  {
-    slug: "dashboard-custom",
-    title: "Créer un dashboard personnalisé",
-    description: "Composer ton propre tableau avec les widgets qui comptent pour ton rôle.",
-    steps: [
-      'Cliquer sur "Nouveau dashboard" dans la sidebar',
-      "Choisir un nom, une icône et une couleur",
-      "Glisser-déposer les widgets disponibles",
-      "Le dashboard est sauvegardé localement et accessible depuis la sidebar",
-    ],
-    category: "dashboard",
-    type: "video",
-    duration: "6 min",
-    level: "intermediaire",
-    isNew: true,
-  },
-
-  // ─── Utilisateurs ───────────────────────────────────────────────────────────
-  {
-    slug: "users-create",
-    title: "Créer un utilisateur",
-    description: "Ajouter un compte avec mot de passe auto-généré et rôle initial.",
-    steps: [
-      'Cliquer "Nouvel utilisateur" en haut à droite',
-      "Email et rôle suffisent (le mot de passe est auto-généré si laissé vide)",
-      "Le mot de passe s'affiche UNE SEULE FOIS à la création — copie-le",
-      "Transmettre le mot de passe à l'utilisateur hors-bande (chat, email perso)",
-    ],
-    category: "users",
-    type: "article",
-    duration: "3 min",
-    level: "debutant",
-    deepLink: "/dashboard/admin-users",
-  },
-  {
-    slug: "users-moderation",
-    title: "Modérer un utilisateur (suspend / ban / mute)",
-    description: "Différences entre suspendre, bannir et rendre muet — quand utiliser quoi.",
-    steps: [
-      "Suspend : temporaire, l'utilisateur peut être réactivé",
-      "Ban : sévère, action explicite Débannir requise",
-      "Mute : peut se connecter mais ne peut plus poster",
-      "Toujours fournir une raison — elle est tracée dans l'audit log",
-    ],
-    category: "users",
-    type: "video",
-    duration: "7 min",
-    level: "intermediaire",
-    deepLink: "/dashboard/admin-users",
-  },
-  {
-    slug: "users-trash",
-    title: "Restaurer ou supprimer définitivement un utilisateur",
-    description: 'L\'onglet "Corbeille" liste les comptes soft-deletés — restauration ou hard-delete (irréversible).',
-    steps: [
-      'Basculer sur l\'onglet "Corbeille"',
-      'Restaurer remet le compte en "active"',
-      "Hard-delete supprime DÉFINITIVEMENT (et écrase les données liées)",
-      "Garder les comptes 30 jours en corbeille avant hard-delete par sécurité",
-    ],
-    category: "users",
-    type: "article",
-    duration: "4 min",
-    level: "avance",
-    deepLink: "/dashboard/admin-users",
-  },
-  {
-    slug: "users-reset-password",
-    title: "Réinitialiser le mot de passe d'un utilisateur",
-    description: "Génère un nouveau mot de passe côté serveur — affiché une fois, invalide les sessions actives.",
-    steps: [
-      "Ouvrir la fiche utilisateur → bouton Reset",
-      "Le nouveau mot de passe s'affiche une seule fois dans une modale",
-      "Toutes les sessions actives sont révoquées immédiatement",
-      "L'admin doit transmettre le mot de passe out-of-band",
-    ],
-    category: "users",
-    type: "article",
-    duration: "2 min",
-    level: "debutant",
-  },
-
-  // ─── Rôles & Permissions ────────────────────────────────────────────────────
-  {
-    slug: "roles-overview",
-    title: "Comprendre la matrice de permissions",
-    description: "41 modules × ~140 permissions — comment naviguer sans se perdre.",
-    steps: [
-      'Onglet "Matrice" pour la vue grille rôle × permission',
-      "Filtrer par module (Tableau de bord, IA, Communauté…)",
-      "Cliquer sur une cellule pour basculer la permission",
-      "Sauvegarder applique les changements en transaction",
-    ],
-    category: "roles",
+    category: "chat-ia",
     type: "video",
     duration: "8 min",
     level: "intermediaire",
-    deepLink: "/dashboard/admin-roles",
-  },
-  {
-    slug: "roles-create",
-    title: "Créer un rôle personnalisé",
-    description: "Définir un rôle avec un set précis de permissions, sans toucher aux rôles système.",
-    steps: [
-      'Cliquer "Nouveau rôle" en haut à droite',
-      "Nom + description + sélection des permissions par module",
-      "Les rôles système (admin, user) ne sont pas modifiables — duplique-les si besoin",
-      "Tester en assignant le rôle à un utilisateur de test avant de le pousser",
-    ],
-    category: "roles",
-    type: "article",
-    duration: "5 min",
-    level: "intermediaire",
-    deepLink: "/dashboard/admin-roles",
-  },
-  {
-    slug: "roles-audit",
-    title: "Lire les logs d'audit",
-    description: 'L\'onglet "Audit" retrace TOUTES les actions admin — filtres par catégorie, utilisateur, action.',
-    steps: [
-      "6 catégories : auth, user, role, permission, session, password",
-      'Chaque ligne = qui, quoi, quand, succès/échec',
-      "Le UserPicker permet de filtrer par utilisateur cible",
-      "Le code couleur signale la sensibilité (rouge = mot de passe, ambre = permission)",
-    ],
-    category: "roles",
-    type: "video",
-    duration: "6 min",
-    level: "avance",
-    deepLink: "/dashboard/admin-roles",
   },
 
-  // ─── Support ────────────────────────────────────────────────────────────────
+  // ─── Agents ─────────────────────────────────────────────────────────────────
   {
-    slug: "support-tickets",
-    title: "Traiter un ticket support",
-    description: "De la réception à la résolution, le workflow recommandé.",
+    slug: "configurer-vos-agents",
+    title: "Configurer vos agents",
+    description: "Créez des agents spécialisés et déléguez-leur vos tâches récurrentes en quelques clics.",
     steps: [
-      "Trier par priorité (urgent / haute / normale)",
-      "Assigner le ticket à un membre de l'équipe",
-      "Répondre depuis la fiche — l'utilisateur reçoit un email auto",
-      "Marquer comme résolu une fois le sujet clos",
+      "Choisir un template ou partir de zéro",
+      "Définir le rôle, la personnalité et les outils de l'agent",
+      "Ajouter des données de contexte (fichiers, URLs)",
+      "Tester puis activer l'agent — il devient disponible dans le Chat",
     ],
-    category: "support",
+    category: "agents",
+    type: "video",
+    duration: "7 min",
+    level: "intermediaire",
+  },
+
+  // ─── Automatisation ─────────────────────────────────────────────────────────
+  {
+    slug: "construire-premiere-automatisation",
+    title: "Construire votre première automatisation",
+    description: "De zéro à un workflow productif : déclencheurs, actions et conditions expliqués pas à pas.",
+    steps: [
+      "Choisir un déclencheur (nouvel email, formulaire reçu, horaire...)",
+      "Ajouter des actions (créer une tâche, envoyer un message, classer un fichier)",
+      "Insérer une condition pour brancher selon le contenu",
+      "Activer le workflow et surveiller son journal d'exécution",
+    ],
+    category: "automation",
+    type: "video",
+    duration: "10 min",
+    level: "debutant",
+  },
+
+  // ─── Gestionnaire de fichiers ───────────────────────────────────────────────
+  {
+    slug: "organiser-vos-fichiers",
+    title: "Organiser vos fichiers",
+    description: "Dossiers, partage et recherche rapide : tirez le meilleur du gestionnaire de fichiers.",
+    steps: [
+      "Créer une arborescence claire (par projet, par client, par type)",
+      "Partager un dossier avec un lien public ou privé",
+      "Rechercher par nom, type ou contenu (OCR sur les PDFs)",
+      "Utiliser les tags pour retrouver instantanément un fichier",
+    ],
+    category: "files",
     type: "article",
     duration: "5 min",
     level: "debutant",
-    deepLink: "/dashboard/admin-support",
   },
 
-  // ─── Boîte à idées ──────────────────────────────────────────────────────────
+  // ─── Images ─────────────────────────────────────────────────────────────────
   {
-    slug: "ideas-moderation",
-    title: "Modérer la boîte à idées",
-    description: "Approuver, fusionner, planifier ou rejeter les idées soumises par la communauté.",
+    slug: "generer-modifier-images",
+    title: "Générer et modifier des images",
+    description: "Du prompt parfait à la retouche IA, créez des visuels uniques en quelques secondes.",
     steps: [
-      'Statuts : nouvelle, en revue, planifiée, livrée, rejetée',
-      "Fusionner les doublons pour garder le compteur de votes propre",
-      'Lier une idée à une release dans le module "Roadmap"',
-      'Toujours commenter le rejet pour expliquer le "pourquoi"',
+      "Construire un prompt précis (sujet, style, composition, ambiance)",
+      "Choisir le ratio et le modèle adapté à ton usage",
+      "Retoucher l'image générée : inpainting, upscale, suppression d'arrière-plan",
+      "Exporter en haute définition pour print ou web",
     ],
-    category: "ideas",
+    category: "images",
+    type: "video",
+    duration: "9 min",
+    level: "intermediaire",
+  },
+
+  // ─── Email ──────────────────────────────────────────────────────────────────
+  {
+    slug: "automatiser-vos-emails",
+    title: "Automatiser vos emails",
+    description: "Créez des workflows pour répondre, classer et transférer vos emails automatiquement.",
+    steps: [
+      "Connecter ta boîte mail (Gmail, Outlook, IMAP)",
+      "Définir des règles : si l'email contient X → action Y",
+      "Brancher un agent IA pour rédiger les réponses standards",
+      "Garder un œil sur le rapport hebdomadaire de tes automatisations",
+    ],
+    category: "email",
+    type: "article",
+    duration: "6 min",
+    level: "intermediaire",
+  },
+
+  // ─── Transcription audio ────────────────────────────────────────────────────
+  {
+    slug: "transcrire-audio-en-texte",
+    title: "Transcrire un audio en texte",
+    description: "De la réunion à la note, convertissez vos enregistrements vocaux en texte structuré.",
+    steps: [
+      "Importer ou enregistrer directement un audio depuis l'app",
+      "Lancer la transcription (français, anglais, multilingue)",
+      "Identifier automatiquement les locuteurs",
+      "Générer un résumé et des points d'action en un clic",
+    ],
+    category: "audio",
+    type: "article",
+    duration: "4 min",
+    level: "debutant",
+  },
+
+  // ─── Notes ──────────────────────────────────────────────────────────────────
+  {
+    slug: "organiser-ses-notes",
+    title: "Organiser ses notes intelligemment",
+    description: "Bien plus qu'un bloc-notes : liens, tags et recherche IA pour retrouver tout instantanément.",
+    steps: [
+      "Créer une note avec titre, tags et dossier",
+      "Lier des notes entre elles (graphe de connaissance)",
+      "Demander à l'IA de résumer ou réécrire une note",
+      "Rechercher par mots-clés ou par sens (recherche sémantique)",
+    ],
+    category: "notes",
+    type: "video",
+    duration: "5 min",
+    level: "debutant",
+  },
+
+  // ─── Kanban ─────────────────────────────────────────────────────────────────
+  {
+    slug: "suivre-projets-kanban",
+    title: "Suivre vos projets avec Kanban",
+    description: "Visualisez l'avancement, glissez-déposez les tâches et gardez le contrôle sur vos priorités.",
+    steps: [
+      "Créer un tableau avec des colonnes adaptées (À faire, En cours, Terminé)",
+      "Ajouter des cartes avec assignés, échéances et étiquettes",
+      "Filtrer par personne, priorité ou date",
+      "Connecter le Kanban à un agent pour automatiser le tri",
+    ],
+    category: "kanban",
     type: "video",
     duration: "6 min",
     level: "intermediaire",
-    deepLink: "/dashboard/admin-ideas",
-    isNew: true,
+  },
+
+  // ─── Agenda ─────────────────────────────────────────────────────────────────
+  {
+    slug: "gerer-votre-agenda",
+    title: "Gérer votre agenda efficacement",
+    description: "Synchronisez vos calendriers et laissez l'IA proposer les meilleurs créneaux.",
+    steps: [
+      "Connecter Google Calendar, Outlook ou iCloud",
+      "Créer un événement avec invités et lien de visio",
+      "Demander à l'IA de trouver un créneau commun",
+      "Recevoir un récap quotidien ou hebdomadaire de tes RDV",
+    ],
+    category: "agenda",
+    type: "article",
+    duration: "4 min",
+    level: "debutant",
   },
 
   // ─── Communauté ─────────────────────────────────────────────────────────────
   {
-    slug: "community-moderation",
-    title: "Modérer la communauté",
-    description: "Détecter et gérer les contenus signalés, posts toxiques et spam.",
+    slug: "participer-communaute",
+    title: "Participer à la communauté",
+    description: "Posez vos questions, partagez vos workflows et apprenez auprès des autres utilisateurs Dalenda.",
     steps: [
-      "Vérifier la file de signalements 1× par jour minimum",
-      "Cacher un post (réversible) avant de bannir un utilisateur",
-      "Documenter chaque action dans le journal de modération",
-      "Escalader les cas légaux à l'équipe juridique",
+      "Présente-toi sur le canal #bienvenue",
+      "Pose une question dans la bonne thématique pour une réponse rapide",
+      "Partage un workflow utile — la communauté apprend de toi aussi",
+      "Suis les utilisateurs dont les contributions t'intéressent",
     ],
     category: "community",
-    type: "article",
-    duration: "7 min",
-    level: "intermediaire",
-    deepLink: "/dashboard/admin-community",
-  },
-
-  // ─── Codes promo ────────────────────────────────────────────────────────────
-  {
-    slug: "promos-create",
-    title: "Créer un code promo",
-    description: "Pourcentage, montant fixe ou crédit IA gratuit — choisir le bon levier.",
-    steps: [
-      "Type % : pour les campagnes de lancement / Black Friday",
-      "Type fixe : pour les remboursements ou compensations",
-      "Type crédits : pour offrir de l'usage IA sans toucher au prix",
-      "Limiter usage par utilisateur, validité, plafond global",
-    ],
-    category: "promos",
-    type: "article",
-    duration: "4 min",
-    level: "debutant",
-    deepLink: "/dashboard/promo-codes",
-  },
-
-  // ─── Crédits ────────────────────────────────────────────────────────────────
-  {
-    slug: "credits-grant",
-    title: "Octroyer des crédits IA",
-    description: "Compenser un incident ou récompenser un utilisateur — manuellement ou en bulk.",
-    steps: [
-      "Bulk : importer un CSV email + montant",
-      "Individuel : depuis la fiche utilisateur",
-      "Toujours indiquer une raison (audit) et une date d'expiration",
-      "Les crédits offerts sont consommés en priorité avant ceux du plan",
-    ],
-    category: "credits",
     type: "video",
-    duration: "5 min",
-    level: "intermediaire",
-    deepLink: "/dashboard/admin-credits",
-  },
-
-  // ─── Factures ───────────────────────────────────────────────────────────────
-  {
-    slug: "invoices-overview",
-    title: "Suivi des factures et impayés",
-    description: "Filtrer par statut, relancer un impayé, télécharger une facture PDF.",
-    steps: [
-      "Statuts : brouillon, envoyée, payée, en retard, annulée",
-      'Bouton "Relancer" pour les impayés (>7j de retard)',
-      "Téléchargement PDF / export CSV mensuel",
-      "Réémettre une facture après correction sans toucher l'originale",
-    ],
-    category: "invoices",
-    type: "article",
     duration: "5 min",
     level: "debutant",
-    deepLink: "/dashboard/admin-invoices",
   },
 
-  // ─── Plans ──────────────────────────────────────────────────────────────────
+  // ─── Boîte à idées ──────────────────────────────────────────────────────────
   {
-    slug: "plans-edit",
-    title: "Modifier un plan tarifaire",
-    description: "Tarifs, quotas IA, fonctionnalités incluses — avec versioning pour ne pas casser les abonnements actifs.",
+    slug: "soumettre-une-idee",
+    title: "Soumettre une idée à l'équipe Dalenda",
+    description: "Une fonctionnalité manque ? Décris-la dans la boîte à idées et vote pour celles qui comptent.",
     steps: [
-      "Toujours créer une nouvelle version du plan plutôt qu'éditer en place",
-      "Les abonnements actifs restent sur l'ancienne version jusqu'au renouvellement",
-      "Tester le checkout en mode bac-à-sable avant publication",
-      "Annoncer les changements 30 jours à l'avance par email",
+      "Vérifier si une idée similaire existe déjà — voter plutôt que dupliquer",
+      "Décrire le problème concret avant la solution rêvée",
+      "Suivre les statuts : nouvelle → en revue → planifiée → livrée",
+      "Recevoir une notif quand ton idée bouge de statut",
     ],
-    category: "plans",
-    type: "video",
-    duration: "9 min",
-    level: "avance",
-    deepLink: "/dashboard/admin-plans",
-  },
-
-  // ─── Abonnements ────────────────────────────────────────────────────────────
-  {
-    slug: "subscriptions-lifecycle",
-    title: "Cycle de vie d'un abonnement",
-    description: "Créer, suspendre, annuler, transférer — et gérer les rétrofacturations.",
-    steps: [
-      "Trial → Active → (Cancelled | Suspended | Past Due)",
-      "Le grace period est de 7 jours après échec de paiement",
-      "Annulation immédiate vs en fin de période — bien expliquer à l'utilisateur",
-      "Transférer un abonnement nécessite l'accord écrit des 2 parties",
-    ],
-    category: "subscriptions",
+    category: "ideas",
     type: "article",
-    duration: "6 min",
-    level: "intermediaire",
-    deepLink: "/dashboard/admin-subscriptions",
-  },
-
-  // ─── Automatisations ────────────────────────────────────────────────────────
-  {
-    slug: "automations-build",
-    title: "Construire une automatisation",
-    description: "Trigger → conditions → actions — workflow visuel pour automatiser les tâches répétitives.",
-    steps: [
-      "Triggers : nouvel utilisateur, événement de paiement, action sur un post…",
-      "Conditions : enchaîner des if/else avec des opérateurs JSON",
-      "Actions : envoyer email, créer ticket, modifier un user, appeler webhook",
-      "Activer en mode test (logs only) avant de la mettre en production",
-    ],
-    category: "automations",
-    type: "video",
-    duration: "10 min",
-    level: "avance",
-    deepLink: "/dashboard/admin-automations",
-  },
-
-  // ─── Stockage ───────────────────────────────────────────────────────────────
-  {
-    slug: "storage-quota",
-    title: "Gérer le stockage et les quotas",
-    description: "Identifier les workspaces gourmands, libérer de l'espace, ajuster les quotas par plan.",
-    steps: [
-      'Vue "Top consommateurs" pour repérer les outliers',
-      "Définir un quota par plan dans les Plans (différencier image/vidéo/document)",
-      "Notifier l'utilisateur à 80% / 95% du quota",
-      "Archivage automatique au-delà de 12 mois (configurable)",
-    ],
-    category: "storage",
-    type: "article",
-    duration: "5 min",
-    level: "intermediaire",
-    deepLink: "/dashboard/admin-storage",
-  },
-
-  // ─── LLM Manager ────────────────────────────────────────────────────────────
-  {
-    slug: "llm-models",
-    title: "Configurer les modèles LLM",
-    description: "Activer / désactiver des modèles, fixer les prix internes et les limites par plan.",
-    steps: [
-      "Lister les providers (OpenAI, Anthropic, Mistral…) et leurs modèles",
-      "Définir un prix interne (markup sur le prix provider)",
-      "Limiter par plan (ex: GPT-4 réservé aux Premium)",
-      "Surveiller la latence et le taux d'erreur par modèle",
-    ],
-    category: "llm",
-    type: "video",
-    duration: "8 min",
-    level: "avance",
-    deepLink: "/dashboard/llm-manager",
-  },
-
-  // ─── IA Agent ───────────────────────────────────────────────────────────────
-  {
-    slug: "ia-agent-templates",
-    title: "Templates d'agents IA",
-    description: "Créer des agents pré-configurés pour les utilisateurs — prompt, outils, garde-fous.",
-    steps: [
-      'Définir le rôle de l\'agent ("Assistant juridique", "Coach business")',
-      "Choisir le modèle, la température, le contexte max",
-      "Activer/désactiver les outils (recherche web, code, calcul)",
-      "Ajouter des garde-fous (pas de conseils médicaux, pas d'investissement)",
-    ],
-    category: "ia-agent",
-    type: "video",
-    duration: "9 min",
-    level: "avance",
-    deepLink: "/dashboard/ia-agent",
-  },
-
-  // ─── Formations ─────────────────────────────────────────────────────────────
-  {
-    slug: "formation-publish",
-    title: "Publier une formation",
-    description: "Organiser modules, vidéos et exercices en parcours pédagogique.",
-    steps: [
-      "Créer une formation (titre, description, niveau, instructeur)",
-      "Ajouter modules → leçons → ressources (vidéo, PDF, exercice)",
-      "Définir les prérequis pour bloquer/débloquer le contenu",
-      "Publier ou laisser en brouillon avec preview interne",
-    ],
-    category: "formation",
-    type: "article",
-    duration: "7 min",
-    level: "intermediaire",
-    deepLink: "/dashboard/admin-formation",
-  },
-
-  // ─── Paramètres ─────────────────────────────────────────────────────────────
-  {
-    slug: "settings-security",
-    title: "Renforcer la sécurité de la plateforme",
-    description: "2FA obligatoire, politique de mots de passe, IP allowlist pour les admins.",
-    steps: [
-      "Forcer 2FA pour tous les rôles admin (paramètre global)",
-      "Définir longueur min, caractères spéciaux, rotation des mots de passe",
-      "Allowlist d'IPs pour la console admin (réseau bureau / VPN)",
-      "Activer les alertes login depuis nouvelle IP / nouveau pays",
-    ],
-    category: "settings",
-    type: "video",
-    duration: "8 min",
-    level: "avance",
-    deepLink: "/dashboard/admin-settings",
+    duration: "3 min",
+    level: "debutant",
   },
 ];
