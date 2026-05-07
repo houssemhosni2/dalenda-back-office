@@ -1,33 +1,28 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
 import {
   SearchIcon,
-  FilterIcon,
-  EyeIcon,
-  TrashIcon,
-  EyeOffIcon,
   CheckCircleIcon,
-  FlagIcon,
-  MessageSquareIcon,
-  HeartIcon,
+  XCircleIcon,
+  EyeOffIcon,
+  TrashIcon,
   ImageIcon,
   FileTextIcon,
   VideoIcon,
-  MoreHorizontalIcon,
-  ChevronDownIcon,
-  UserIcon,
   ClockIcon,
-  XIcon,
-  AlertTriangleIcon,
+  AlertCircleIcon,
+  RefreshCwIcon,
+  Loader2Icon,
   ShieldCheckIcon,
-  ExternalLinkIcon,
+  ChevronDownIcon,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -36,476 +31,461 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { ConfirmModal } from "@/components/confirm-modal";
+import { PromptModal } from "@/components/prompt-modal";
+import {
+  listPosts,
+  approvePost,
+  rejectPost,
+  hidePost,
+  deletePost,
+  postStatusLabel,
+  postTypeLabel,
+  type CommunityPost,
+  type PostStatus,
+  type PostType,
+} from "@/lib/api/community/posts";
 
-// ─── Types ──────────────────────────────────────────────────────────────────
+// ─── Visual config ────────────────────────────────────────────────────────────
 
-type PostStatus = "published" | "hidden" | "flagged" | "approved";
-type PostType = "text" | "image" | "video";
-
-interface ModerationPost {
-  id: string;
-  author: { name: string; username: string; avatar: string; verified: boolean };
-  content: string;
-  type: PostType;
-  status: PostStatus;
-  community: string;
-  likes: number;
-  comments: number;
-  reports: number;
-  reportReasons: string[];
-  date: string;
-  image?: string;
-}
-
-// ─── Mock Data ──────────────────────────────────────────────────────────────
-
-const initialPosts: ModerationPost[] = [
-  {
-    id: "post-1",
-    author: { name: "crunchtech", username: "@crunchtech", avatar: "CT", verified: true },
-    content: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
-    type: "image",
-    status: "flagged",
-    community: "React Developers",
-    likes: 1243,
-    comments: 3,
-    reports: 3,
-    reportReasons: ["Spam", "Contenu trompeur", "Hors sujet"],
-    date: "Il y a 2h",
-  },
-  {
-    id: "post-2",
-    author: { name: "thoughts_daily", username: "@thoughts_daily", avatar: "TD", verified: false },
-    content: "Le succès n'est pas la clé du bonheur. Le bonheur est la clé du succès. Si vous aimez ce que vous faites, vous réussirez.",
-    type: "text",
-    status: "flagged",
-    community: "Career Advice",
-    likes: 892,
-    comments: 45,
-    reports: 2,
-    reportReasons: ["Harcèlement", "Contenu inapproprié"],
-    date: "Il y a 5h",
-  },
-  {
-    id: "post-3",
-    author: { name: "travel_vibes", username: "@travel_vibes", avatar: "TV", verified: true },
-    content: "Exploring the beautiful landscapes of Iceland! The Northern Lights were absolutely breathtaking.",
-    type: "video",
-    status: "published",
-    community: "Photography Club",
-    likes: 3421,
-    comments: 128,
-    reports: 0,
-    reportReasons: [],
-    date: "Il y a 1j",
-  },
-  {
-    id: "post-4",
-    author: { name: "dev_master", username: "@dev_master", avatar: "DM", verified: false },
-    content: "FREE MONEY! Click this link to get free crypto. No scam, 100% real. Limited time offer!!!",
-    type: "text",
-    status: "flagged",
-    community: "JavaScript Wizards",
-    likes: 12,
-    comments: 89,
-    reports: 8,
-    reportReasons: ["Spam", "Arnaque", "Spam", "Spam", "Contenu dangereux", "Spam", "Arnaque", "Spam"],
-    date: "Il y a 3h",
-  },
-  {
-    id: "post-5",
-    author: { name: "foodie_paradise", username: "@foodie_paradise", avatar: "FP", verified: false },
-    content: "Recette du jour : Pad Thai maison avec des crevettes fraîches. Un délice en 30 minutes !",
-    type: "image",
-    status: "published",
-    community: "Cooking Club",
-    likes: 2156,
-    comments: 67,
-    reports: 0,
-    reportReasons: [],
-    date: "Il y a 8h",
-  },
-  {
-    id: "post-6",
-    author: { name: "toxic_user99", username: "@toxic99", avatar: "TU", verified: false },
-    content: "Contenu offensant et irrespectueux envers les membres de la communauté. Propos haineux et discriminatoires.",
-    type: "text",
-    status: "flagged",
-    community: "UI/UX Design",
-    likes: 5,
-    comments: 34,
-    reports: 12,
-    reportReasons: ["Harcèlement", "Discours haineux", "Harcèlement", "Intimidation", "Contenu offensant", "Discours haineux", "Harcèlement", "Intimidation", "Contenu offensant", "Harcèlement", "Discours haineux", "Intimidation"],
-    date: "Il y a 1h",
-  },
-  {
-    id: "post-7",
-    author: { name: "sofia_dev", username: "@sofia_dev", avatar: "SD", verified: true },
-    content: "Nouveau tutoriel React 19 : Server Components expliqués simplement avec des exemples concrets.",
-    type: "text",
-    status: "approved",
-    community: "React Developers",
-    likes: 4521,
-    comments: 156,
-    reports: 0,
-    reportReasons: [],
-    date: "Il y a 12h",
-  },
-  {
-    id: "post-8",
-    author: { name: "mysterious_one", username: "@mysterious", avatar: "MO", verified: false },
-    content: "Vente de comptes premium à prix réduit. Contactez-moi en DM pour plus d'infos. 100% sûr.",
-    type: "text",
-    status: "flagged",
-    community: "Open Source",
-    likes: 8,
-    comments: 5,
-    reports: 5,
-    reportReasons: ["Spam", "Arnaque", "Contenu trompeur", "Activité suspecte", "Spam"],
-    date: "Il y a 30 min",
-  },
-];
-
-const statusConfig: Record<PostStatus, { label: string; color: string; bg: string; dot: string }> = {
-  published: { label: "Publié", color: "text-blue-600 dark:text-blue-400", bg: "bg-blue-50 dark:bg-blue-900/30", dot: "bg-blue-500" },
-  hidden: { label: "Masqué", color: "text-slate-600 dark:text-slate-400", bg: "bg-slate-50 dark:bg-slate-900/30", dot: "bg-slate-500" },
-  flagged: { label: "Signalé", color: "text-red-600 dark:text-red-400", bg: "bg-red-50 dark:bg-red-900/30", dot: "bg-red-500" },
-  approved: { label: "Approuvé", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-900/30", dot: "bg-emerald-500" },
+const STATUS_CONFIG: Record<PostStatus, { color: string; bg: string; icon: typeof ClockIcon }> = {
+  pending:  { color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-900/30", icon: ClockIcon },
+  approved: { color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-900/30", icon: CheckCircleIcon },
+  rejected: { color: "text-red-600 dark:text-red-400", bg: "bg-red-50 dark:bg-red-900/30", icon: XCircleIcon },
 };
 
-const typeIcons: Record<PostType, typeof ImageIcon> = {
-  text: FileTextIcon,
+const TYPE_ICON: Record<PostType, typeof ImageIcon> = {
   image: ImageIcon,
   video: VideoIcon,
+  text: FileTextIcon,
 };
+
+function timeAgo(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime();
+  if (ms < 0) return "À l'instant";
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return "À l'instant";
+  if (m < 60) return `Il y a ${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `Il y a ${h} h`;
+  const d = Math.floor(h / 24);
+  if (d < 7) return `Il y a ${d} j`;
+  return new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+}
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
+const PAGE_SIZE = 30;
+
 export function PostModeration() {
-  const [posts, setPosts] = useState(initialPosts);
+  const [posts, setPosts] = useState<CommunityPost[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | number | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [filterType, setFilterType] = useState<string>("all");
-  const [selectedPost, setSelectedPost] = useState<ModerationPost | null>(null);
+  const [statusFilter, setStatusFilter] = useState<PostStatus | "all">("all");
+  const [typeFilter, setTypeFilter] = useState<PostType | "all">("all");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const filtered = useMemo(() => {
-    let list = posts;
-    if (search) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.content.toLowerCase().includes(q) ||
-          p.author.name.toLowerCase().includes(q) ||
-          p.community.toLowerCase().includes(q)
-      );
+  // Confirmation + reason modals
+  const [deleteConfirm, setDeleteConfirm] = useState<CommunityPost | null>(null);
+  const [hideConfirm, setHideConfirm] = useState<CommunityPost | null>(null);
+  const [rejectPrompt, setRejectPrompt] = useState<CommunityPost | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    listPosts({ limit: PAGE_SIZE })
+      .then(page => {
+        if (cancelled) return;
+        setPosts(Array.isArray(page?.items) ? page.items : []);
+        setNextCursor(page?.next_cursor ?? null);
+        setHasMore(Boolean(page?.has_more));
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Erreur de chargement des posts");
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+
+    return () => { cancelled = true; };
+  }, [reloadKey]);
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore || nextCursor === null) return;
+    setLoadingMore(true);
+    try {
+      const page = await listPosts({ limit: PAGE_SIZE, cursor: nextCursor });
+      setPosts(prev => {
+        const seen = new Set(prev.map(p => p.uuid));
+        return [...prev, ...(page.items ?? []).filter(p => !seen.has(p.uuid))];
+      });
+      setNextCursor(page.next_cursor ?? null);
+      setHasMore(Boolean(page.has_more));
+    } catch (err) {
+      toast.error("Impossible de charger plus", {
+        description: err instanceof Error ? err.message : "Erreur inconnue",
+      });
+    } finally {
+      setLoadingMore(false);
     }
-    if (filterStatus !== "all") list = list.filter((p) => p.status === filterStatus);
-    if (filterType !== "all") list = list.filter((p) => p.type === filterType);
-    return list;
-  }, [posts, search, filterStatus, filterType]);
-
-  const handleAction = (postId: string, action: "approve" | "hide" | "delete") => {
-    setPosts((prev) =>
-      action === "delete"
-        ? prev.filter((p) => p.id !== postId)
-        : prev.map((p) =>
-            p.id === postId
-              ? { ...p, status: action === "approve" ? ("approved" as PostStatus) : ("hidden" as PostStatus) }
-              : p
-          )
-    );
-    setSelectedPost(null);
-    const labels = { approve: "approuvé", hide: "masqué", delete: "supprimé" };
-    toast.success(`Post ${labels[action]} avec succès`);
   };
 
-  const flaggedCount = posts.filter((p) => p.status === "flagged").length;
+  // Client-side filter — the public /posts endpoint doesn't expose status/type
+  // filters, so we paginate broadly and filter here.
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return posts.filter(p => {
+      if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (typeFilter !== "all" && p.type !== typeFilter) return false;
+      if (q) {
+        const haystack = `${p.caption ?? ""} ${p.text ?? ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [posts, search, statusFilter, typeFilter]);
+
+  // Status counts for the filter pills
+  const statusCounts = useMemo(() => {
+    const c: Record<PostStatus, number> = { pending: 0, approved: 0, rejected: 0 };
+    for (const p of posts) c[p.status]++;
+    return c;
+  }, [posts]);
+
+  const updateLocal = (id: string, patch: Partial<CommunityPost>) => {
+    setPosts(prev => prev.map(p => p.uuid === id ? { ...p, ...patch } : p));
+  };
+
+  const handleApprove = async (p: CommunityPost) => {
+    setBusyId(p.uuid);
+    try {
+      const updated = await approvePost(p.uuid);
+      updateLocal(p.uuid, updated);
+      toast.success("Post approuvé");
+    } catch (err) {
+      toast.error("Échec de l'approbation", { description: err instanceof Error ? err.message : "Erreur inconnue" });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRejectWithReason = async (p: CommunityPost, reason: string) => {
+    setBusyId(p.uuid);
+    try {
+      const updated = await rejectPost(p.uuid, reason || undefined);
+      updateLocal(p.uuid, updated);
+      toast.success("Post rejeté", { description: reason || undefined });
+      setRejectPrompt(null);
+    } catch (err) {
+      toast.error("Échec du rejet", { description: err instanceof Error ? err.message : "Erreur inconnue" });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleHideConfirm = async () => {
+    if (!hideConfirm) return;
+    const p = hideConfirm;
+    setBusyId(p.uuid);
+    try {
+      await hidePost(p.uuid);
+      updateLocal(p.uuid, { status: "rejected" });
+      toast.success("Post masqué");
+    } catch (err) {
+      toast.error("Échec du masquage", { description: err instanceof Error ? err.message : "Erreur inconnue" });
+    } finally {
+      setBusyId(null);
+      setHideConfirm(null);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteConfirm) return;
+    const p = deleteConfirm;
+    setBusyId(p.uuid);
+    try {
+      await deletePost(p.uuid);
+      setPosts(prev => prev.filter(x => x.uuid !== p.uuid));
+      toast.success("Post supprimé");
+    } catch (err) {
+      toast.error("Échec de la suppression", { description: err instanceof Error ? err.message : "Erreur inconnue" });
+    } finally {
+      setBusyId(null);
+      setDeleteConfirm(null);
+    }
+  };
+
+  // ─── Loading / error ───────────────────────────────────────────────────────
+  if (loading && posts.length === 0) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-16 rounded-xl" />
+        {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}
+      </div>
+    );
+  }
+
+  if (error && posts.length === 0) {
+    return (
+      <Card className="border-rose-500/30">
+        <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+          <AlertCircleIcon className="h-10 w-10 text-rose-500" />
+          <p className="text-sm font-medium">Impossible de charger les posts</p>
+          <p className="max-w-md text-xs text-muted-foreground">{error}</p>
+          <Button variant="outline" size="sm" onClick={() => setReloadKey(k => k + 1)} className="gap-2 mt-2">
+            <RefreshCwIcon className="h-3.5 w-3.5" />
+            Réessayer
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      {/* Alert banner for flagged */}
-      {flaggedCount > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900 dark:bg-red-950/30"
-        >
-          <AlertTriangleIcon className="h-5 w-5 text-red-500 shrink-0" />
-          <div className="flex-1">
-            <p className="text-sm font-medium text-red-700 dark:text-red-400">
-              {flaggedCount} post{flaggedCount > 1 ? "s" : ""} signalé{flaggedCount > 1 ? "s" : ""} en attente de modération
-            </p>
-            <p className="text-xs text-red-600/70 dark:text-red-400/70">Actions requises pour maintenir la qualité de la communauté</p>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            className="border-red-200 text-red-600 hover:bg-red-100 dark:border-red-800 dark:text-red-400"
-            onClick={() => setFilterStatus("flagged")}
-          >
-            Voir les signalés
-          </Button>
-        </motion.div>
-      )}
+      {/* Status pills (clickable filter) */}
+      <div className="flex flex-wrap gap-2">
+        {([
+          { id: "all" as const, label: "Tous", count: posts.length, tone: "" },
+          { id: "pending" as const, label: "En attente", count: statusCounts.pending, tone: "amber" },
+          { id: "approved" as const, label: "Approuvés", count: statusCounts.approved, tone: "emerald" },
+          { id: "rejected" as const, label: "Rejetés", count: statusCounts.rejected, tone: "rose" },
+        ]).map(opt => {
+          const active = statusFilter === opt.id;
+          return (
+            <button
+              key={opt.id}
+              onClick={() => setStatusFilter(opt.id)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "border-foreground bg-foreground text-background"
+                  : "bg-background hover:bg-muted/40"
+              }`}
+            >
+              {opt.label}
+              <span className={`rounded-full px-1.5 text-[10px] tabular-nums ${active ? "bg-background/20" : "bg-muted"}`}>
+                {opt.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Search & Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
+      {/* Filters row */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[240px] max-w-md">
           <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Rechercher par contenu, auteur, communauté..."
+            placeholder="Rechercher dans le contenu..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
           />
         </div>
-        <div className="flex gap-2">
-          <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger className="w-[140px]">
-              <SelectValue placeholder="Statut" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Tous les statuts</SelectItem>
-              <SelectItem value="flagged">Signalé</SelectItem>
-              <SelectItem value="published">Publié</SelectItem>
-              <SelectItem value="hidden">Masqué</SelectItem>
-              <SelectItem value="approved">Approuvé</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={filterType} onValueChange={setFilterType}>
-            <SelectTrigger className="w-[130px]">
-              <SelectValue placeholder="Type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Tous types</SelectItem>
-              <SelectItem value="text">Texte</SelectItem>
-              <SelectItem value="image">Image</SelectItem>
-              <SelectItem value="video">Vidéo</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as PostType | "all")}>
+          <SelectTrigger className="w-[140px]"><SelectValue placeholder="Type" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Tous types</SelectItem>
+            <SelectItem value="text">Texte</SelectItem>
+            <SelectItem value="image">Image</SelectItem>
+            <SelectItem value="video">Vidéo</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button variant="ghost" size="sm" onClick={() => setReloadKey(k => k + 1)} className="ml-auto gap-1.5">
+          <RefreshCwIcon className="h-3.5 w-3.5" />
+          Actualiser
+        </Button>
       </div>
 
-      {/* Results count */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {filtered.length} post{filtered.length !== 1 ? "s" : ""} trouvé{filtered.length !== 1 ? "s" : ""}
-        </p>
-        {filterStatus !== "all" && (
-          <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setFilterStatus("all"); setFilterType("all"); setSearch(""); }}>
-            <XIcon className="h-3 w-3 mr-1" /> Réinitialiser les filtres
-          </Button>
-        )}
-      </div>
+      {/* Posts list */}
+      <div className="space-y-3">
+        {filtered.map((post, i) => {
+          const status = STATUS_CONFIG[post.status];
+          const StatusIcon = status.icon;
+          const TypeIcon = TYPE_ICON[post.type];
+          const isBusy = busyId === post.uuid;
+          const content = post.caption || post.text || "(Pas de contenu textuel)";
 
-      {/* Posts Table */}
-      <Card className="border-0 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b bg-muted/30">
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Auteur</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contenu</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Type</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Communauté</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Statut</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">Signalements</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">Engagement</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {filtered.map((post, i) => {
-                const status = statusConfig[post.status];
-                const TypeIcon = typeIcons[post.type];
-                return (
-                  <motion.tr
-                    key={post.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: i * 0.03 }}
-                    className={`hover:bg-muted/20 transition-colors cursor-pointer ${post.status === "flagged" ? "bg-red-50/50 dark:bg-red-950/10" : ""}`}
-                    onClick={() => setSelectedPost(post)}
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-slate-100 to-slate-200 text-xs font-bold dark:from-slate-800 dark:to-slate-700">
-                          {post.author.avatar}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1">
-                            <span className="text-sm font-medium">{post.author.name}</span>
-                            {post.author.verified && <ShieldCheckIcon className="h-3.5 w-3.5 text-blue-500" />}
-                          </div>
-                          <span className="text-[11px] text-muted-foreground">{post.author.username}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 max-w-[250px]">
-                      <p className="text-sm truncate">{post.content}</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">{post.date}</p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <TypeIcon className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span className="text-xs capitalize text-muted-foreground">{post.type}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant="outline" className="text-[11px]">{post.community}</Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${status.bg} ${status.color}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-                        {status.label}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      {post.reports > 0 ? (
-                        <Badge variant="destructive" className="text-[11px]">
-                          <FlagIcon className="h-3 w-3 mr-1" />
-                          {post.reports}
-                        </Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-center gap-3 text-muted-foreground">
-                        <span className="flex items-center gap-1 text-xs"><HeartIcon className="h-3 w-3" />{post.likes}</span>
-                        <span className="flex items-center gap-1 text-xs"><MessageSquareIcon className="h-3 w-3" />{post.comments}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" onClick={() => handleAction(post.id, "approve")} title="Approuver">
-                          <CheckCircleIcon className="h-4 w-4" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => handleAction(post.id, "hide")} title="Masquer">
-                          <EyeOffIcon className="h-4 w-4" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => handleAction(post.id, "delete")} title="Supprimer">
-                          <TrashIcon className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </td>
-                  </motion.tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {/* Post Detail Modal */}
-      <AnimatePresence>
-        {selectedPost && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-            onClick={() => setSelectedPost(null)}
-          >
+          return (
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="w-full max-w-lg rounded-2xl bg-background border shadow-2xl overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
+              key={post.uuid}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.03 }}
             >
-              {/* Header */}
-              <div className="flex items-center justify-between border-b px-5 py-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-slate-100 to-slate-200 font-bold text-sm dark:from-slate-800 dark:to-slate-700">
-                    {selectedPost.author.avatar}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold">{selectedPost.author.name}</span>
-                      {selectedPost.author.verified && <ShieldCheckIcon className="h-4 w-4 text-blue-500" />}
+              <Card className="border-0 shadow-sm overflow-hidden">
+                <CardContent className="p-4 space-y-3">
+                  {/* Header row */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge variant="outline" className="gap-1 capitalize">
+                        <TypeIcon className="h-3 w-3" />
+                        {postTypeLabel(post.type)}
+                      </Badge>
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${status.bg} ${status.color}`}>
+                        <StatusIcon className="h-3 w-3" />
+                        {postStatusLabel(post.status)}
+                      </span>
+                      {post.community_id && (
+                        <Badge variant="outline" className="text-[10px]">
+                          Communauté #{post.community_id}
+                        </Badge>
+                      )}
+                      {(post.report_count ?? 0) > 0 && (
+                        <Badge className="gap-1 bg-red-500/10 text-red-600 border-red-500/30 text-[10px]">
+                          {post.report_count} signalement{post.report_count! > 1 ? "s" : ""}
+                        </Badge>
+                      )}
                     </div>
-                    <span className="text-xs text-muted-foreground">{selectedPost.author.username} · {selectedPost.date}</span>
+                    <span className="text-[11px] text-muted-foreground shrink-0">{timeAgo(post.created_at)}</span>
                   </div>
-                </div>
-                <Button size="icon" variant="ghost" onClick={() => setSelectedPost(null)}>
-                  <XIcon className="h-4 w-4" />
-                </Button>
-              </div>
 
-              {/* Content */}
-              <div className="px-5 py-4 space-y-4">
-                <p className="text-sm leading-relaxed">{selectedPost.content}</p>
-
-                <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                  <span className="flex items-center gap-1"><HeartIcon className="h-4 w-4" /> {selectedPost.likes}</span>
-                  <span className="flex items-center gap-1"><MessageSquareIcon className="h-4 w-4" /> {selectedPost.comments}</span>
-                  <span className="flex items-center gap-1"><EyeIcon className="h-4 w-4" /> {selectedPost.likes * 3}</span>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="outline">{selectedPost.community}</Badge>
-                  <Badge variant="outline" className="capitalize">{selectedPost.type}</Badge>
-                  <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${statusConfig[selectedPost.status].bg} ${statusConfig[selectedPost.status].color}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${statusConfig[selectedPost.status].dot}`} />
-                    {statusConfig[selectedPost.status].label}
-                  </div>
-                </div>
-
-                {/* Reports detail */}
-                {selectedPost.reports > 0 && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/30">
-                    <div className="flex items-center gap-2 mb-2">
-                      <FlagIcon className="h-4 w-4 text-red-500" />
-                      <span className="text-sm font-semibold text-red-700 dark:text-red-400">{selectedPost.reports} signalement{selectedPost.reports > 1 ? "s" : ""}</span>
+                  {/* Author + content */}
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-purple-600 text-white text-xs font-bold">
+                      U
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[...new Set(selectedPost.reportReasons)].map((reason) => {
-                        const count = selectedPost.reportReasons.filter((r) => r === reason).length;
-                        return (
-                          <Badge key={reason} variant="outline" className="border-red-200 text-red-600 bg-red-100/50 dark:border-red-800 dark:text-red-400 dark:bg-red-900/30 text-[11px]">
-                            {reason} {count > 1 && `(${count})`}
-                          </Badge>
-                        );
-                      })}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs text-muted-foreground">Auteur #{post.user_id}</p>
+                      <p className="text-sm mt-1 leading-relaxed line-clamp-3">{content}</p>
                     </div>
                   </div>
-                )}
-              </div>
 
-              {/* Actions */}
-              <div className="flex items-center justify-end gap-2 border-t px-5 py-4">
-                <Button variant="outline" size="sm" onClick={() => setSelectedPost(null)}>
-                  Fermer
-                </Button>
-                <Button size="sm" variant="outline" className="text-amber-600 border-amber-200 hover:bg-amber-50" onClick={() => handleAction(selectedPost.id, "hide")}>
-                  <EyeOffIcon className="h-4 w-4 mr-1.5" />
-                  Masquer
-                </Button>
-                <Button size="sm" variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => handleAction(selectedPost.id, "delete")}>
-                  <TrashIcon className="h-4 w-4 mr-1.5" />
-                  Supprimer
-                </Button>
-                <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => handleAction(selectedPost.id, "approve")}>
-                  <CheckCircleIcon className="h-4 w-4 mr-1.5" />
-                  Approuver
-                </Button>
-              </div>
+                  {/* Actions */}
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
+                    {post.status !== "approved" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs text-emerald-600 border-emerald-200 hover:bg-emerald-50 dark:border-emerald-800 dark:hover:bg-emerald-950/30"
+                        onClick={() => handleApprove(post)}
+                        disabled={isBusy}
+                      >
+                        {isBusy ? <Loader2Icon className="h-3.5 w-3.5 mr-1 animate-spin" /> : <CheckCircleIcon className="h-3.5 w-3.5 mr-1" />}
+                        Approuver
+                      </Button>
+                    )}
+                    {post.status !== "rejected" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={() => setRejectPrompt(post)}
+                        disabled={isBusy}
+                      >
+                        <XCircleIcon className="h-3.5 w-3.5 mr-1" />
+                        Rejeter
+                      </Button>
+                    )}
+                    {post.status === "approved" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs text-amber-600 border-amber-200 hover:bg-amber-50 dark:border-amber-800 dark:hover:bg-amber-950/30"
+                        onClick={() => setHideConfirm(post)}
+                        disabled={isBusy}
+                      >
+                        <EyeOffIcon className="h-3.5 w-3.5 mr-1" />
+                        Masquer
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 ml-auto"
+                      onClick={() => setDeleteConfirm(post)}
+                      disabled={isBusy}
+                    >
+                      <TrashIcon className="h-3.5 w-3.5 mr-1" />
+                      Supprimer
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          );
+        })}
 
-      {/* Empty state */}
-      {filtered.length === 0 && (
-        <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed py-16 text-center">
-          <MessageSquareIcon className="h-10 w-10 text-muted-foreground/30 mb-3" />
-          <p className="text-sm text-muted-foreground">Aucun post trouvé avec ces filtres.</p>
-          <Button variant="ghost" size="sm" className="mt-2" onClick={() => { setSearch(""); setFilterStatus("all"); setFilterType("all"); }}>
-            Réinitialiser
+        {!loading && filtered.length === 0 && (
+          <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed py-16 text-center">
+            <ShieldCheckIcon className="h-10 w-10 text-emerald-500/30 mb-3" />
+            <p className="text-sm font-medium">
+              {posts.length === 0 ? "Aucun post à modérer" : "Aucun post ne correspond aux filtres"}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {posts.length === 0 ? "Tout est sous contrôle !" : "Essaie d'élargir les filtres ou la recherche"}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Pagination */}
+      {hasMore && (
+        <div className="flex justify-center pt-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadMore}
+            disabled={loadingMore}
+            className="gap-2"
+          >
+            {loadingMore ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <ChevronDownIcon className="h-3.5 w-3.5" />}
+            Charger plus
           </Button>
         </div>
       )}
+
+      {/* Confirm + Prompt modals */}
+      <ConfirmModal
+        open={!!deleteConfirm}
+        tone="rose"
+        title="Supprimer définitivement ce post ?"
+        body={
+          <>
+            Cette action est <strong>irréversible</strong>. Le post et tous ses commentaires seront perdus.
+            <br />
+            <span className="text-[11px] text-muted-foreground">Préfère &quot;Masquer&quot; si tu veux pouvoir restaurer plus tard.</span>
+          </>
+        }
+        confirmLabel="Supprimer"
+        confirming={!!deleteConfirm && busyId === deleteConfirm.uuid}
+        onConfirm={handleDeleteConfirm}
+        onClose={() => setDeleteConfirm(null)}
+      />
+
+      <ConfirmModal
+        open={!!hideConfirm}
+        tone="amber"
+        title="Masquer ce post ?"
+        body={
+          <>
+            Le post sera <strong>caché côté client</strong> mais conservé dans la base. Tu peux le restaurer plus tard depuis la modération.
+          </>
+        }
+        confirmLabel="Masquer"
+        confirming={!!hideConfirm && busyId === hideConfirm.uuid}
+        onConfirm={handleHideConfirm}
+        onClose={() => setHideConfirm(null)}
+      />
+
+      <PromptModal
+        open={!!rejectPrompt}
+        title="Rejeter ce post"
+        description="Indique la raison — l'auteur peut être notifié et ça reste dans l'audit."
+        inputLabel="Raison du rejet"
+        placeholder="Ex: hors-sujet, contenu de mauvaise qualité, doublon…"
+        tone="violet"
+        confirmLabel="Rejeter"
+        submitting={!!rejectPrompt && busyId === rejectPrompt.uuid}
+        onSubmit={(reason) => { if (rejectPrompt) void handleRejectWithReason(rejectPrompt, reason); }}
+        onClose={() => setRejectPrompt(null)}
+      />
     </div>
   );
 }

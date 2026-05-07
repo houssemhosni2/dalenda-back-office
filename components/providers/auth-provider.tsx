@@ -155,7 +155,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Refresh token
+  // Refresh token. Soft-fail behaviour: if anything goes wrong we return null
+  // and let the caller decide — the auto-refresh interval will retry on its
+  // next tick. Use console.warn (not error) for transient HTTP/network
+  // failures so they don't trigger the Next.js dev error overlay; these are
+  // expected when the backend is restarting or unreachable, not bugs.
   const refresh = useCallback(async (refreshToken: string): Promise<AuthData | null> => {
     try {
       const res = await fetch(`${API_BASE}/auth/refresh`, {
@@ -163,14 +167,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         headers: { "Content-Type": "application/json", "accept": "application/json" },
         body: JSON.stringify({ refresh_token: refreshToken }),
       });
-      if (!res.ok) { console.error("Refresh failed:", res.status); return null; }
+      if (!res.ok) {
+        // 5xx = backend unhealthy → transient, will retry. 401/403 = the
+        // refresh token itself is bad → user will be logged out on next call.
+        console.warn(`Token refresh: HTTP ${res.status}`);
+        return null;
+      }
       const json = await res.json();
-      if (json.code !== 200) { console.error("Refresh error:", json.message); return null; }
+      if (json.code !== 200) { console.warn("Token refresh: server returned", json.message); return null; }
       // Preserve the user block — refresh endpoint only returns tokens, not user.
       // Fall back to storage in case React state was wiped but storage survived.
       const prevUser = authData?.user ?? loadFromStorage()?.user;
       if (!prevUser) {
-        console.error("Refresh: no user context available — cannot hydrate session");
+        console.warn("Token refresh: no user context available — skipping");
         return null;
       }
       const data: AuthData = {
@@ -183,7 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthData(data);
       return data;
     } catch (e) {
-      console.error("Refresh exception:", e);
+      console.warn("Token refresh: network error", e);
       return null;
     }
   }, [authData]);

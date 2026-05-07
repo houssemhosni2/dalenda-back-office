@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   PlusIcon,
@@ -8,165 +8,199 @@ import {
   SearchIcon,
   ShieldAlertIcon,
   XIcon,
-  AlertTriangleIcon,
-  FilterIcon,
   ToggleLeftIcon,
   ToggleRightIcon,
-  ZapIcon,
-  MessageSquareIcon,
   HashIcon,
+  ZapIcon,
+  AlertCircleIcon,
+  RefreshCwIcon,
+  Loader2Icon,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import {
+  listBannedWords,
+  createBannedWord,
+  updateBannedWord,
+  deleteBannedWord,
+  getBannedWordsStats,
+  categoryLabel,
+  actionLabel,
+  type BannedWord,
+  type BannedWordCategory,
+  type BannedWordAction,
+  type BannedWordsStats,
+} from "@/lib/api/community/banned-words";
 
-// ─── Types ──────────────────────────────────────────────────────────────────
+// ─── Visual config ────────────────────────────────────────────────────────────
 
-type FilterAction = "block" | "flag" | "replace";
-
-interface BannedWord {
-  id: string;
-  word: string;
-  category: string;
-  action: FilterAction;
-  enabled: boolean;
-  matchCount: number;
-  addedBy: string;
-  addedAt: string;
-}
-
-interface ContentFilter {
-  id: string;
-  name: string;
-  description: string;
-  type: "auto" | "manual";
-  enabled: boolean;
-  triggers: number;
-  icon: typeof ShieldAlertIcon;
-  color: string;
-  bg: string;
-}
-
-// ─── Mock Data ──────────────────────────────────────────────────────────────
-
-const initialWords: BannedWord[] = [
-  { id: "w-1", word: "scam", category: "Spam", action: "block", enabled: true, matchCount: 45, addedBy: "admin", addedAt: "2025-12-10" },
-  { id: "w-2", word: "free money", category: "Spam", action: "block", enabled: true, matchCount: 32, addedBy: "admin", addedAt: "2025-12-15" },
-  { id: "w-3", word: "click here", category: "Spam", action: "flag", enabled: true, matchCount: 78, addedBy: "admin", addedAt: "2026-01-05" },
-  { id: "w-4", word: "crypto giveaway", category: "Arnaque", action: "block", enabled: true, matchCount: 23, addedBy: "admin", addedAt: "2026-01-12" },
-  { id: "w-5", word: "insulte1", category: "Haine", action: "block", enabled: true, matchCount: 12, addedBy: "admin", addedAt: "2026-02-01" },
-  { id: "w-6", word: "fake news", category: "Désinformation", action: "flag", enabled: false, matchCount: 56, addedBy: "admin", addedAt: "2026-01-20" },
-  { id: "w-7", word: "buy followers", category: "Spam", action: "block", enabled: true, matchCount: 19, addedBy: "admin", addedAt: "2026-02-10" },
-  { id: "w-8", word: "dm me for deals", category: "Arnaque", action: "block", enabled: true, matchCount: 27, addedBy: "admin", addedAt: "2026-02-15" },
-  { id: "w-9", word: "insulte2", category: "Haine", action: "replace", enabled: true, matchCount: 8, addedBy: "admin", addedAt: "2026-03-01" },
-];
-
-const contentFilters: ContentFilter[] = [
-  { id: "f-1", name: "Détection de spam", description: "Filtre automatique basé sur l'IA pour détecter les messages de spam et publicités non sollicitées", type: "auto", enabled: true, triggers: 156, icon: ShieldAlertIcon, color: "text-red-500", bg: "bg-red-50 dark:bg-red-950/40" },
-  { id: "f-2", name: "Contenu explicite", description: "Détection automatique d'images et textes à contenu explicite ou NSFW", type: "auto", enabled: true, triggers: 23, icon: AlertTriangleIcon, color: "text-orange-500", bg: "bg-orange-50 dark:bg-orange-950/40" },
-  { id: "f-3", name: "Liens suspects", description: "Vérification automatique des URLs partagées contre les bases de données de phishing", type: "auto", enabled: true, triggers: 89, icon: ZapIcon, color: "text-amber-500", bg: "bg-amber-50 dark:bg-amber-950/40" },
-  { id: "f-4", name: "Flood / Répétition", description: "Limite les messages répétitifs et le flood dans les commentaires", type: "auto", enabled: false, triggers: 34, icon: MessageSquareIcon, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-950/40" },
-  { id: "f-5", name: "Hashtags abusifs", description: "Détecte l'utilisation excessive de hashtags non pertinents (>10 par post)", type: "auto", enabled: true, triggers: 67, icon: HashIcon, color: "text-violet-500", bg: "bg-violet-50 dark:bg-violet-950/40" },
-];
-
-const actionConfig: Record<FilterAction, { label: string; color: string; bg: string }> = {
-  block: { label: "Bloquer", color: "text-red-600", bg: "bg-red-50 dark:bg-red-900/30" },
-  flag: { label: "Signaler", color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-900/30" },
-  replace: { label: "Remplacer", color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/30" },
+const ACTION_CONFIG: Record<BannedWordAction, { color: string; bg: string }> = {
+  block:   { color: "text-red-600 dark:text-red-400", bg: "bg-red-50 dark:bg-red-900/30" },
+  flag:    { color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-900/30" },
+  replace: { color: "text-blue-600 dark:text-blue-400", bg: "bg-blue-50 dark:bg-blue-900/30" },
 };
 
-const categories = ["Spam", "Arnaque", "Haine", "Désinformation", "Violence", "Autre"];
+const CATEGORIES: BannedWordCategory[] = ["spam", "hate", "scam", "misinformation", "other"];
+const ACTIONS: BannedWordAction[] = ["block", "flag", "replace"];
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function BannedWordsManager() {
-  const [words, setWords] = useState(initialWords);
-  const [filters, setFilters] = useState(contentFilters);
+  const [words, setWords] = useState<BannedWord[]>([]);
+  const [stats, setStats] = useState<BannedWordsStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [newWord, setNewWord] = useState("");
-  const [newCategory, setNewCategory] = useState("Spam");
-  const [newAction, setNewAction] = useState<FilterAction>("block");
+  const [newCategory, setNewCategory] = useState<BannedWordCategory>("spam");
+  const [newAction, setNewAction] = useState<BannedWordAction>("block");
+  const [savingNew, setSavingNew] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const filtered = words.filter((w) =>
-    w.word.toLowerCase().includes(search.toLowerCase()) ||
-    w.category.toLowerCase().includes(search.toLowerCase())
-  );
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
 
-  const handleAdd = () => {
-    if (!newWord.trim()) { toast.error("Le mot est requis"); return; }
-    if (words.some((w) => w.word.toLowerCase() === newWord.toLowerCase())) { toast.error("Ce mot existe déjà"); return; }
-    const newItem: BannedWord = {
-      id: `w-${Date.now()}`,
-      word: newWord.toLowerCase().trim(),
-      category: newCategory,
-      action: newAction,
-      enabled: true,
-      matchCount: 0,
-      addedBy: "admin",
-      addedAt: new Date().toISOString().split("T")[0],
-    };
-    setWords((prev) => [newItem, ...prev]);
-    setNewWord("");
-    setShowAdd(false);
-    toast.success("Mot interdit ajouté");
+    Promise.all([
+      listBannedWords(),
+      getBannedWordsStats().catch((err) => {
+        console.warn("Filter stats unavailable:", err);
+        return null;
+      }),
+    ])
+      .then(([list, st]) => {
+        if (cancelled) return;
+        setWords(Array.isArray(list) ? list : []);
+        setStats(st);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Erreur de chargement des mots filtrés");
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+
+    return () => { cancelled = true; };
+  }, [reloadKey]);
+
+  const filtered = words.filter((w) => {
+    if (!search.trim()) return true;
+    const q = search.trim().toLowerCase();
+    return w.word.toLowerCase().includes(q) || categoryLabel(w.category).toLowerCase().includes(q);
+  });
+
+  const handleAdd = async () => {
+    const trimmed = newWord.trim().toLowerCase();
+    if (!trimmed) { toast.error("Le mot est requis"); return; }
+    if (words.some((w) => w.word.toLowerCase() === trimmed)) {
+      toast.error("Ce mot existe déjà");
+      return;
+    }
+    setSavingNew(true);
+    try {
+      const created = await createBannedWord({ word: trimmed, category: newCategory, action: newAction });
+      setWords((prev) => [created, ...prev]);
+      setNewWord("");
+      setShowAdd(false);
+      toast.success("Mot interdit ajouté");
+    } catch (err) {
+      toast.error("Échec de l'ajout", {
+        description: err instanceof Error ? err.message : "Erreur inconnue",
+      });
+    } finally {
+      setSavingNew(false);
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setWords((prev) => prev.filter((w) => w.id !== id));
-    toast.success("Mot supprimé");
+  const handleDelete = async (w: BannedWord) => {
+    setBusyId(w.uuid);
+    try {
+      await deleteBannedWord(w.uuid);
+      setWords((prev) => prev.filter((x) => x.uuid !== w.uuid));
+      toast.success("Mot supprimé");
+    } catch (err) {
+      toast.error("Échec de la suppression", {
+        description: err instanceof Error ? err.message : "Erreur inconnue",
+      });
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleToggleWord = (id: string) => {
-    setWords((prev) => prev.map((w) => w.id === id ? { ...w, enabled: !w.enabled } : w));
+  const handleToggleActive = async (w: BannedWord) => {
+    setBusyId(w.uuid);
+    const next = !w.is_active;
+    // Optimistic update — feels instant.
+    setWords((prev) => prev.map((x) => x.uuid === w.uuid ? { ...x, is_active: next } : x));
+    try {
+      await updateBannedWord(w.uuid, { is_active: next });
+    } catch (err) {
+      // Roll back on failure.
+      setWords((prev) => prev.map((x) => x.uuid === w.uuid ? { ...x, is_active: w.is_active } : x));
+      toast.error("Échec de la mise à jour", {
+        description: err instanceof Error ? err.message : "Erreur inconnue",
+      });
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleToggleFilter = (id: string) => {
-    setFilters((prev) => prev.map((f) => f.id === id ? { ...f, enabled: !f.enabled } : f));
-    toast.success("Filtre mis à jour");
-  };
+  // ─── Render states ─────────────────────────────────────────────────────────
+  if (loading && words.length === 0) {
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}
+        </div>
+        <Skeleton className="h-64 rounded-xl" />
+      </div>
+    );
+  }
+
+  if (error && words.length === 0) {
+    return (
+      <Card className="border-rose-500/30">
+        <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+          <AlertCircleIcon className="h-10 w-10 text-rose-500" />
+          <p className="text-sm font-medium">Impossible de charger les mots filtrés</p>
+          <p className="max-w-md text-xs text-muted-foreground">{error}</p>
+          <Button variant="outline" size="sm" onClick={() => setReloadKey(k => k + 1)} className="gap-2 mt-2">
+            <RefreshCwIcon className="h-3.5 w-3.5" />
+            Réessayer
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      {/* Auto Filters Section */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <ZapIcon className="h-4 w-4 text-amber-500" />
-          <h3 className="text-sm font-semibold">Filtres automatiques</h3>
-          <Badge variant="outline" className="text-[10px]">Propulsé par IA</Badge>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filters.map((filter, i) => (
-            <motion.div key={filter.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}>
-              <Card className={`border-0 shadow-sm hover:shadow-md transition-all ${!filter.enabled ? "opacity-60" : ""}`}>
-                <CardContent className="p-4 space-y-3">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${filter.bg}`}>
-                        <filter.icon className={`h-4 w-4 ${filter.color}`} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold">{filter.name}</p>
-                        <Badge variant="outline" className="text-[9px] mt-0.5">{filter.triggers} détections</Badge>
-                      </div>
-                    </div>
-                    <button onClick={() => handleToggleFilter(filter.id)} className="shrink-0">
-                      {filter.enabled ? (
-                        <ToggleRightIcon className="h-6 w-6 text-emerald-500" />
-                      ) : (
-                        <ToggleLeftIcon className="h-6 w-6 text-muted-foreground" />
-                      )}
-                    </button>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">{filter.description}</p>
-                </CardContent>
-              </Card>
-            </motion.div>
-          ))}
-        </div>
+      {/* Stats cards */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <StatCard
+          icon={ShieldAlertIcon}
+          label="Mots filtrés"
+          value={stats?.banned_words_count ?? words.length}
+          tone="rose"
+        />
+        <StatCard
+          icon={ZapIcon}
+          label="Détections totales"
+          value={stats?.total_detections ?? 0}
+          tone="amber"
+        />
+        <StatCard
+          icon={HashIcon}
+          label="Violations hashtags"
+          value={stats?.hashtag_violations ?? 0}
+          tone="violet"
+        />
       </div>
 
       {/* Banned Words Section */}
@@ -185,7 +219,12 @@ export function BannedWordsManager() {
         {/* Search */}
         <div className="relative max-w-sm">
           <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Rechercher un mot..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+          <Input
+            placeholder="Rechercher un mot..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
         </div>
 
         {/* Add inline */}
@@ -196,28 +235,51 @@ export function BannedWordsManager() {
                 <CardContent className="p-4">
                   <div className="flex items-end gap-3 flex-wrap">
                     <div className="flex-1 min-w-[200px]">
-                      <label className="text-xs font-medium mb-1 block">Mot / Expression</label>
-                      <Input value={newWord} onChange={(e) => setNewWord(e.target.value)} placeholder="Ex: scam, arnaque..." onKeyDown={(e) => e.key === "Enter" && handleAdd()} />
+                      <label className="text-xs font-medium mb-1 block">Mot / Expression *</label>
+                      <Input
+                        value={newWord}
+                        onChange={(e) => setNewWord(e.target.value)}
+                        placeholder="Ex: scam, arnaque…"
+                        onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+                        autoFocus
+                      />
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">Catégorie</label>
-                      <select value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
-                        {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                      <select
+                        value={newCategory}
+                        onChange={(e) => setNewCategory(e.target.value as BannedWordCategory)}
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                      >
+                        {CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
                       </select>
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">Action</label>
                       <div className="flex gap-1">
-                        {(["block", "flag", "replace"] as FilterAction[]).map((a) => (
-                          <button key={a} onClick={() => setNewAction(a)} className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${newAction === a ? `${actionConfig[a].bg} ${actionConfig[a].color}` : "bg-muted/30 text-muted-foreground hover:bg-muted/50"}`}>
-                            {actionConfig[a].label}
+                        {ACTIONS.map((a) => (
+                          <button
+                            key={a}
+                            onClick={() => setNewAction(a)}
+                            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                              newAction === a
+                                ? `${ACTION_CONFIG[a].bg} ${ACTION_CONFIG[a].color}`
+                                : "bg-muted/30 text-muted-foreground hover:bg-muted/50"
+                            }`}
+                          >
+                            {actionLabel(a)}
                           </button>
                         ))}
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <Button size="sm" onClick={handleAdd}>Ajouter</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setShowAdd(false)}><XIcon className="h-4 w-4" /></Button>
+                      <Button size="sm" onClick={handleAdd} disabled={savingNew} className="gap-1.5">
+                        {savingNew && <Loader2Icon className="h-3.5 w-3.5 animate-spin" />}
+                        Ajouter
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setShowAdd(false)} disabled={savingNew}>
+                        <XIcon className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
                 </CardContent>
@@ -242,43 +304,97 @@ export function BannedWordsManager() {
               </thead>
               <tbody className="divide-y">
                 {filtered.map((word, i) => {
-                  const action = actionConfig[word.action];
+                  const action = ACTION_CONFIG[word.action];
+                  const isBusy = busyId === word.uuid;
                   return (
-                    <motion.tr key={word.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.02 }} className={`hover:bg-muted/20 transition-colors ${!word.enabled ? "opacity-50" : ""}`}>
+                    <motion.tr
+                      key={word.uuid}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: i * 0.02 }}
+                      className={`hover:bg-muted/20 transition-colors ${!word.is_active ? "opacity-50" : ""}`}
+                    >
                       <td className="px-4 py-3">
                         <code className="rounded bg-muted px-2 py-0.5 text-sm font-mono">{word.word}</code>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge variant="outline" className="text-[11px]">{word.category}</Badge>
+                        <Badge variant="outline" className="text-[11px]">{categoryLabel(word.category)}</Badge>
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${action.bg} ${action.color}`}>
-                          {action.label}
+                          {actionLabel(word.action)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-center text-sm">{word.matchCount}</td>
+                      <td className="px-4 py-3 text-center text-sm tabular-nums">{word.detections}</td>
                       <td className="px-4 py-3 text-center">
-                        <button onClick={() => handleToggleWord(word.id)}>
-                          {word.enabled ? (
-                            <ToggleRightIcon className="h-5 w-5 text-emerald-500 mx-auto" />
+                        <button onClick={() => handleToggleActive(word)} disabled={isBusy}>
+                          {word.is_active ? (
+                            <ToggleRightIcon className={`h-5 w-5 mx-auto ${isBusy ? "text-emerald-300" : "text-emerald-500"}`} />
                           ) : (
                             <ToggleLeftIcon className="h-5 w-5 text-muted-foreground mx-auto" />
                           )}
                         </button>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500 hover:text-red-600" onClick={() => handleDelete(word.id)}>
-                          <TrashIcon className="h-3.5 w-3.5" />
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-red-500 hover:text-red-600"
+                          onClick={() => handleDelete(word)}
+                          disabled={isBusy}
+                          title="Supprimer"
+                        >
+                          {isBusy ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <TrashIcon className="h-3.5 w-3.5" />}
                         </Button>
                       </td>
                     </motion.tr>
                   );
                 })}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center text-xs text-muted-foreground">
+                      {search ? "Aucun mot ne correspond à la recherche" : "Aucun mot filtré pour le moment"}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </Card>
       </div>
     </div>
+  );
+}
+
+// ─── Mini stat card (inline, since it's local to this view) ─────────────────
+
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  tone,
+}: {
+  icon: typeof ShieldAlertIcon;
+  label: string;
+  value: number;
+  tone: "rose" | "amber" | "violet";
+}) {
+  const palette = {
+    rose: { color: "text-red-500", bg: "bg-red-50 dark:bg-red-950/40" },
+    amber: { color: "text-amber-500", bg: "bg-amber-50 dark:bg-amber-950/40" },
+    violet: { color: "text-violet-500", bg: "bg-violet-50 dark:bg-violet-950/40" },
+  }[tone];
+  return (
+    <Card className="border-0 shadow-sm">
+      <CardContent className="flex items-center gap-3 p-4">
+        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${palette.bg}`}>
+          <Icon className={`h-5 w-5 ${palette.color}`} />
+        </div>
+        <div>
+          <p className="text-2xl font-bold tracking-tight tabular-nums">{value.toLocaleString("fr-FR")}</p>
+          <p className="text-[11px] text-muted-foreground">{label}</p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

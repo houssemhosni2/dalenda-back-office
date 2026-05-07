@@ -1,29 +1,24 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
 import {
   SearchIcon,
-  ShieldCheckIcon,
   BanIcon,
-  VolumeOffIcon,
-  BadgeCheckIcon,
-  MoreHorizontalIcon,
-  XIcon,
-  UserIcon,
-  CalendarIcon,
-  MessageSquareIcon,
-  HeartIcon,
-  FlagIcon,
-  ClockIcon,
   CheckCircleIcon,
   AlertCircleIcon,
-  EyeIcon,
+  RefreshCwIcon,
+  Loader2Icon,
+  ShieldCheckIcon,
+  UserIcon,
+  Building2Icon,
+  CalendarIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -32,363 +27,450 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { ConfirmModal } from "@/components/confirm-modal";
+import { PromptModal } from "@/components/prompt-modal";
+import {
+  listUsers,
+  banUser,
+  unbanUser,
+  deriveDisplayName,
+  deriveInitials,
+  deriveAvatarColor,
+  type ApiUser,
+} from "@/lib/api/users";
+import {
+  banCommunityUser,
+  unbanCommunityUser,
+} from "@/lib/api/community/users";
 
-// ─── Types ──────────────────────────────────────────────────────────────────
+// ─── Visual config ────────────────────────────────────────────────────────────
 
-type UserStatus = "active" | "banned" | "muted";
+const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; dot: string }> = {
+  active:    { label: "Actif",     color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-900/30", dot: "bg-emerald-500" },
+  banned:    { label: "Banni",     color: "text-red-600 dark:text-red-400",         bg: "bg-red-50 dark:bg-red-900/30",         dot: "bg-red-500" },
+  suspended: { label: "Suspendu",  color: "text-orange-600 dark:text-orange-400",   bg: "bg-orange-50 dark:bg-orange-900/30",   dot: "bg-orange-500" },
+  muted:     { label: "Muet",      color: "text-amber-600 dark:text-amber-400",     bg: "bg-amber-50 dark:bg-amber-900/30",     dot: "bg-amber-500" },
+  inactive:  { label: "Inactif",   color: "text-slate-500 dark:text-slate-400",     bg: "bg-slate-50 dark:bg-slate-900/30",     dot: "bg-slate-400" },
+};
 
-interface CommunityUser {
-  id: string;
-  name: string;
-  username: string;
-  avatar: string;
-  verified: boolean;
-  status: UserStatus;
-  role: "member" | "moderator" | "admin";
-  posts: number;
-  likes: number;
-  reports: number;
-  reportsReceived: number;
-  joinedAt: string;
-  lastActive: string;
-  communities: string[];
-  muteUntil?: string;
-  banReason?: string;
+function statusOf(u: ApiUser): keyof typeof STATUS_CONFIG {
+  const s = u.status?.toLowerCase();
+  if (s === "banned" || s === "suspended" || s === "muted") return s;
+  if (s === "active") return u.last_login ? "active" : "inactive";
+  return "inactive";
 }
 
-// ─── Mock Data ──────────────────────────────────────────────────────────────
-
-const initialUsers: CommunityUser[] = [
-  { id: "u-1", name: "Sofia Martin", username: "@sofia_dev", avatar: "SM", verified: true, status: "active", role: "moderator", posts: 342, likes: 12400, reports: 0, reportsReceived: 0, joinedAt: "2025-01-15", lastActive: "Il y a 2 min", communities: ["React Developers", "UI/UX Design", "Open Source"] },
-  { id: "u-2", name: "Crunchtech", username: "@crunchtech", avatar: "CT", verified: true, status: "active", role: "moderator", posts: 189, likes: 8900, reports: 1, reportsReceived: 0, joinedAt: "2025-01-10", lastActive: "Il y a 15 min", communities: ["React Developers", "JavaScript Wizards"] },
-  { id: "u-3", name: "Lisa Keller", username: "@lisa_k", avatar: "LK", verified: false, status: "active", role: "moderator", posts: 245, likes: 6700, reports: 0, reportsReceived: 1, joinedAt: "2025-02-01", lastActive: "Il y a 1h", communities: ["UI/UX Design"] },
-  { id: "u-4", name: "Hugo Pascal", username: "@hugo_p", avatar: "HP", verified: false, status: "active", role: "member", posts: 78, likes: 2300, reports: 0, reportsReceived: 0, joinedAt: "2025-03-01", lastActive: "Il y a 3h", communities: ["Career Advice", "Open Source"] },
-  { id: "u-5", name: "Toxic User", username: "@toxic99", avatar: "TU", verified: false, status: "banned", role: "member", posts: 23, likes: 45, reports: 0, reportsReceived: 12, joinedAt: "2025-03-10", lastActive: "Il y a 2j", communities: ["UI/UX Design"], banReason: "Harcèlement répété et discours haineux" },
-  { id: "u-6", name: "Mattias R.", username: "@mattias_r", avatar: "MR", verified: true, status: "active", role: "moderator", posts: 156, likes: 5400, reports: 2, reportsReceived: 0, joinedAt: "2025-01-20", lastActive: "Il y a 30 min", communities: ["Open Source", "JavaScript Wizards"] },
-  { id: "u-7", name: "Dev Master", username: "@dev_master", avatar: "DM", verified: false, status: "muted", role: "member", posts: 67, likes: 890, reports: 0, reportsReceived: 5, joinedAt: "2025-02-15", lastActive: "Il y a 5h", communities: ["JavaScript Wizards"], muteUntil: "2026-04-01" },
-  { id: "u-8", name: "Nadia B.", username: "@nadia_b", avatar: "NB", verified: false, status: "active", role: "member", posts: 112, likes: 3200, reports: 0, reportsReceived: 0, joinedAt: "2025-02-20", lastActive: "Il y a 45 min", communities: ["Startup Founders", "Career Advice", "React Developers"] },
-];
-
-const statusConfig = {
-  active: { label: "Actif", color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-900/30", dot: "bg-emerald-500" },
-  banned: { label: "Banni", color: "text-red-600 dark:text-red-400", bg: "bg-red-50 dark:bg-red-900/30", dot: "bg-red-500" },
-  muted: { label: "Muté", color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-900/30", dot: "bg-amber-500" },
-};
-
-const roleConfig = {
-  admin: { label: "Admin", color: "text-violet-600", bg: "bg-violet-50 dark:bg-violet-900/30" },
-  moderator: { label: "Modérateur", color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-900/30" },
-  member: { label: "Membre", color: "text-slate-600", bg: "bg-slate-50 dark:bg-slate-900/30" },
-};
+function relativeLastLogin(iso: string | null): string {
+  if (!iso) return "Jamais connecté";
+  const ms = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(ms / 60000);
+  if (m < 60) return `Il y a ${Math.max(1, m)} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `Il y a ${h} h`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `Il y a ${d} j`;
+  return new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" });
+}
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function UserManagement() {
-  const [users, setUsers] = useState(initialUsers);
+  const [users, setUsers] = useState<ApiUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState("all");
-  const [filterRole, setFilterRole] = useState("all");
-  const [selectedUser, setSelectedUser] = useState<CommunityUser | null>(null);
+  const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Modal states for branded confirmations + reason inputs.
+  const [aaaBanPrompt, setAaaBanPrompt] = useState<ApiUser | null>(null);
+  const [communityBanConfirm, setCommunityBanConfirm] = useState<ApiUser | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    listUsers({ limit: 100, page: 1 })
+      .then(page => {
+        if (cancelled) return;
+        setUsers(Array.isArray(page?.items) ? page.items : []);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Erreur de chargement des utilisateurs");
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+
+    return () => { cancelled = true; };
+  }, [reloadKey]);
 
   const filtered = useMemo(() => {
-    let list = users;
-    if (search) {
-      const q = search.toLowerCase();
-      list = list.filter((u) => u.name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q));
+    const q = search.trim().toLowerCase();
+    return users.filter(u => {
+      const status = statusOf(u);
+      if (filterStatus !== "all" && status !== filterStatus) return false;
+      if (q) {
+        const haystack = `${u.username ?? ""} ${u.email ?? ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [users, search, filterStatus]);
+
+  const statusCounts = useMemo(() => {
+    const c: Record<string, number> = { active: 0, banned: 0, suspended: 0, muted: 0, inactive: 0 };
+    for (const u of users) c[statusOf(u)]++;
+    return c;
+  }, [users]);
+
+  // ─── Action handlers ───────────────────────────────────────────────────────
+
+  /** AAA-level ban — suspends the entire account across all products. */
+  const handleAaaBanWithReason = async (u: ApiUser, reason: string) => {
+    setBusyId(u.id);
+    try {
+      await banUser(u.id, reason || undefined);
+      setUsers(prev => prev.map(x => x.id === u.id ? { ...x, status: "banned" } : x));
+      toast.success("Compte suspendu (AAA)", {
+        description: reason || undefined,
+        action: {
+          label: "Annuler",
+          onClick: async () => {
+            try {
+              await unbanUser(u.id);
+              setUsers(prev => prev.map(x => x.id === u.id ? { ...x, status: "active" } : x));
+              toast.success("Bannissement annulé");
+            } catch (err) {
+              toast.error("Impossible d'annuler", {
+                description: err instanceof Error ? err.message : "Erreur inconnue",
+              });
+            }
+          },
+        },
+      });
+      setAaaBanPrompt(null);
+    } catch (err) {
+      toast.error("Échec du bannissement", { description: err instanceof Error ? err.message : "Erreur inconnue" });
+    } finally {
+      setBusyId(null);
     }
-    if (filterStatus !== "all") list = list.filter((u) => u.status === filterStatus);
-    if (filterRole !== "all") list = list.filter((u) => u.role === filterRole);
-    return list;
-  }, [users, search, filterStatus, filterRole]);
-
-  const handleBan = (userId: string) => {
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "banned" as UserStatus, banReason: "Décision admin" } : u));
-    setSelectedUser(null);
-    toast.success("Utilisateur banni");
   };
 
-  const handleUnban = (userId: string) => {
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "active" as UserStatus, banReason: undefined } : u));
-    setSelectedUser(null);
-    toast.success("Utilisateur débanni");
+  const handleAaaUnban = async (u: ApiUser) => {
+    setBusyId(u.id);
+    try {
+      await unbanUser(u.id);
+      setUsers(prev => prev.map(x => x.id === u.id ? { ...x, status: "active" } : x));
+      toast.success("Utilisateur débanni");
+    } catch (err) {
+      toast.error("Échec du débannissement", { description: err instanceof Error ? err.message : "Erreur inconnue" });
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleMute = (userId: string) => {
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "muted" as UserStatus, muteUntil: "2026-04-23" } : u));
-    setSelectedUser(null);
-    toast.success("Utilisateur muté pour 30 jours");
+  /** Community-only ban — user keeps their account but loses posting rights
+   *  inside the social product. Different surface from the AAA-level ban. */
+  const handleCommunityBanConfirm = async () => {
+    if (!communityBanConfirm) return;
+    const u = communityBanConfirm;
+    setBusyId(u.id);
+    try {
+      await banCommunityUser(u.uuid);
+      toast.success("Banni de la communauté", {
+        description: "Le compte reste actif au niveau global.",
+        action: {
+          label: "Annuler",
+          onClick: async () => {
+            try {
+              await unbanCommunityUser(u.uuid);
+              toast.success("Bannissement community annulé");
+            } catch (err) {
+              toast.error("Impossible d'annuler", {
+                description: err instanceof Error ? err.message : "Erreur inconnue",
+              });
+            }
+          },
+        },
+      });
+    } catch (err) {
+      toast.error("Échec du bannissement community", { description: err instanceof Error ? err.message : "Erreur inconnue" });
+    } finally {
+      setBusyId(null);
+      setCommunityBanConfirm(null);
+    }
   };
 
-  const handleUnmute = (userId: string) => {
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, status: "active" as UserStatus, muteUntil: undefined } : u));
-    setSelectedUser(null);
-    toast.success("Utilisateur démuté");
+  const handleCommunityUnban = async (u: ApiUser) => {
+    setBusyId(u.id);
+    try {
+      await unbanCommunityUser(u.uuid);
+      toast.success("Débanni de la communauté");
+    } catch (err) {
+      toast.error("Échec du débannissement community", { description: err instanceof Error ? err.message : "Erreur inconnue" });
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleVerify = (userId: string) => {
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, verified: !u.verified } : u));
-    toast.success("Badge vérifié mis à jour");
-  };
+  // ─── Loading / error ───────────────────────────────────────────────────────
+  if (loading && users.length === 0) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-12 rounded-xl" />
+        {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
+      </div>
+    );
+  }
 
-  const handlePromote = (userId: string) => {
-    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, role: u.role === "member" ? "moderator" : "member" } : u));
-    toast.success("Rôle mis à jour");
-  };
+  if (error && users.length === 0) {
+    return (
+      <Card className="border-rose-500/30">
+        <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+          <AlertCircleIcon className="h-10 w-10 text-rose-500" />
+          <p className="text-sm font-medium">Impossible de charger les utilisateurs</p>
+          <p className="max-w-md text-xs text-muted-foreground">{error}</p>
+          <Button variant="outline" size="sm" onClick={() => setReloadKey(k => k + 1)} className="gap-2 mt-2">
+            <RefreshCwIcon className="h-3.5 w-3.5" />
+            Réessayer
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      {/* Search & Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Rechercher un utilisateur..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
-        </div>
-        <div className="flex gap-2">
-          <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger className="w-[130px]"><SelectValue placeholder="Statut" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Tous</SelectItem>
-              <SelectItem value="active">Actifs</SelectItem>
-              <SelectItem value="banned">Bannis</SelectItem>
-              <SelectItem value="muted">Mutés</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={filterRole} onValueChange={setFilterRole}>
-            <SelectTrigger className="w-[140px]"><SelectValue placeholder="Rôle" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Tous rôles</SelectItem>
-              <SelectItem value="admin">Admin</SelectItem>
-              <SelectItem value="moderator">Modérateur</SelectItem>
-              <SelectItem value="member">Membre</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+      {/* Status pills */}
+      <div className="flex flex-wrap gap-2">
+        {([
+          { id: "all", label: "Tous", count: users.length },
+          { id: "active", label: "Actifs", count: statusCounts.active },
+          { id: "banned", label: "Bannis", count: statusCounts.banned },
+          { id: "suspended", label: "Suspendus", count: statusCounts.suspended },
+          { id: "muted", label: "Muets", count: statusCounts.muted },
+          { id: "inactive", label: "Inactifs", count: statusCounts.inactive },
+        ]).map(opt => {
+          const active = filterStatus === opt.id;
+          return (
+            <button
+              key={opt.id}
+              onClick={() => setFilterStatus(opt.id)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? "border-foreground bg-foreground text-background"
+                  : "bg-background hover:bg-muted/40"
+              }`}
+            >
+              {opt.label}
+              <span className={`rounded-full px-1.5 text-[10px] tabular-nums ${active ? "bg-background/20" : "bg-muted"}`}>
+                {opt.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      <p className="text-sm text-muted-foreground">{filtered.length} utilisateur{filtered.length !== 1 ? "s" : ""}</p>
-
-      {/* Users Table */}
-      <Card className="border-0 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b bg-muted/30">
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Utilisateur</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Rôle</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Statut</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">Posts</th>
-                <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground">Signalements</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Dernière activité</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {filtered.map((user, i) => {
-                const status = statusConfig[user.status];
-                const role = roleConfig[user.role];
-                return (
-                  <motion.tr
-                    key={user.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: i * 0.03 }}
-                    className="hover:bg-muted/20 transition-colors cursor-pointer"
-                    onClick={() => setSelectedUser(user)}
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-slate-100 to-slate-200 text-xs font-bold dark:from-slate-800 dark:to-slate-700">
-                          {user.avatar}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1">
-                            <span className="text-sm font-medium">{user.name}</span>
-                            {user.verified && <BadgeCheckIcon className="h-3.5 w-3.5 text-blue-500" />}
-                          </div>
-                          <span className="text-[11px] text-muted-foreground">{user.username}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${role.bg} ${role.color}`}>
-                        {role.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${status.bg} ${status.color}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-                        {status.label}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-center text-sm">{user.posts}</td>
-                    <td className="px-4 py-3 text-center">
-                      {user.reportsReceived > 0 ? (
-                        <Badge variant="destructive" className="text-[11px]">
-                          <FlagIcon className="h-3 w-3 mr-1" />{user.reportsReceived}
-                        </Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">0</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">{user.lastActive}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleVerify(user.id)} title={user.verified ? "Retirer badge" : "Vérifier"}>
-                          <BadgeCheckIcon className={`h-4 w-4 ${user.verified ? "text-blue-500" : "text-muted-foreground"}`} />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handlePromote(user.id)} title={user.role === "moderator" ? "Rétrograder" : "Promouvoir"}>
-                          <ShieldCheckIcon className={`h-4 w-4 ${user.role === "moderator" ? "text-violet-500" : "text-muted-foreground"}`} />
-                        </Button>
-                        {user.status === "banned" ? (
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-600" onClick={() => handleUnban(user.id)} title="Débannir">
-                            <CheckCircleIcon className="h-4 w-4" />
-                          </Button>
-                        ) : user.status === "muted" ? (
-                          <Button size="icon" variant="ghost" className="h-7 w-7 text-amber-600" onClick={() => handleUnmute(user.id)} title="Démuter">
-                            <VolumeOffIcon className="h-4 w-4" />
-                          </Button>
-                        ) : (
-                          <>
-                            <Button size="icon" variant="ghost" className="h-7 w-7 text-amber-600" onClick={() => handleMute(user.id)} title="Muter">
-                              <VolumeOffIcon className="h-4 w-4" />
-                            </Button>
-                            <Button size="icon" variant="ghost" className="h-7 w-7 text-red-600" onClick={() => handleBan(user.id)} title="Bannir">
-                              <BanIcon className="h-4 w-4" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </motion.tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {/* Filters row */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[240px] max-w-md">
+          <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Rechercher par nom ou email..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
         </div>
+        <Select value={filterStatus} onValueChange={setFilterStatus}>
+          <SelectTrigger className="w-[160px]"><SelectValue placeholder="Statut" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Tous statuts</SelectItem>
+            <SelectItem value="active">Actifs</SelectItem>
+            <SelectItem value="banned">Bannis</SelectItem>
+            <SelectItem value="suspended">Suspendus</SelectItem>
+            <SelectItem value="muted">Muets</SelectItem>
+            <SelectItem value="inactive">Inactifs</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button variant="ghost" size="sm" onClick={() => setReloadKey(k => k + 1)} className="ml-auto gap-1.5">
+          <RefreshCwIcon className="h-3.5 w-3.5" />
+          Actualiser
+        </Button>
+      </div>
+
+      {/* Users list */}
+      <div className="space-y-2">
+        {filtered.map((user, i) => {
+          const status = statusOf(user);
+          const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.inactive;
+          const displayName = deriveDisplayName(user);
+          const initials = deriveInitials(user);
+          const avatarColor = deriveAvatarColor(user);
+          const isBusy = busyId === user.id;
+          const isAaaBanned = user.status?.toLowerCase() === "banned";
+
+          return (
+            <motion.div
+              key={user.id}
+              initial={{ opacity: 0, x: -10 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: i * 0.02 }}
+            >
+              <Card className="border-0 shadow-sm hover:shadow-md transition-shadow">
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-4 flex-wrap">
+                    {/* Avatar */}
+                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white font-bold text-xs ${avatarColor}`}>
+                      {initials}
+                    </div>
+
+                    {/* User info */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-semibold truncate">{displayName}</span>
+                        {user.email_verified && (
+                          <Badge variant="outline" className="text-[9px] border-blue-200 text-blue-600 bg-blue-50">
+                            Vérifié
+                          </Badge>
+                        )}
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${cfg.bg} ${cfg.color}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
+                          {cfg.label}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5 truncate">{user.email}</p>
+                      <div className="flex items-center gap-3 mt-1 text-[10px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <CalendarIcon className="h-3 w-3" />
+                          Inscrit le {new Date(user.created_at).toLocaleDateString("fr-FR")}
+                        </span>
+                        <span>·</span>
+                        <span>{relativeLastLogin(user.last_login)}</span>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {!isAaaBanned ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setCommunityBanConfirm(user)}
+                          disabled={isBusy}
+                          className="h-8 text-xs gap-1.5 text-amber-600 border-amber-200 hover:bg-amber-50 dark:border-amber-800 dark:hover:bg-amber-950/30"
+                          title="Bannir de la communauté seulement (le compte reste actif)"
+                        >
+                          {isBusy ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <Building2Icon className="h-3.5 w-3.5" />}
+                          Bannir community
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleCommunityUnban(user)}
+                          disabled={isBusy}
+                          className="h-8 text-xs gap-1.5"
+                        >
+                          {isBusy ? <Loader2Icon className="h-3.5 w-3.5 animate-spin" /> : <Building2Icon className="h-3.5 w-3.5" />}
+                          Débannir community
+                        </Button>
+                      )}
+
+                      {!isAaaBanned ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setAaaBanPrompt(user)}
+                          disabled={isBusy}
+                          className="h-8 text-xs gap-1.5 text-red-600 border-red-200 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-950/30"
+                          title="Suspendre le compte au niveau global (AAA)"
+                        >
+                          <BanIcon className="h-3.5 w-3.5" />
+                          Bannir compte
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleAaaUnban(user)}
+                          disabled={isBusy}
+                          className="h-8 text-xs gap-1.5 text-emerald-600 border-emerald-200 hover:bg-emerald-50 dark:border-emerald-800 dark:hover:bg-emerald-950/30"
+                        >
+                          <CheckCircleIcon className="h-3.5 w-3.5" />
+                          Débannir compte
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          );
+        })}
+
+        {!loading && filtered.length === 0 && (
+          <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed py-16 text-center">
+            <UserIcon className="h-10 w-10 text-muted-foreground/30 mb-3" />
+            <p className="text-sm font-medium">
+              {users.length === 0 ? "Aucun utilisateur" : "Aucun utilisateur ne correspond"}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {users.length === 0 ? "Le service AAA n'a renvoyé aucun utilisateur" : "Essaie d'élargir les filtres ou la recherche"}
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Footer hint */}
+      <Card className="border-0 shadow-sm bg-gradient-to-br from-blue-50 to-violet-50 dark:from-blue-950/30 dark:to-violet-950/30">
+        <CardContent className="p-3 flex items-start gap-2">
+          <ShieldCheckIcon className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />
+          <div className="text-[11px] text-muted-foreground space-y-0.5">
+            <p><strong className="text-foreground">Bannir community</strong> retire les droits de poster/commenter dans l&apos;app sociale uniquement — le compte reste utilisable.</p>
+            <p><strong className="text-foreground">Bannir compte</strong> suspend le compte au niveau AAA — l&apos;utilisateur ne peut plus se connecter à aucun produit.</p>
+          </div>
+        </CardContent>
       </Card>
 
-      {/* User Detail Modal */}
-      <AnimatePresence>
-        {selectedUser && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4"
-            onClick={() => setSelectedUser(null)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="w-full max-w-md rounded-2xl bg-background border shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="p-5 space-y-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-slate-100 to-slate-200 text-lg font-bold dark:from-slate-800 dark:to-slate-700">
-                      {selectedUser.avatar}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="text-lg font-bold">{selectedUser.name}</h3>
-                        {selectedUser.verified && <BadgeCheckIcon className="h-5 w-5 text-blue-500" />}
-                      </div>
-                      <p className="text-sm text-muted-foreground">{selectedUser.username}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${roleConfig[selectedUser.role].bg} ${roleConfig[selectedUser.role].color}`}>
-                          {roleConfig[selectedUser.role].label}
-                        </span>
-                        <div className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${statusConfig[selectedUser.status].bg} ${statusConfig[selectedUser.status].color}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${statusConfig[selectedUser.status].dot}`} />
-                          {statusConfig[selectedUser.status].label}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <Button size="icon" variant="ghost" onClick={() => setSelectedUser(null)}><XIcon className="h-4 w-4" /></Button>
-                </div>
+      {/* Community ban confirm */}
+      <ConfirmModal
+        open={!!communityBanConfirm}
+        tone="amber"
+        title="Bannir de la communauté ?"
+        body={
+          <>
+            <strong>{communityBanConfirm ? deriveDisplayName(communityBanConfirm) : ""}</strong> ne pourra plus poster ou commenter dans l&apos;app sociale.
+            <br />
+            <span className="text-[11px] text-muted-foreground">Le compte AAA reste actif. Action réversible (bouton « Débannir community »).</span>
+          </>
+        }
+        confirmLabel="Bannir community"
+        confirming={!!communityBanConfirm && busyId === communityBanConfirm.id}
+        onConfirm={handleCommunityBanConfirm}
+        onClose={() => setCommunityBanConfirm(null)}
+      />
 
-                <div className="grid grid-cols-4 gap-2">
-                  <div className="rounded-xl bg-muted/30 p-3 text-center">
-                    <p className="text-lg font-bold">{selectedUser.posts}</p>
-                    <p className="text-[10px] text-muted-foreground">Posts</p>
-                  </div>
-                  <div className="rounded-xl bg-muted/30 p-3 text-center">
-                    <p className="text-lg font-bold">{selectedUser.likes.toLocaleString()}</p>
-                    <p className="text-[10px] text-muted-foreground">Likes</p>
-                  </div>
-                  <div className="rounded-xl bg-muted/30 p-3 text-center">
-                    <p className="text-lg font-bold">{selectedUser.communities.length}</p>
-                    <p className="text-[10px] text-muted-foreground">Communautés</p>
-                  </div>
-                  <div className="rounded-xl bg-muted/30 p-3 text-center">
-                    <p className={`text-lg font-bold ${selectedUser.reportsReceived > 0 ? "text-red-500" : ""}`}>{selectedUser.reportsReceived}</p>
-                    <p className="text-[10px] text-muted-foreground">Signalements</p>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-sm font-medium mb-1.5">Communautés</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedUser.communities.map((c) => (
-                      <Badge key={c} variant="outline" className="text-[11px]">{c}</Badge>
-                    ))}
-                  </div>
-                </div>
-
-                {selectedUser.banReason && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950/30">
-                    <p className="text-sm font-medium text-red-700 dark:text-red-400">Raison du ban</p>
-                    <p className="text-xs text-red-600/80 dark:text-red-400/80 mt-0.5">{selectedUser.banReason}</p>
-                  </div>
-                )}
-
-                {selectedUser.muteUntil && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
-                    <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Muté jusqu&apos;au {selectedUser.muteUntil}</p>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1"><CalendarIcon className="h-3 w-3" />Inscrit le {selectedUser.joinedAt}</span>
-                  <span className="flex items-center gap-1"><ClockIcon className="h-3 w-3" />{selectedUser.lastActive}</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t px-5 py-4">
-                <Button variant="outline" size="sm" onClick={() => handleVerify(selectedUser.id)}>
-                  <BadgeCheckIcon className="h-4 w-4 mr-1.5" />
-                  {selectedUser.verified ? "Retirer badge" : "Vérifier"}
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => handlePromote(selectedUser.id)}>
-                  <ShieldCheckIcon className="h-4 w-4 mr-1.5" />
-                  {selectedUser.role === "moderator" ? "Rétrograder" : "Promouvoir mod"}
-                </Button>
-                {selectedUser.status === "banned" ? (
-                  <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => handleUnban(selectedUser.id)}>
-                    Débannir
-                  </Button>
-                ) : selectedUser.status === "muted" ? (
-                  <Button size="sm" variant="outline" className="text-amber-600" onClick={() => handleUnmute(selectedUser.id)}>
-                    Démuter
-                  </Button>
-                ) : (
-                  <>
-                    <Button size="sm" variant="outline" className="text-amber-600 border-amber-200" onClick={() => handleMute(selectedUser.id)}>
-                      <VolumeOffIcon className="h-4 w-4 mr-1.5" />Muter
-                    </Button>
-                    <Button size="sm" variant="outline" className="text-red-600 border-red-200" onClick={() => handleBan(selectedUser.id)}>
-                      <BanIcon className="h-4 w-4 mr-1.5" />Bannir
-                    </Button>
-                  </>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* AAA ban with reason prompt */}
+      <PromptModal
+        open={!!aaaBanPrompt}
+        title="Suspendre le compte AAA ?"
+        description={
+          aaaBanPrompt
+            ? `${deriveDisplayName(aaaBanPrompt)} ne pourra plus se connecter à aucun produit Jaido tant que le ban est actif.`
+            : ""
+        }
+        inputLabel="Raison du bannissement"
+        placeholder="Ex: spam massif, violation des CGU, comportement abusif…"
+        required
+        tone="rose"
+        confirmLabel="Suspendre le compte"
+        submitting={!!aaaBanPrompt && busyId === aaaBanPrompt.id}
+        onSubmit={(reason) => { if (aaaBanPrompt) void handleAaaBanWithReason(aaaBanPrompt, reason); }}
+        onClose={() => setAaaBanPrompt(null)}
+      />
     </div>
   );
 }

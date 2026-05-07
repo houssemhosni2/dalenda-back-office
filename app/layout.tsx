@@ -16,6 +16,8 @@ import { Toaster as SonnerToaster } from "@/components/ui/sonner"
 import { I18nProvider } from "@/components/i18n-provider"
 import { AuthProvider } from "@/components/providers/auth-provider"
 import { DevTokenButton } from "@/components/dev/dev-token-button"
+import { StoreProvide } from "@/store/storeProvider"
+import { AuthReduxBridge } from "@/components/providers/auth-redux-bridge"
 
 export const metadata: Metadata = {
   title: {
@@ -61,10 +63,14 @@ export default async function RootLayout({
           disableTransitionOnChange>
           <ActiveThemeProvider initialTheme={themeSettings}>
             <I18nProvider locale={cookieStore.get("NEXT_LOCALE")?.value || "fr"}>
-              <AuthProvider>
-                {children}
-                <DevTokenButton />
-              </AuthProvider>
+              <StoreProvide>
+                <AuthProvider>
+                  {/* Mirror AuthProvider state into Redux slices used by Achref-imported modules */}
+                  <AuthReduxBridge />
+                  {children}
+                  <DevTokenButton />
+                </AuthProvider>
+              </StoreProvide>
             </I18nProvider>
             <Toaster />
             <SonnerToaster richColors />

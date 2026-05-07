@@ -54,6 +54,11 @@ import {
   HardDriveIcon,
   PlusIcon,
   Trash2Icon,
+  MicIcon,
+  KanbanSquareIcon,
+  MessageSquareIcon,
+  MailIcon,
+  FolderArchiveIcon,
 } from "lucide-react";
 import { LocaleLink as Link } from "@/components/locale-link";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -132,6 +137,11 @@ export const navItems: NavGroup[] = [
       { title: "IA Agent", href: "/dashboard/ia-agent", icon: BrainCircuitIcon },
       { title: "Admin Formation", href: "/dashboard/admin-formation", icon: GraduationCapIcon },
       { title: "Tutoriels Admin", href: "/dashboard/admin-tutorials", icon: BookOpenIcon },
+      { title: "Transcription audio", href: "/dashboard/speech-to-text", icon: MicIcon },
+      { title: "Kanban", href: "/dashboard/kanban", icon: KanbanSquareIcon },
+      { title: "Chat IA", href: "/dashboard/ai-chat", icon: MessageSquareIcon },
+      { title: "Email", href: "/dashboard/email", icon: MailIcon },
+      { title: "Gestionnaire de fichiers", href: "/dashboard/file-manager", icon: FolderArchiveIcon },
       { title: "Admin Support", href: "/dashboard/admin-support", icon: LifeBuoy },
     ]
   }

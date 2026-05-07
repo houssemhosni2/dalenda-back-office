@@ -93,6 +93,11 @@ export default [
       "app/dashboard/(auth)/llm-clients/**",
       "app/dashboard/(auth)/llm-manager/**",
       "app/dashboard/(auth)/promo-codes/**",
+      "app/dashboard/(auth)/speech-to-text/**",
+      "app/dashboard/(auth)/kanban/**",
+      "app/dashboard/(auth)/ai-chat/**",
+      "app/dashboard/(auth)/email/**",
+      "app/dashboard/(auth)/file-manager/**",
     ],
     rules: {
       "react-hooks/exhaustive-deps": "warn",
