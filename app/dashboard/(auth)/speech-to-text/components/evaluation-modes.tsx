@@ -31,6 +31,7 @@ import {
   CheckIcon,
   ClockIcon,
   ChevronRightIcon,
+  ChevronDownIcon,
   TimerIcon,
   AwardIcon,
   LightbulbIcon,
@@ -39,6 +40,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -369,10 +371,284 @@ const EVAL_MODES: ModeDef[] = [
   },
 ];
 
+// ─── User-configurable durations ─────────────────────────────────────────────
+//
+// Each mode has a sensible default + a curated set of presets, but the
+// student can pick anything they want (or "Sans limite"). Choices are
+// persisted per mode in localStorage so the picker remembers next time.
+
+interface DurationPresetEntry {
+  minutes: number;
+  /** A short label that adds personality so the choice feels less abstract. */
+  label: string;
+  /** Tiny emoji that hints the intensity. */
+  emoji: string;
+}
+
+const DURATION_PRESETS: Record<EvalMode, DurationPresetEntry[]> = {
+  exam_paper: [
+    { minutes: 30,  label: "Express",  emoji: "⚡" },
+    { minutes: 45,  label: "Standard", emoji: "🎯" },
+    { minutes: 60,  label: "Long",     emoji: "📚" },
+    { minutes: 90,  label: "Marathon", emoji: "💪" },
+    { minutes: 120, label: "XL",       emoji: "🔥" },
+  ],
+  exam_proctored: [
+    { minutes: 15, label: "Sprint",   emoji: "⚡" },
+    { minutes: 30, label: "Standard", emoji: "🎯" },
+    { minutes: 45, label: "Long",     emoji: "📚" },
+    { minutes: 60, label: "Marathon", emoji: "🔥" },
+  ],
+  adaptive_quiz: [
+    { minutes: 5,  label: "Flash",    emoji: "⚡" },
+    { minutes: 10, label: "Rapide",   emoji: "🎯" },
+    { minutes: 15, label: "Standard", emoji: "📚" },
+    { minutes: 30, label: "Approfondi", emoji: "💪" },
+  ],
+  true_false: [
+    { minutes: 3,  label: "Éclair",   emoji: "⚡" },
+    { minutes: 5,  label: "Rapide",   emoji: "🎯" },
+    { minutes: 8,  label: "Standard", emoji: "📚" },
+    { minutes: 12, label: "Posé",     emoji: "💪" },
+  ],
+};
+
+/** Defaults match the original card values (the 2nd preset). */
+const DEFAULT_DURATION: Record<EvalMode, number> = {
+  exam_paper: 45,
+  exam_proctored: 30,
+  adaptive_quiz: 15,
+  true_false: 8,
+};
+
+const SLIDER_RANGE: Record<EvalMode, { min: number; max: number; step: number }> = {
+  exam_paper:     { min: 10, max: 180, step: 5 },
+  exam_proctored: { min: 5,  max: 120, step: 5 },
+  adaptive_quiz:  { min: 2,  max: 60,  step: 1 },
+  true_false:     { min: 1,  max: 30,  step: 1 },
+};
+
+const DURATIONS_STORAGE_KEY = "jaido:stt:eval:durations:v1";
+
+/** A stored duration is either minutes (number) or null = "Sans limite". */
+type StoredDuration = number | null;
+
+function readStoredDurations(): Partial<Record<EvalMode, StoredDuration>> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(DURATIONS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredDurations(map: Partial<Record<EvalMode, StoredDuration>>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DURATIONS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+function formatDuration(value: StoredDuration): string {
+  if (value === null) return "Sans limite";
+  if (value < 60) return `≈ ${value} min`;
+  const h = Math.floor(value / 60);
+  const m = value % 60;
+  return m === 0 ? `≈ ${h}h` : `≈ ${h}h${m.toString().padStart(2, "0")}`;
+}
+
 // ─── Per-mode header decorations ────────────────────────────────────────────
 //
 // Each card gets a small, in-character animation that hints at what the mode
 // does without needing to read the description first.
+
+// ─── Duration picker (glass pill + popover) ─────────────────────────────────
+
+function DurationPickerTrigger({
+  mode,
+  active,
+  gradient,
+  accent,
+  onChange,
+}: {
+  mode: EvalMode;
+  active: StoredDuration;
+  gradient: string;
+  accent: string;
+  onChange: (value: StoredDuration) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<number>(active ?? DEFAULT_DURATION[mode]);
+
+  // Sync draft when the popover opens or `active` changes externally.
+  useEffect(() => {
+    if (open) setDraft(active === null ? DEFAULT_DURATION[mode] : active);
+  }, [open, active, mode]);
+
+  const presets = DURATION_PRESETS[mode];
+  const range = SLIDER_RANGE[mode];
+  const isUnlimited = active === null;
+  const matchedPreset = presets.find((p) => p.minutes === active)?.label;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/20 backdrop-blur-md px-2 py-0.5 text-[10px] font-bold text-white shadow-sm hover:bg-white/30 hover:scale-105 transition-all cursor-pointer"
+          title="Cliquer pour ajuster la durée"
+        >
+          {isUnlimited ? <span className="text-[10px] leading-none">∞</span> : <ClockIcon className="h-2.5 w-2.5" />}
+          {formatDuration(active)}
+          <ChevronDownIcon className="h-2.5 w-2.5 opacity-80" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="w-72 p-0 overflow-hidden border-border/60"
+        onClick={(e) => e.stopPropagation()}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        {/* Header */}
+        <div className={`relative bg-gradient-to-br ${gradient} px-4 py-3 text-white overflow-hidden`}>
+          <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-white/20 blur-2xl" />
+          <div className="relative flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/25 backdrop-blur-sm border border-white/30">
+              <ClockIcon className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider opacity-90 leading-none">Chronomètre</p>
+              <p className="text-base font-extrabold leading-tight tabular-nums">
+                {isUnlimited ? "Sans limite" : `${active} min`}
+                {matchedPreset && !isUnlimited && (
+                  <span className="text-[11px] font-semibold opacity-85 ml-1.5">· {matchedPreset}</span>
+                )}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Presets */}
+        <div className="p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
+            Preset rapide
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {presets.map((p) => {
+              const isActive = !isUnlimited && active === p.minutes;
+              return (
+                <button
+                  key={p.minutes}
+                  type="button"
+                  onClick={() => {
+                    onChange(p.minutes);
+                    setDraft(p.minutes);
+                  }}
+                  className={`inline-flex items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 text-left transition-all ${
+                    isActive
+                      ? `border-transparent bg-gradient-to-r ${gradient} text-white shadow-sm`
+                      : "border-border/60 bg-muted/30 hover:bg-muted/60 hover:border-border"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold">
+                    <span className="text-[12px] leading-none">{p.emoji}</span>
+                    {p.label}
+                  </span>
+                  <span className={`text-[10px] font-bold tabular-nums ${isActive ? "text-white/90" : "text-muted-foreground"}`}>
+                    {p.minutes}m
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Custom slider */}
+          <div className="mt-3">
+            <div className="flex items-end justify-between mb-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Personnalisé
+              </p>
+              <span className={`text-sm font-extrabold tabular-nums ${isUnlimited ? "text-muted-foreground" : accent}`}>
+                {isUnlimited ? "—" : `${draft} min`}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={range.min}
+              max={range.max}
+              step={range.step}
+              value={draft}
+              onChange={(e) => {
+                const v = parseInt(e.target.value, 10);
+                setDraft(v);
+                onChange(v);
+              }}
+              disabled={isUnlimited}
+              className={`w-full cursor-pointer ${
+                mode === "exam_paper" ? "accent-amber-500"
+                : mode === "exam_proctored" ? "accent-rose-500"
+                : mode === "adaptive_quiz" ? "accent-blue-500"
+                : "accent-emerald-500"
+              } ${isUnlimited ? "opacity-40" : ""}`}
+            />
+            <div className="flex justify-between text-[9px] text-muted-foreground tabular-nums mt-0.5">
+              <span>{range.min}m</span>
+              <span>{range.max}m</span>
+            </div>
+          </div>
+
+          {/* Unlimited toggle */}
+          <button
+            type="button"
+            onClick={() => onChange(isUnlimited ? draft : null)}
+            className={`mt-3 w-full inline-flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-all ${
+              isUnlimited
+                ? `border-transparent bg-gradient-to-r ${gradient} text-white shadow-sm`
+                : "border-border/60 bg-muted/30 hover:bg-muted/60 hover:border-border"
+            }`}
+          >
+            <span className={`flex h-7 w-7 items-center justify-center rounded-full ${isUnlimited ? "bg-white/25" : "bg-muted"}`}>
+              <span className="text-base font-bold leading-none">∞</span>
+            </span>
+            <div className="flex-1">
+              <p className="text-[11px] font-bold leading-tight">Sans limite</p>
+              <p className={`text-[9px] mt-0.5 leading-tight ${isUnlimited ? "text-white/85" : "text-muted-foreground"}`}>
+                À ton rythme — pas de chrono
+              </p>
+            </div>
+            <span
+              className={`relative h-4 w-7 rounded-full p-0.5 transition-colors flex-shrink-0 ${
+                isUnlimited ? "bg-white/40" : "bg-muted-foreground/30"
+              }`}
+            >
+              <motion.span
+                animate={{ x: isUnlimited ? 12 : 0 }}
+                transition={{ type: "spring", stiffness: 320, damping: 22 }}
+                className="block h-3 w-3 rounded-full bg-white shadow-sm"
+              />
+            </span>
+          </button>
+
+          {/* Reset to default */}
+          {(active !== DEFAULT_DURATION[mode] || isUnlimited) && (
+            <button
+              type="button"
+              onClick={() => onChange(DEFAULT_DURATION[mode])}
+              className="mt-2 w-full text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Restaurer la valeur par défaut ({DEFAULT_DURATION[mode]} min)
+            </button>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 function PaperDeco() {
   // 4 horizontal "page lines" that draw and erase — like flipping through an exam paper.
@@ -484,6 +760,26 @@ interface EvaluationPickerProps {
 }
 
 export function EvaluationPicker({ open, target, onClose, onChoose }: EvaluationPickerProps) {
+  // Per-mode user-chosen duration. `undefined` ⇒ default not yet overridden.
+  const [durations, setDurations] = useState<Partial<Record<EvalMode, StoredDuration>>>({});
+  // Hydrate from localStorage on first open so the previous choice persists.
+  useEffect(() => {
+    if (open) setDurations(readStoredDurations());
+  }, [open]);
+
+  const getActiveDuration = (mode: EvalMode): StoredDuration => {
+    const stored = durations[mode];
+    return stored === undefined ? DEFAULT_DURATION[mode] : stored;
+  };
+
+  const setDurationFor = (mode: EvalMode, value: StoredDuration) => {
+    setDurations((prev) => {
+      const next = { ...prev, [mode]: value };
+      writeStoredDurations(next);
+      return next;
+    });
+  };
+
   // Esc to close
   useEffect(() => {
     if (!open) return;
@@ -518,7 +814,7 @@ export function EvaluationPicker({ open, target, onClose, onChoose }: Evaluation
             className="relative w-full max-w-5xl my-auto rounded-3xl border border-border/60 bg-background/95 supports-[backdrop-filter]:bg-background/85 backdrop-blur-xl shadow-2xl overflow-hidden"
           >
             {/* Top gradient accent */}
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-500 via-rose-500 via-violet-500 to-cyan-500" />
+            <div className="absolute inset-x-0 top-0 h-1 bg-violet-500" />
 
             <button
               onClick={onClose}
@@ -535,7 +831,7 @@ export function EvaluationPicker({ open, target, onClose, onChoose }: Evaluation
               </div>
               <h2 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight">
                 Comment veux-tu te tester sur{" "}
-                <span className="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 bg-clip-text text-transparent">
+                <span className="text-amber-600">
                   {target?.subject || "ce cours"}
                 </span>{" "}?
               </h2>
@@ -559,19 +855,28 @@ export function EvaluationPicker({ open, target, onClose, onChoose }: Evaluation
                     ? "text-amber-700 dark:text-amber-300 bg-amber-500/10 border-amber-500/30"
                     : "text-rose-700 dark:text-rose-300 bg-rose-500/10 border-rose-500/30";
                 return (
-                  <motion.button
+                  <motion.div
                     key={m.id}
                     initial={{ y: 14, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     transition={{ delay: 0.06 + idx * 0.05, type: "spring", stiffness: 240, damping: 22 }}
                     whileHover={!m.comingSoon ? { y: -6, scale: 1.015 } : {}}
                     whileTap={!m.comingSoon ? { scale: 0.98 } : {}}
+                    role="button"
+                    tabIndex={m.comingSoon ? -1 : 0}
+                    aria-disabled={m.comingSoon}
                     onClick={() => !m.comingSoon && onChoose(m.id)}
-                    disabled={m.comingSoon}
+                    onKeyDown={(e) => {
+                      if (m.comingSoon) return;
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onChoose(m.id);
+                      }
+                    }}
                     className={`group/card relative flex flex-col overflow-hidden rounded-3xl border bg-card text-left transition-all focus-visible:outline-none focus-visible:ring-2 ${m.ringColor} ${
                       m.comingSoon
                         ? "border-dashed border-border/50 opacity-70 cursor-not-allowed"
-                        : "border-border/60 hover:shadow-2xl hover:border-transparent"
+                        : "border-border/60 hover:shadow-2xl hover:border-transparent cursor-pointer"
                     }`}
                   >
                     {/* Gradient header zone */}
@@ -604,11 +909,15 @@ export function EvaluationPicker({ open, target, onClose, onChoose }: Evaluation
                         {m.difficulty === "Intense" ? "🔥" : m.difficulty === "Light" ? "✨" : "⚡"} {m.difficulty}
                       </div>
 
-                      {/* Duration stamp top-right (glass) */}
-                      <div className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/20 backdrop-blur-md px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
-                        <ClockIcon className="h-2.5 w-2.5" />
-                        {m.duration}
-                      </div>
+                      {/* Duration stamp top-right (glass) — now clickable!
+                          Click → opens the duration picker for this mode. */}
+                      <DurationPickerTrigger
+                        mode={m.id}
+                        active={getActiveDuration(m.id)}
+                        gradient={m.gradient}
+                        accent={m.accent}
+                        onChange={(v) => setDurationFor(m.id, v)}
+                      />
 
                       {m.comingSoon && (
                         <div className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/30 backdrop-blur-md px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
@@ -645,9 +954,9 @@ export function EvaluationPicker({ open, target, onClose, onChoose }: Evaluation
                           <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${difficultyTone}`}>
                             {m.difficulty}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground tabular-nums">
                             <ClockIcon className="h-2.5 w-2.5" />
-                            {m.duration}
+                            {formatDuration(getActiveDuration(m.id))}
                           </span>
                         </div>
                       </div>
@@ -671,7 +980,7 @@ export function EvaluationPicker({ open, target, onClose, onChoose }: Evaluation
                         </div>
                       )}
                     </div>
-                  </motion.button>
+                  </motion.div>
                 );
               })}
             </div>
@@ -866,7 +1175,7 @@ function ExamenBlancMode({ target, paper, onClose, proctored = false }: ExamRunn
       <div className="max-w-4xl mx-auto px-4 sm:px-8 py-6 space-y-6">
         {/* Hero */}
         {!submitted && (
-          <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/5 to-orange-500/5 p-4">
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
             <div className="flex items-start gap-3">
               <span className="text-2xl">📝</span>
               <div className="flex-1 min-w-0">
@@ -904,12 +1213,12 @@ function ExamenBlancMode({ target, paper, onClose, proctored = false }: ExamRunn
             {renderSection(stepIndex)}
             <div className="flex items-center justify-end gap-2">
               {stepIndex < totalSteps - 1 ? (
-                <Button onClick={() => setStepIndex((s) => s + 1)} className="gap-1.5 bg-gradient-to-r from-rose-500 to-red-500 hover:opacity-90">
+                <Button onClick={() => setStepIndex((s) => s + 1)} className="gap-1.5 bg-rose-600 hover:opacity-90">
                   Section suivante
                   <ChevronRightIcon className="h-3.5 w-3.5" />
                 </Button>
               ) : (
-                <Button onClick={handleSubmit} className="gap-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:opacity-90">
+                <Button onClick={handleSubmit} className="gap-1.5 bg-emerald-600 hover:opacity-90">
                   <CheckCircle2Icon className="h-3.5 w-3.5" />
                   Soumettre l&apos;examen
                 </Button>
@@ -923,7 +1232,7 @@ function ExamenBlancMode({ target, paper, onClose, proctored = false }: ExamRunn
             {renderSection(2)}
             {!submitted && (
               <div className="sticky bottom-2 z-10 flex justify-end">
-                <Button size="lg" onClick={handleSubmit} className="gap-1.5 bg-gradient-to-r from-amber-500 via-orange-500 to-red-500 hover:opacity-90 shadow-xl">
+                <Button size="lg" onClick={handleSubmit} className="gap-1.5 bg-amber-600 hover:opacity-90 shadow-xl">
                   <CheckCircle2Icon className="h-4 w-4" />
                   Soumettre — voir ma note
                 </Button>
@@ -1204,7 +1513,7 @@ function TrueFalseMode({ target, items, onClose }: { target: EvalTarget; items: 
         })}
 
         {allDone && (
-          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="sticky bottom-2 rounded-2xl border bg-gradient-to-r from-pink-500 via-fuchsia-500 to-purple-500 text-white p-4 shadow-xl flex items-center gap-3">
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="sticky bottom-2 rounded-2xl border bg-pink-600 text-white p-4 shadow-xl flex items-center gap-3">
             <AwardIcon className="h-10 w-10 flex-shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-xs uppercase tracking-wider opacity-80">Score final</p>
@@ -1510,7 +1819,7 @@ function AdaptiveQuizMode({ target, profile, onClose }: { target: EvalTarget; pr
               initial={{ width: 0 }}
               animate={{ width: `${(history.length / ADAPTIVE_TOTAL_QUESTIONS) * 100}%` }}
               transition={{ type: "spring", stiffness: 260, damping: 30 }}
-              className="h-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500"
+              className="h-full bg-violet-600"
             />
           </div>
           <span className="text-[10px] font-mono text-muted-foreground">{history.length}/{ADAPTIVE_TOTAL_QUESTIONS}</span>
@@ -1616,7 +1925,7 @@ function AdaptiveQuizMode({ target, profile, onClose }: { target: EvalTarget; pr
 
             {picked !== null && (
               <div className="mt-4 flex justify-end">
-                <Button onClick={next} className="gap-1.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-90">
+                <Button onClick={next} className="gap-1.5 bg-violet-600 hover:opacity-90">
                   Question suivante
                   <ChevronRightIcon className="h-3.5 w-3.5" />
                 </Button>
@@ -1632,7 +1941,7 @@ function AdaptiveQuizMode({ target, profile, onClose }: { target: EvalTarget; pr
 function LevelLadder({ current, animate }: { current: QuizDifficulty; animate?: boolean }) {
   const levels: QuizDifficulty[] = [1, 2, 3, 4, 5];
   return (
-    <div className="rounded-2xl border border-border/60 bg-gradient-to-br from-violet-500/5 to-fuchsia-500/5 p-3">
+    <div className="rounded-2xl border border-border/60 bg-violet-500/5 p-3">
       <div className="flex items-center justify-between mb-2">
         <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
           <TrendingUpIcon className="h-3 w-3" />

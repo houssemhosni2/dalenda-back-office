@@ -651,9 +651,9 @@ function ToolbarButton({
 }) {
   const activeClass =
     active && activeTone === "violet"
-      ? "bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md shadow-violet-500/30"
+      ? "bg-violet-600 text-white shadow-md shadow-violet-500/30"
       : active && activeTone === "amber"
-      ? "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/30"
+      ? "bg-amber-600 text-white shadow-md shadow-amber-500/30"
       : "text-muted-foreground hover:bg-muted hover:text-foreground";
   return (
     <button
@@ -710,7 +710,7 @@ function SettingsPanel({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-sm h-full bg-background border-l border-border shadow-2xl overflow-y-auto"
       >
-        <div className="relative bg-gradient-to-br from-violet-600 via-fuchsia-600 to-pink-600 px-5 py-5 text-white overflow-hidden">
+        <div className="relative bg-violet-700 px-5 py-5 text-white overflow-hidden">
           <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/20 blur-2xl" />
           <div className="relative flex items-start justify-between">
             <div>
@@ -860,7 +860,7 @@ function SegControl<T extends string>({
             onClick={() => onChange(o.value)}
             className={`relative rounded-xl border px-2 py-2 text-left transition-all ${
               active
-                ? "border-transparent bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md"
+                ? "border-transparent bg-violet-600 text-white shadow-md"
                 : "border-border/60 bg-muted/30 hover:bg-muted/60 hover:border-border"
             }`}
           >
@@ -977,7 +977,7 @@ function SearchOverlay({
                   activeIdx === i ? "bg-violet-500/10" : "hover:bg-muted/60"
                 }`}
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-sm">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-600 text-white shadow-sm">
                   {r.path.length === 0 ? (
                     <SparklesIcon className="h-3.5 w-3.5" />
                   ) : r.path.length === 1 ? (
@@ -1101,12 +1101,42 @@ function RadialCanvas(props: RadialCanvasProps) {
     };
   };
 
+  // Sub-leaves orbit their parent leaf, continuing outward in the same
+  // angular direction — preserves the "branch growing further" metaphor.
+  const Rsl = Rl * 0.6;
+  const getSubLeafPosition = (
+    parent: { x: number; y: number; angle: number },
+    bi: number,
+    li: number,
+    subIdx: number,
+    subCount: number,
+  ) => {
+    // Tighter fan than leaves — sub-fans of ~70° max so they don't overlap
+    // siblings from adjacent leaves.
+    const fan = Math.min(Math.PI * 0.4, 0.32 + subCount * 0.12);
+    const t = subCount === 1 ? 0 : subIdx / (subCount - 1) - 0.5;
+    const subAngle = parent.angle + t * fan;
+    const subOff = offsets[pathKey([bi, li, subIdx])] ?? { dx: 0, dy: 0 };
+    return {
+      x: parent.x + Rsl * Math.cos(subAngle) + subOff.dx,
+      y: parent.y + Rsl * Math.sin(subAngle) + subOff.dy,
+      angle: subAngle,
+    };
+  };
+
   const allPoints: { x: number; y: number }[] = [
     { x: cx, y: cy },
     ...positions.map((p) => ({ x: p.x, y: p.y })),
     ...positions.flatMap((bp, bi) => {
       const leaves = bp.branch.children ?? [];
-      return leaves.map((_, li) => getLeafPosition(bp, bi, li, leaves.length));
+      return leaves.flatMap((leaf, li) => {
+        const lp = getLeafPosition(bp, bi, li, leaves.length);
+        const subs = leaf.children ?? [];
+        return [
+          { x: lp.x, y: lp.y },
+          ...subs.map((_, sli) => getSubLeafPosition(lp, bi, li, sli, subs.length)),
+        ];
+      });
     }),
   ];
   const minX = Math.min(...allPoints.map((p) => p.x)) - padding;
@@ -1174,6 +1204,35 @@ function RadialCanvas(props: RadialCanvasProps) {
     const py = ux;
     const visLen = Math.hypot(ex - sx, ey - sy);
     const off = Math.min(22, visLen * 0.12);
+    const mx = (sx + ex) / 2 + px * off;
+    const my = (sy + ey) / 2 + py * off;
+    return `M ${sx},${sy} Q ${mx},${my} ${ex},${ey}`;
+  };
+
+  // Sub-leaf curve — same shape as leaf but tighter, between a leaf and one
+  // of its children. Margins are smaller because both endpoints are small chips.
+  const SUBLEAF_MARGIN = 18;
+  const subLeafPath = (
+    parent: { x: number; y: number },
+    sx2: number,
+    sy2: number,
+  ) => {
+    const dx = sx2 - parent.x;
+    const dy = sy2 - parent.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const sx = parent.x + ux * LEAF_MARGIN;
+    const sy = parent.y + uy * LEAF_MARGIN;
+    const ex = sx2 - ux * SUBLEAF_MARGIN;
+    const ey = sy2 - uy * SUBLEAF_MARGIN;
+    if (connections === "straight") {
+      return `M ${sx},${sy} L ${ex},${ey}`;
+    }
+    const px = -uy;
+    const py = ux;
+    const visLen = Math.hypot(ex - sx, ey - sy);
+    const off = Math.min(14, visLen * 0.1);
     const mx = (sx + ex) / 2 + px * off;
     const my = (sy + ey) / 2 + py * off;
     return `M ${sx},${sy} Q ${mx},${my} ${ex},${ey}`;
@@ -1264,7 +1323,7 @@ function RadialCanvas(props: RadialCanvasProps) {
   return (
     <div
       ref={containerRef}
-      className={`relative w-full mx-auto overflow-hidden rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-violet-500/[0.03] select-none cursor-grab active:cursor-grabbing ${
+      className={`relative w-full mx-auto overflow-hidden rounded-3xl border border-border/40 bg-background select-none cursor-grab active:cursor-grabbing ${
         isMaximized ? "flex-1" : ""
       }`}
       onMouseDown={onMouseDown}
@@ -1337,6 +1396,32 @@ function RadialCanvas(props: RadialCanvasProps) {
                   transition={{ duration: 0.5, delay: 0.55 + bi * 0.08 + li * 0.05, ease: "easeOut" }}
                 />
               );
+            });
+          })}
+
+          {/* Sub-leaf curves — render every leaf's children as smaller arcs */}
+          {positions.map((bp, bi) => {
+            const leaves = bp.branch.children ?? [];
+            return leaves.map((leaf, li) => {
+              const lp = getLeafPosition(bp, bi, li, leaves.length);
+              const subs = leaf.children ?? [];
+              return subs.map((_, sli) => {
+                const slp = getSubLeafPosition(lp, bi, li, sli, subs.length);
+                return (
+                  <motion.path
+                    key={`sub-path-${bi}-${li}-${sli}`}
+                    d={subLeafPath(lp, slp.x, slp.y)}
+                    fill="none"
+                    stroke={bp.color.stroke}
+                    strokeOpacity={0.55}
+                    strokeWidth={Math.max(1.5, stroke.leaf * 0.7)}
+                    strokeLinecap="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1, opacity: branchOpacity(bi) }}
+                    transition={{ duration: 0.45, delay: 1.1 + bi * 0.08 + li * 0.05 + sli * 0.04, ease: "easeOut" }}
+                  />
+                );
+              });
             });
           })}
 
@@ -1470,6 +1555,62 @@ function RadialCanvas(props: RadialCanvasProps) {
               );
             });
           })}
+
+          {/* Sub-leaf chips — third level (children of leaves) */}
+          {positions.map((bp, bi) => {
+            const leaves = bp.branch.children ?? [];
+            return leaves.map((leaf, li) => {
+              const lp = getLeafPosition(bp, bi, li, leaves.length);
+              const subs = leaf.children ?? [];
+              return subs.map((sub, sli) => {
+                const slp = getSubLeafPosition(lp, bi, li, sli, subs.length);
+                const path = [bi, li, sli];
+                const k = pathKey(path);
+                const isEditing =
+                  editingPath?.length === 3 &&
+                  editingPath[0] === bi &&
+                  editingPath[1] === li &&
+                  editingPath[2] === sli;
+                const hidden = quizMode && !revealed.has(k);
+                return (
+                  <motion.div
+                    key={`sub-label-${bi}-${li}-${sli}`}
+                    initial={{ opacity: 0, scale: 0.7 }}
+                    animate={{ opacity: branchOpacity(bi), scale: 1 }}
+                    transition={{ duration: 0.35, delay: 1.5 + bi * 0.08 + li * 0.05 + sli * 0.04 }}
+                    className="absolute pointer-events-auto"
+                    style={{ left: `${xPct(slp.x)}%`, top: `${yPct(slp.y)}%`, transform: "translate(-50%, -50%)" }}
+                  >
+                    <NodeChip
+                      data-mind-node
+                      label={sub.label}
+                      path={path}
+                      variant="subleaf"
+                      color={bp.color}
+                      isHighlighted={highlightedKey === k}
+                      isEditing={isEditing}
+                      status={statuses[k]}
+                      hidden={hidden}
+                      editMode={editMode}
+                      quizMode={quizMode}
+                      onClick={() => {
+                        if (wasDragged()) return;
+                        if (quizMode && hidden) onReveal(k);
+                      }}
+                      onMouseDown={(e) => startNodeDrag(e, k)}
+                      onCycleStatus={() => onCycleStatus(k)}
+                      onStartEdit={() => onStartEdit(path)}
+                      onCommitEdit={(label) => onCommitEdit(path, label)}
+                      onCancelEdit={onCancelEdit}
+                      onAddChild={() => onAddChild(path)}
+                      onDelete={() => onDelete(path)}
+                      canDelete={true}
+                    />
+                  </motion.div>
+                );
+              });
+            });
+          })}
         </div>
       </div>
     </div>
@@ -1483,7 +1624,7 @@ function RadialCanvas(props: RadialCanvasProps) {
 interface NodeChipProps {
   label: string;
   path: NodePath;
-  variant: "root" | "branch" | "leaf";
+  variant: "root" | "branch" | "leaf" | "subleaf";
   color?: PaletteEntry;
   isHighlighted: boolean;
   isEditing: boolean;
@@ -1526,10 +1667,13 @@ function NodeChip(props: NodeChipProps) {
   // ─── Visual ─────────────────────────────────────────────────────────────
   const baseChipClasses =
     variant === "root"
-      ? "rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-purple-600 px-6 py-3.5 text-white font-bold text-base shadow-2xl ring-[5px] ring-background"
+      ? "rounded-full bg-violet-600 px-6 py-3.5 text-white font-bold text-base shadow-2xl ring-[5px] ring-background"
       : variant === "branch"
       ? `inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br ${color?.grad ?? "from-violet-500 to-fuchsia-500"} px-3.5 py-1.5 text-white font-bold text-[13px] shadow-xl ring-[3px] ring-background whitespace-nowrap`
-      : `inline-block max-w-[150px] line-clamp-2 rounded-lg ${color?.bg ?? "bg-violet-500/10"} ${color?.text ?? "text-violet-700"} border ${color?.border ?? "border-violet-500/30"} px-2 py-1 text-[11.5px] font-semibold leading-tight shadow-sm`;
+      : variant === "leaf"
+      ? `inline-block max-w-[150px] line-clamp-2 rounded-lg ${color?.bg ?? "bg-violet-500/10"} ${color?.text ?? "text-violet-700"} border ${color?.border ?? "border-violet-500/30"} px-2 py-1 text-[11.5px] font-semibold leading-tight shadow-sm`
+      // sub-leaf — smaller, lighter, dashed border to read as "child of leaf"
+      : `inline-block max-w-[120px] line-clamp-2 rounded-md ${color?.bg ?? "bg-violet-500/8"} ${color?.text ?? "text-violet-700"} border border-dashed ${color?.border ?? "border-violet-500/30"} px-1.5 py-0.5 text-[10px] font-semibold leading-tight shadow-sm opacity-95`;
 
   const interactiveClasses = !isEditing && !hidden ? "cursor-pointer hover:scale-105 hover:shadow-lg transition-all" : "";
 
@@ -1598,7 +1742,7 @@ function NodeChip(props: NodeChipProps) {
           <Button
             type="button"
             size="sm"
-            className="h-7 flex-1 gap-1 text-[10px] bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-90"
+            className="h-7 flex-1 gap-1 text-[10px] bg-violet-600 hover:opacity-90"
             onClick={() => onCommitEdit(draft)}
           >
             <CheckIcon className="h-3 w-3" /> OK
@@ -1641,7 +1785,7 @@ function NodeChip(props: NodeChipProps) {
           <motion.div
             animate={{ scale: [1, 1.15, 1], opacity: [0.4, 0.55, 0.4] }}
             transition={{ duration: 3.5, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute inset-0 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 blur-2xl pointer-events-none"
+            className="absolute inset-0 rounded-full bg-violet-600 blur-2xl pointer-events-none"
           />
           <motion.span
             animate={{ rotate: 360 }}
@@ -1674,6 +1818,7 @@ function NodeChip(props: NodeChipProps) {
           </>
         )}
         {variant === "leaf" && label}
+        {variant === "subleaf" && label}
       </div>
 
       {/* Status dot — toggleable */}
@@ -1754,7 +1899,7 @@ function StackedFallback({
   return (
     <div className="space-y-3">
       <div className="flex justify-center">
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-purple-600 px-5 py-2.5 text-white font-bold shadow-xl">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-violet-600 px-5 py-2.5 text-white font-bold shadow-xl">
           <span>🧠</span>
           {root.label}
         </div>

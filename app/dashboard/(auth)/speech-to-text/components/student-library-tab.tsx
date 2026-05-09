@@ -21,7 +21,13 @@ import {
   TimerIcon,
   Trash2Icon,
   TrendingUpIcon,
+  UsersIcon,
+  Share2Icon,
   Wand2Icon,
+  ArchiveIcon,
+  RotateCcwIcon,
+  TrashIcon,
+  XIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -85,6 +91,51 @@ function writeProgress(map: Record<string, ChapterProgress>) {
   try { window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(map)); } catch { /* ignore */ }
 }
 
+// ─── Trash (soft-delete archive) ─────────────────────────────────────────────
+//
+// Deleting a chapter or matière sends it to the trash instead of nuking it.
+// From the trash, the student can restore (back to the library) or permanently
+// delete. Matière deletion always cascades — chapters travel together with
+// their parent matière. The trash stores enough data to recreate the chapter
+// fully on restore (all original LibraryTranscription fields).
+
+type TrashedItem =
+  | {
+      kind: "chapter";
+      data: LibraryTranscription;
+      deletedAt: string;
+      /** Set when this chapter rode along with a deleted matière. */
+      cascade?: { matiereName: string };
+    }
+  | {
+      kind: "matiere";
+      name: string;
+      deletedAt: string;
+      /** Snapshot of cascaded chapter ids — used to group + restore together. */
+      cascadedChapterIds: string[];
+    };
+
+const TRASH_KEY = "jaido:stt:library:trash:v1";
+
+function readTrash(): TrashedItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(TRASH_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeTrash(items: TrashedItem[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(TRASH_KEY, JSON.stringify(items));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function durationToMinutes(d?: string): number {
@@ -117,11 +168,17 @@ export interface StudentLibraryTabProps {
   /** Rename a matière — applies to every chapter that currently bears that label. */
   onRenameMatiere?: (oldName: string, newName: string) => void;
   /**
-   * Delete a matière. Caller decides what happens to the chapters inside:
-   *   - keepChapters=true  → chapters survive but lose their matière label
-   *   - keepChapters=false → chapters are deleted along with the matière
+   * Delete a matière. Always cascades: every chapter bearing this matière is
+   * also removed (and routed to the trash by this component). Callers should
+   * ignore the legacy `keepChapters` flag — it's pinned to `false`.
    */
   onDeleteMatiere?: (name: string, opts: { keepChapters: boolean }) => void;
+  /**
+   * Restore a previously-deleted chapter. The chapter snapshot has all its
+   * original fields (including `courseSubjectLabel`) so the matière re-emerges
+   * naturally if any chapter still carries that label.
+   */
+  onRestoreChapter?: (tr: LibraryTranscription) => void;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -138,6 +195,7 @@ export function StudentLibraryTab({
   onDeleteChapter,
   onRenameMatiere,
   onDeleteMatiere,
+  onRestoreChapter,
 }: StudentLibraryTabProps) {
   // null = matières grid (overview); string = drill-down on a single matière.
   // The special key "_none" represents recordings without a matière.
@@ -162,6 +220,143 @@ export function StudentLibraryTab({
     chapter: string;
     nonce: number;
   } | null>(null);
+  // Trash (soft-deleted items). Persisted in localStorage so the corbeille
+  // survives reloads; users can restore or permanently purge from the drawer.
+  const [trash, setTrash] = useState<TrashedItem[]>([]);
+  const [showTrash, setShowTrash] = useState(false);
+
+  useEffect(() => {
+    setTrash(readTrash());
+  }, []);
+
+  const persistTrash = useCallback((next: TrashedItem[]) => {
+    setTrash(next);
+    writeTrash(next);
+  }, []);
+
+  // Soft-delete a single chapter — push to trash, then ask the parent to
+  // remove it from history. Shows an "Annuler" toast for instant undo.
+  const trashChapter = useCallback(
+    (id: string, opts?: { silent?: boolean; cascadeFromMatiere?: string }) => {
+      const tr = history.find((h) => h.id === id);
+      if (!tr) return;
+      const item: TrashedItem = {
+        kind: "chapter",
+        data: tr,
+        deletedAt: new Date().toISOString(),
+        ...(opts?.cascadeFromMatiere ? { cascade: { matiereName: opts.cascadeFromMatiere } } : {}),
+      };
+      persistTrash([item, ...trash]);
+      onDeleteChapter?.(id);
+      if (!opts?.silent) {
+        toast.success(`Chapitre « ${tr.subject ?? "Sans titre"} » archivé`, {
+          action: {
+            label: "Annuler",
+            onClick: () => {
+              persistTrash(trash.filter((t) => t !== item).filter((t) => !(t.kind === "chapter" && t.data.id === id)));
+              onRestoreChapter?.(tr);
+            },
+          },
+        });
+      }
+    },
+    [history, trash, persistTrash, onDeleteChapter, onRestoreChapter],
+  );
+
+  // Soft-delete a matière + cascade every chapter that bears that label.
+  const trashMatiere = useCallback(
+    (name: string) => {
+      const matiereChapters = history.filter(
+        (h) => (h.courseSubjectLabel?.trim() || "_none") === name,
+      );
+      const now = new Date().toISOString();
+      const cascadedItems: TrashedItem[] = matiereChapters.map((tr) => ({
+        kind: "chapter",
+        data: tr,
+        deletedAt: now,
+        cascade: { matiereName: name },
+      }));
+      const matiereItem: TrashedItem = {
+        kind: "matiere",
+        name,
+        deletedAt: now,
+        cascadedChapterIds: matiereChapters.map((c) => c.id),
+      };
+      persistTrash([matiereItem, ...cascadedItems, ...trash]);
+      // Tell the parent to wipe everything — we always cascade now, the
+      // legacy "keep chapters" branch is gone.
+      onDeleteMatiere?.(name, { keepChapters: false });
+      const chapterWord = matiereChapters.length === 1 ? "chapitre" : "chapitres";
+      toast.success(
+        `Matière « ${name === "_none" ? "Sans matière" : name} » archivée${matiereChapters.length > 0 ? ` avec ${matiereChapters.length} ${chapterWord}` : ""}`,
+        {
+          action: {
+            label: "Annuler",
+            onClick: () => {
+              // Restore everything: matière entry + every cascaded chapter.
+              persistTrash(
+                trash.filter((t) => {
+                  if (t.kind === "matiere" && t.name === name && t.deletedAt === now) return false;
+                  if (t.kind === "chapter" && t.cascade?.matiereName === name && t.deletedAt === now) return false;
+                  return true;
+                }),
+              );
+              matiereChapters.forEach((c) => onRestoreChapter?.(c));
+            },
+          },
+        },
+      );
+    },
+    [history, trash, persistTrash, onDeleteMatiere, onRestoreChapter],
+  );
+
+  // Restore a single trash item (chapter direct, or matière + its cascaded chapters).
+  const restoreTrashItem = useCallback(
+    (item: TrashedItem) => {
+      if (item.kind === "chapter") {
+        onRestoreChapter?.(item.data);
+        persistTrash(trash.filter((t) => t !== item));
+        toast.success(`« ${item.data.subject ?? "Sans titre"} » restauré`);
+      } else {
+        // Restoring a matière = restore every cascaded chapter snapshot we kept.
+        const cascaded = trash.filter(
+          (t): t is Extract<TrashedItem, { kind: "chapter" }> =>
+            t.kind === "chapter" &&
+            t.cascade?.matiereName === item.name &&
+            item.cascadedChapterIds.includes(t.data.id),
+        );
+        cascaded.forEach((c) => onRestoreChapter?.(c.data));
+        persistTrash(trash.filter((t) => t !== item && !cascaded.includes(t as typeof cascaded[number])));
+        toast.success(
+          `Matière restaurée${cascaded.length > 0 ? ` avec ${cascaded.length} chapitre${cascaded.length > 1 ? "s" : ""}` : ""}`,
+        );
+      }
+    },
+    [trash, persistTrash, onRestoreChapter],
+  );
+
+  // Permanently delete a trash item. For matières, also purges its cascaded chapters.
+  const purgeTrashItem = useCallback(
+    (item: TrashedItem) => {
+      if (item.kind === "chapter") {
+        persistTrash(trash.filter((t) => t !== item));
+      } else {
+        persistTrash(
+          trash.filter(
+            (t) =>
+              t !== item &&
+              !(t.kind === "chapter" && t.cascade?.matiereName === item.name && item.cascadedChapterIds.includes(t.data.id)),
+          ),
+        );
+      }
+    },
+    [trash, persistTrash],
+  );
+
+  const emptyTrash = useCallback(() => {
+    persistTrash([]);
+    toast.success("Corbeille vidée");
+  }, [persistTrash]);
 
   const scrollToAllChapters = useCallback(() => {
     searchSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -436,15 +631,16 @@ export function StudentLibraryTab({
         )}
       </AnimatePresence>
 
-      {/* Matières grid — only when on overview AND there's at least one matière */}
-      {!activeMatiere && matiereGroups.filter(([k]) => k !== "_none" || matiereGroups.length === 1).length > 0 && (
+      {/* Matières grid — never includes the "Sans matière" bucket; orphan
+          chapters still appear in the list below. */}
+      {!activeMatiere && matiereGroups.some(([k]) => k !== "_none") && (
         <MatieresGrid
-          groups={matiereGroups}
+          groups={matiereGroups.filter(([k]) => k !== "_none")}
           progress={progress}
           totalChapters={totalChapters}
           onOpen={(key) => setActiveMatiere(key)}
           onRename={onRenameMatiere}
-          onDelete={onDeleteMatiere}
+          onDelete={(name) => trashMatiere(name)}
           onOpenAllRecordings={scrollToAllChapters}
         />
       )}
@@ -472,7 +668,7 @@ export function StudentLibraryTab({
               onClick={() => setFilter(f.id)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                 filter === f.id
-                  ? "bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 text-white shadow-sm"
+                  ? "bg-violet-600 text-white shadow-sm"
                   : "bg-muted/50 text-muted-foreground hover:bg-muted"
               }`}
             >
@@ -520,7 +716,7 @@ export function StudentLibraryTab({
               onStudy={handleStudyChapter}
               onEvaluate={handleEvaluateChapter}
               onRename={onRenameChapter}
-              onDelete={onDeleteChapter}
+              onDelete={(id) => trashChapter(id)}
               onOpenMaterials={openMaterials}
               onToggleMastered={handleToggleMastered}
             />
@@ -537,7 +733,7 @@ export function StudentLibraryTab({
             exit={{ opacity: 0, y: 16 }}
             className="sticky bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-background/95 backdrop-blur-md shadow-2xl px-4 py-3 ring-1 ring-violet-500/20"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 via-fuchsia-500 to-pink-500 text-white font-bold text-sm shadow-md flex-shrink-0">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600 text-white font-bold text-sm shadow-md flex-shrink-0">
               {selected.size}
             </span>
             <div className="min-w-0 flex-1">
@@ -559,7 +755,7 @@ export function StudentLibraryTab({
             </Button>
             <Button
               size="sm"
-              className="gap-1.5 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:opacity-90"
+              className="gap-1.5 bg-amber-600 hover:opacity-90"
               onClick={handleCombinedEvaluate}
             >
               <ClipboardCheckIcon className="h-3.5 w-3.5" />
@@ -577,6 +773,26 @@ export function StudentLibraryTab({
             matiere={celebration.matiere}
             chapter={celebration.chapter}
             onDone={() => setCelebration(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Floating trash entry — appears whenever the corbeille has anything */}
+      <AnimatePresence>
+        {trash.length > 0 && (
+          <TrashFloatingButton count={trash.length} onClick={() => setShowTrash(true)} />
+        )}
+      </AnimatePresence>
+
+      {/* Trash drawer — restore + permanent delete + empty all */}
+      <AnimatePresence>
+        {showTrash && (
+          <TrashDrawer
+            trash={trash}
+            onClose={() => setShowTrash(false)}
+            onRestore={restoreTrashItem}
+            onPurge={purgeTrashItem}
+            onEmptyAll={emptyTrash}
           />
         )}
       </AnimatePresence>
@@ -664,18 +880,18 @@ function HeroBoard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className="relative overflow-hidden rounded-3xl border border-violet-500/25 bg-gradient-to-br from-violet-500/[0.08] via-fuchsia-500/[0.04] to-pink-500/[0.06] p-5 sm:p-6"
+      className="relative overflow-hidden rounded-3xl border border-violet-500/25 bg-violet-500/[0.06] p-5 sm:p-6"
     >
       {/* Animated background blobs */}
       <motion.div
         animate={{ x: [0, 24, 0], y: [0, -16, 0], scale: [1, 1.08, 1] }}
         transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
-        className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-gradient-to-br from-violet-500/30 to-pink-500/15 blur-[80px]"
+        className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-violet-500/25 blur-[80px]"
       />
       <motion.div
         animate={{ x: [0, -22, 0], y: [0, 18, 0], scale: [1, 1.1, 1] }}
         transition={{ duration: 16, repeat: Infinity, ease: "easeInOut", delay: 2 }}
-        className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-gradient-to-br from-fuchsia-500/25 to-amber-300/15 blur-[80px]"
+        className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-violet-500/20 blur-[80px]"
       />
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.05]"
@@ -693,7 +909,7 @@ function HeroBoard({
               Ma bibliothèque
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight">
-              <span className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-600 bg-clip-text text-transparent">
+              <span className="text-violet-700">
                 {headline}
               </span>
             </h2>
@@ -719,7 +935,7 @@ function HeroBoard({
             <motion.div
               animate={{ rotate: [0, 12, -12, 0] }}
               transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-              className="flex h-7 w-7 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 shadow-md shadow-orange-500/30"
+              className="flex h-7 w-7 items-center justify-center rounded-xl bg-amber-500 shadow-md shadow-orange-500/30"
             >
               <SparklesIcon className="h-3.5 w-3.5 text-white" />
             </motion.div>
@@ -778,7 +994,7 @@ function MasteryRing({
         />
       </svg>
       <div className="text-center relative z-10">
-        <p className="text-2xl sm:text-3xl font-extrabold bg-gradient-to-br from-violet-600 to-pink-600 bg-clip-text text-transparent tabular-nums leading-none">
+        <p className="text-2xl sm:text-3xl font-extrabold text-violet-700 tabular-nums leading-none">
           {Math.round(safe)}<span className="text-lg">%</span>
         </p>
         <p className="text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-muted-foreground mt-1 tabular-nums">
@@ -815,9 +1031,9 @@ function SuggestedCard({
       whileHover={{ y: -4, scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       onClick={onClick}
-      className="group relative flex-shrink-0 w-[260px] snap-start overflow-hidden rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/[0.08] to-pink-500/[0.04] p-3 hover:border-violet-500/50 hover:shadow-lg hover:shadow-violet-500/15 transition-all text-left"
+      className="group relative flex-shrink-0 w-[260px] snap-start overflow-hidden rounded-2xl border border-violet-500/25 bg-violet-500/[0.05] p-3 hover:border-violet-500/50 hover:shadow-lg hover:shadow-violet-500/15 transition-all text-left"
     >
-      <div className="absolute -right-8 -top-8 h-20 w-20 rounded-full bg-gradient-to-br from-violet-500/15 to-pink-500/10 blur-2xl pointer-events-none" />
+      <div className="absolute -right-8 -top-8 h-20 w-20 rounded-full bg-violet-500/12 blur-2xl pointer-events-none" />
       <div className="relative flex items-center gap-2 mb-1.5 min-w-0">
         <div className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${color.grad} text-white shadow-md`}>
           <BookOpenIcon className="h-3.5 w-3.5" />
@@ -1022,7 +1238,7 @@ function ChapterRow({
             aria-label={isSelected ? "Désélectionner" : "Sélectionner"}
             className={`relative flex h-5 w-5 items-center justify-center rounded-md border-2 transition-all flex-shrink-0 ${
               isSelected
-                ? "border-transparent bg-gradient-to-br from-violet-500 via-fuchsia-500 to-pink-500 text-white shadow-sm"
+                ? "border-transparent bg-violet-600 text-white shadow-sm"
                 : "border-border hover:border-border/80"
             }`}
           >
@@ -1124,7 +1340,7 @@ function ChapterRow({
                 variant="ghost"
                 className="h-8 w-8 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-500/10 opacity-0 group-hover/row:opacity-100 transition-opacity"
                 onClick={() => {
-                  if (window.confirm(`Supprimer le chapitre « ${chapter.subject ?? "Sans titre"} » ?\nCette action est irréversible.`)) {
+                  if (window.confirm(`Archiver le chapitre « ${chapter.subject ?? "Sans titre"} » ?\nTu pourras le restaurer depuis la corbeille.`)) {
                     onDelete(chapter.id);
                   }
                 }}
@@ -1176,9 +1392,9 @@ function ChapterRow({
             transition={{ duration: 0.8, delay: delay + 0.15, ease: "easeOut" }}
             className={`h-full ${
               isMastered
-                ? "bg-gradient-to-r from-emerald-500 to-teal-500"
+                ? "bg-emerald-600"
                 : masteryBar > 0
-                ? "bg-gradient-to-r from-amber-500 to-orange-500"
+                ? "bg-amber-600"
                 : ""
             }`}
           />
@@ -1215,29 +1431,16 @@ function MatieresGrid({
     onRename?.(key, trimmed);
   };
 
-  const handleDelete = (key: string, hasChapters: boolean) => {
-    if (!hasChapters) {
-      if (window.confirm(`Supprimer la matière « ${key} » ?`)) {
-        onDelete?.(key, { keepChapters: false });
-      }
-      return;
+  const handleDelete = (key: string, hasChapters: boolean, chapterCount: number) => {
+    // Single confirmation — the action is reversible (archive → trash), so we
+    // don't need the old 3-way flow. Cascade is automatic.
+    const label = key === "_none" ? "Sans matière" : key;
+    const message = hasChapters
+      ? `Archiver la matière « ${label} » et ses ${chapterCount} chapitre${chapterCount > 1 ? "s" : ""} ?\n\nTu pourras les restaurer depuis la corbeille.`
+      : `Archiver la matière « ${label} » ?\n\nTu pourras la restaurer depuis la corbeille.`;
+    if (window.confirm(message)) {
+      onDelete?.(key, { keepChapters: false });
     }
-    // 3-way prompt: Annuler / Garder les chapitres / Tout supprimer.
-    // window.confirm is binary, so we ask twice — clearer than building a custom modal.
-    const choice = window.confirm(
-      `Supprimer la matière « ${key} » ?\n\n` +
-        `OK  →  Garder les chapitres (ils repassent dans « Sans matière »).\n` +
-        `Annuler  →  voir l'option « tout supprimer ».`,
-    );
-    if (choice) {
-      onDelete?.(key, { keepChapters: true });
-      return;
-    }
-    const wipe = window.confirm(
-      `Supprimer DÉFINITIVEMENT la matière « ${key} » ET tous ses chapitres ?\n` +
-        `Cette action est irréversible.`,
-    );
-    if (wipe) onDelete?.(key, { keepChapters: false });
   };
 
   return (
@@ -1246,19 +1449,19 @@ function MatieresGrid({
         <motion.span
           animate={{ scale: [1, 1.15, 1] }}
           transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
-          className="inline-block h-1.5 w-1.5 rounded-full bg-gradient-to-r from-violet-500 to-pink-500"
+          className="inline-block h-1.5 w-1.5 rounded-full bg-violet-600"
         />
         <span className="text-[10px] font-bold uppercase tracking-wider text-foreground">
           Mes matières
         </span>
         <span className="text-[10px] text-muted-foreground tabular-nums">· {groups.length}</span>
-        <div className="flex-1 h-px bg-gradient-to-r from-violet-500/30 via-border/40 to-transparent ml-1" />
+        <div className="flex-1 h-px bg-violet-500/30 ml-1" />
         <motion.button
           type="button"
           onClick={onOpenAllRecordings}
           whileHover={{ scale: 1.04, y: -1 }}
           whileTap={{ scale: 0.96 }}
-          className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-gradient-to-r from-violet-500/10 to-pink-500/10 px-3 py-1 text-[11px] font-bold text-violet-700 dark:text-violet-300 hover:border-violet-500/60 hover:shadow-md hover:shadow-violet-500/15 transition-all flex-shrink-0"
+          className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-[11px] font-bold text-violet-700 dark:text-violet-300 hover:border-violet-500/60 hover:shadow-md hover:shadow-violet-500/15 transition-all flex-shrink-0"
           title="Rechercher dans tous mes enregistrements"
         >
           <SearchIcon className="h-3 w-3" />
@@ -1311,7 +1514,7 @@ function MatieresGrid({
                   initial={{ scale: 0, rotate: -12 }}
                   animate={{ scale: 1, rotate: 0 }}
                   transition={{ type: "spring", stiffness: 280, damping: 14, delay: 0.4 + i * 0.04 }}
-                  className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-md shadow-amber-500/40"
+                  className="absolute top-3 right-3 z-10 flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-md shadow-amber-500/40"
                   title="Matière complètement maîtrisée"
                 >
                   <span>🏆</span>
@@ -1452,7 +1655,7 @@ function MatieresGrid({
                         <>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
-                            onClick={() => handleDelete(key, chapters.length > 0)}
+                            onClick={() => handleDelete(key, chapters.length > 0, chapters.length)}
                             className="text-rose-600 focus:text-rose-600 dark:text-rose-300 dark:focus:text-rose-300"
                           >
                             <Trash2Icon className="h-3.5 w-3.5 mr-2" />
@@ -2027,34 +2230,49 @@ function DocumentsPicker({
         className="w-80 p-0 overflow-hidden border-border/60"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        {/* Quick: matière-level shared docs */}
+        {/* Quick: matière-level shared docs — heavily labeled so the student
+            understands the document scopes the WHOLE matière, not one chapter. */}
         <div className="p-3">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-            Action rapide
-          </p>
+          <div className="flex items-center gap-1.5 mb-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Portée matière
+            </span>
+            <span className="text-[9px] text-muted-foreground/70">— communs à tous les chapitres</span>
+          </div>
           <motion.button
             type="button"
             whileHover={{ y: -1, scale: 1.01 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => { onOpenMatiere(); setOpen(false); }}
-            className="w-full inline-flex items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 px-3 py-2.5 text-sm font-bold text-white shadow-md shadow-violet-500/30"
+            className="w-full relative overflow-hidden rounded-xl bg-violet-600 px-3 py-3 text-left text-white shadow-md shadow-violet-500/30"
           >
-            <span className="inline-flex items-center gap-2">
-              <span className="text-base leading-none">📎</span>
-              Documents partagés (matière)
-            </span>
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/25 px-1.5 text-[10px] font-bold tabular-nums">
-              {matiereCount}
-            </span>
+            {/* Decorative blob */}
+            <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-white/15 blur-2xl" />
+            <div className="relative flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/25 backdrop-blur-sm border border-white/30 flex-shrink-0">
+                <Share2Icon className="h-4 w-4" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold leading-tight">Documents partagés</p>
+                <p className="text-[10px] text-white/85 mt-0.5 inline-flex items-center gap-1">
+                  <UsersIcon className="h-2.5 w-2.5" />
+                  Visibles dans tous les chapitres
+                </p>
+              </div>
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-white/25 backdrop-blur-sm border border-white/30 px-2 text-xs font-bold tabular-nums flex-shrink-0">
+                {matiereCount}
+              </span>
+            </div>
           </motion.button>
         </div>
 
-        {/* Or pick a specific chapter */}
+        {/* Or pick a specific chapter — opposite scope, propre au chapitre */}
         <div className="border-t border-border/50">
-          <div className="px-3 pt-2 pb-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              Ou choisir un chapitre
-            </p>
+          <div className="flex items-center gap-1.5 px-3 pt-2 pb-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Portée chapitre
+            </span>
+            <span className="text-[9px] text-muted-foreground/70">— propre à un seul chapitre</span>
           </div>
           {chapters.length === 0 ? (
             <div className="px-3 py-4 text-center text-[11px] text-muted-foreground">
@@ -2208,7 +2426,7 @@ function MasteryCelebration({
         className="relative z-10 max-w-md w-full"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 text-white shadow-2xl ring-4 ring-white/20 p-5 sm:p-6">
+        <div className="relative overflow-hidden rounded-3xl bg-emerald-600 text-white shadow-2xl ring-4 ring-white/20 p-5 sm:p-6">
           {/* Glow blobs */}
           <motion.div
             animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.55, 0.3] }}
@@ -2386,5 +2604,440 @@ function FileChip({
         {material.ext.toUpperCase()}
       </span>
     </motion.button>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  Trash (corbeille) — floating button + drawer
+// ═══════════════════════════════════════════════════════════════════════════
+
+function TrashFloatingButton({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      initial={{ opacity: 0, scale: 0.6, y: 20 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.6, y: 20 }}
+      whileHover={{ scale: 1.06, y: -2 }}
+      whileTap={{ scale: 0.94 }}
+      transition={{ type: "spring", stiffness: 300, damping: 20 }}
+      className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-2 rounded-full bg-slate-800 dark:bg-slate-100 px-4 py-2.5 text-white dark:text-slate-900 shadow-2xl border border-white/10 dark:border-slate-300"
+      title={`Corbeille · ${count} élément${count > 1 ? "s" : ""}`}
+    >
+      <ArchiveIcon className="h-4 w-4" />
+      <span className="text-sm font-bold">Corbeille</span>
+      <motion.span
+        key={count}
+        initial={{ scale: 0.5 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 320 }}
+        className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white shadow-sm tabular-nums"
+      >
+        {count}
+      </motion.span>
+    </motion.button>
+  );
+}
+
+function trashRecency(iso: string): "today" | "week" | "older" {
+  const days = (Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24);
+  if (days < 1) return "today";
+  if (days < 7) return "week";
+  return "older";
+}
+
+function TrashDrawer({
+  trash,
+  onClose,
+  onRestore,
+  onPurge,
+  onEmptyAll,
+}: {
+  trash: TrashedItem[];
+  onClose: () => void;
+  onRestore: (item: TrashedItem) => void;
+  onPurge: (item: TrashedItem) => void;
+  onEmptyAll: () => void;
+}) {
+  const [tab, setTab] = useState<"all" | "matiere" | "chapter">("all");
+
+  // Filter by tab — chapters cascaded with a matière are hidden in their own
+  // tab so we don't double-list them (they appear under the matière card).
+  const visible = useMemo(() => {
+    return trash.filter((t) => {
+      if (tab === "matiere") return t.kind === "matiere";
+      if (tab === "chapter") return t.kind === "chapter" && !t.cascade;
+      // "all" — hide cascaded chapters because their matière card already
+      // represents them. Standalone chapters stay visible.
+      if (t.kind === "chapter" && t.cascade) return false;
+      return true;
+    });
+  }, [trash, tab]);
+
+  const grouped = useMemo(() => {
+    const buckets: Record<"today" | "week" | "older", TrashedItem[]> = {
+      today: [],
+      week: [],
+      older: [],
+    };
+    for (const t of visible) buckets[trashRecency(t.deletedAt)].push(t);
+    return buckets;
+  }, [visible]);
+
+  const counts = useMemo(() => {
+    let m = 0;
+    let c = 0;
+    for (const t of trash) {
+      if (t.kind === "matiere") m++;
+      else if (!t.cascade) c++;
+    }
+    return { matiere: m, chapter: c, total: m + c };
+  }, [trash]);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex justify-end"
+    >
+      <motion.div
+        initial={{ x: 480 }}
+        animate={{ x: 0 }}
+        exit={{ x: 480 }}
+        transition={{ type: "spring", stiffness: 280, damping: 28 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md h-full bg-background border-l border-border shadow-2xl flex flex-col"
+      >
+        {/* Header */}
+        <div className="relative bg-slate-800 px-5 py-4 text-white overflow-hidden flex-shrink-0">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute -left-8 -bottom-8 h-28 w-28 rounded-full bg-rose-500/15 blur-2xl" />
+          <div className="relative flex items-start justify-between">
+            <div className="flex items-center gap-3">
+              <motion.div
+                initial={{ scale: 0.7, rotate: -12 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ type: "spring", stiffness: 240, damping: 14 }}
+                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 shadow-lg"
+              >
+                <ArchiveIcon className="h-5 w-5" />
+              </motion.div>
+              <div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider mb-1">
+                  Archive
+                </span>
+                <h2 className="text-xl font-extrabold leading-tight">Corbeille</h2>
+                <p className="text-[11px] text-white/75 mt-0.5">
+                  {counts.total} élément{counts.total > 1 ? "s" : ""} archivé{counts.total > 1 ? "s" : ""}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={onClose}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-white/15 hover:bg-white/25 transition-colors"
+            >
+              <XIcon className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex items-center gap-1 px-3 pt-3 border-b border-border/60 flex-shrink-0">
+          {([
+            { id: "all" as const,     label: "Tout",      count: counts.total },
+            { id: "matiere" as const, label: "Matières", count: counts.matiere },
+            { id: "chapter" as const, label: "Chapitres", count: counts.chapter },
+          ]).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`relative inline-flex items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-bold transition-colors ${
+                tab === t.id
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t.label}
+              <span className="text-[10px] tabular-nums opacity-70">({t.count})</span>
+              {tab === t.id && (
+                <motion.span
+                  layoutId="trash-tab-underline"
+                  className="absolute -bottom-px left-0 right-0 h-[2px] bg-violet-600 rounded-full"
+                />
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-3">
+          {visible.length === 0 ? (
+            <div className="rounded-2xl border-2 border-dashed border-border/40 py-14 text-center">
+              <ArchiveIcon className="mx-auto h-9 w-9 text-muted-foreground/40" />
+              <p className="mt-3 text-sm font-bold">La corbeille est vide</p>
+              <p className="mt-1 text-[11px] text-muted-foreground max-w-xs mx-auto">
+                Les chapitres et matières archivés apparaîtront ici. Tu peux les restaurer ou les supprimer définitivement à tout moment.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {([
+                { key: "today" as const, label: "Aujourd'hui" },
+                { key: "week" as const,  label: "Cette semaine" },
+                { key: "older" as const, label: "Plus anciens" },
+              ]).map((sec) => {
+                const items = grouped[sec.key];
+                if (items.length === 0) return null;
+                return (
+                  <div key={sec.key}>
+                    <div className="flex items-center gap-2 mb-2 px-1">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {sec.label}
+                      </span>
+                      <span className="text-[9px] text-muted-foreground/70">·&nbsp;{items.length}</span>
+                      <div className="flex-1 h-px bg-border/40 ml-1" />
+                    </div>
+                    <AnimatePresence initial={false}>
+                      <div className="space-y-1.5">
+                        {items.map((t) =>
+                          t.kind === "matiere" ? (
+                            <TrashMatiereCard
+                              key={`m-${t.name}-${t.deletedAt}`}
+                              item={t}
+                              cascadedChapters={trash.filter(
+                                (x): x is Extract<TrashedItem, { kind: "chapter" }> =>
+                                  x.kind === "chapter" &&
+                                  x.cascade?.matiereName === t.name &&
+                                  t.cascadedChapterIds.includes(x.data.id),
+                              )}
+                              onRestore={() => onRestore(t)}
+                              onPurge={() => onPurge(t)}
+                            />
+                          ) : (
+                            <TrashChapterRow
+                              key={`c-${t.data.id}-${t.deletedAt}`}
+                              item={t}
+                              onRestore={() => onRestore(t)}
+                              onPurge={() => onPurge(t)}
+                            />
+                          ),
+                        )}
+                      </div>
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="border-t border-border bg-muted/30 p-3 flex items-center justify-between flex-shrink-0">
+          <p className="text-[10px] text-muted-foreground">
+            Stockage local · réversible tant qu'ils sont ici
+          </p>
+          {trash.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 border-rose-500/40 text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
+              onClick={() => {
+                if (window.confirm("Vider entièrement la corbeille ? Cette action est définitive.")) {
+                  onEmptyAll();
+                }
+              }}
+            >
+              <TrashIcon className="h-3.5 w-3.5" />
+              Vider la corbeille
+            </Button>
+          )}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function TrashChapterRow({
+  item,
+  onRestore,
+  onPurge,
+}: {
+  item: Extract<TrashedItem, { kind: "chapter" }>;
+  onRestore: () => void;
+  onPurge: () => void;
+}) {
+  const matiere = item.data.courseSubjectLabel?.trim();
+  const color = matiere
+    ? colorForMatiere(matiere)
+    : { grad: "from-slate-400 to-slate-500", chip: "", active: "" };
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, x: 12 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -12, height: 0 }}
+      transition={{ type: "spring", stiffness: 280, damping: 24 }}
+      className="group/trash flex items-center gap-3 rounded-xl border border-border/60 bg-card hover:bg-muted/40 hover:border-border px-3 py-2 transition-all"
+    >
+      <div className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${color.grad} text-white shadow-sm opacity-80`}>
+        <BookOpenIcon className="h-4 w-4" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-bold truncate">{item.data.subject || "Sans titre"}</p>
+        <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-muted-foreground flex-wrap">
+          {matiere && (
+            <span className={`font-bold uppercase tracking-wider bg-gradient-to-r ${color.grad} bg-clip-text text-transparent`}>
+              {matiere}
+            </span>
+          )}
+          {matiere && <span className="opacity-40">·</span>}
+          <span>{item.data.duration}</span>
+          <span className="opacity-40">·</span>
+          <span>archivé {formatRelativeTime(item.deletedAt)}</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-1 flex-shrink-0 opacity-70 group-hover/trash:opacity-100 transition-opacity">
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300"
+          onClick={onRestore}
+          title="Restaurer"
+        >
+          <RotateCcwIcon className="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
+          onClick={() => {
+            if (window.confirm(`Supprimer définitivement « ${item.data.subject ?? "Sans titre"} » ?\nCette action est irréversible.`)) {
+              onPurge();
+            }
+          }}
+          title="Supprimer définitivement"
+        >
+          <Trash2Icon className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </motion.div>
+  );
+}
+
+function TrashMatiereCard({
+  item,
+  cascadedChapters,
+  onRestore,
+  onPurge,
+}: {
+  item: Extract<TrashedItem, { kind: "matiere" }>;
+  cascadedChapters: Extract<TrashedItem, { kind: "chapter" }>[];
+  onRestore: () => void;
+  onPurge: () => void;
+}) {
+  const isNone = item.name === "_none";
+  const color = isNone
+    ? { grad: "from-slate-400 to-slate-600", chip: "", active: "" }
+    : colorForMatiere(item.name);
+  const label = isNone ? "Sans matière" : item.name;
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, x: 12 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -12, height: 0 }}
+      transition={{ type: "spring", stiffness: 280, damping: 24 }}
+      className="group/trash overflow-hidden rounded-xl border border-border/60 bg-card hover:border-border transition-all"
+    >
+      {/* Top color strip */}
+      <div className={`h-1 bg-gradient-to-r ${color.grad} opacity-70`} />
+      <div className="px-3 py-2.5">
+        <div className="flex items-center gap-3">
+          <div className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${color.grad} text-white shadow-md opacity-90`}>
+            <GraduationCapIcon className="h-5 w-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="text-sm font-bold truncate">{label}</p>
+              {cascadedChapters.length > 0 && (
+                <Badge className="text-[9px] h-4 gap-1 bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30">
+                  +{cascadedChapters.length} chapitre{cascadedChapters.length > 1 ? "s" : ""}
+                </Badge>
+              )}
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              archivée {formatRelativeTime(item.deletedAt)}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 flex-shrink-0 opacity-70 group-hover/trash:opacity-100 transition-opacity">
+            {cascadedChapters.length > 0 && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 hover:bg-muted"
+                onClick={() => setExpanded((e) => !e)}
+                title={expanded ? "Masquer les chapitres" : "Voir les chapitres"}
+              >
+                <ChevronDownIcon className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
+              </Button>
+            )}
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300"
+              onClick={onRestore}
+              title={`Restaurer la matière${cascadedChapters.length > 0 ? ` et ses ${cascadedChapters.length} chapitres` : ""}`}
+            >
+              <RotateCcwIcon className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
+              onClick={() => {
+                const msg = cascadedChapters.length > 0
+                  ? `Supprimer définitivement « ${label} » et ses ${cascadedChapters.length} chapitre${cascadedChapters.length > 1 ? "s" : ""} ?\nCette action est irréversible.`
+                  : `Supprimer définitivement « ${label} » ?\nCette action est irréversible.`;
+                if (window.confirm(msg)) onPurge();
+              }}
+              title="Supprimer définitivement"
+            >
+              <Trash2Icon className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+
+        {/* Cascaded chapters preview */}
+        <AnimatePresence initial={false}>
+          {expanded && cascadedChapters.length > 0 && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2.5 ml-12 space-y-1 pl-3 border-l-2 border-border/40">
+                {cascadedChapters.map((c) => (
+                  <div
+                    key={c.data.id}
+                    className="flex items-center gap-1.5 text-[11px] text-foreground/70"
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full bg-gradient-to-r ${color.grad} flex-shrink-0`} />
+                    <span className="truncate">{c.data.subject || "Sans titre"}</span>
+                    <span className="ml-auto text-[9px] text-muted-foreground/70">{c.data.duration}</span>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </motion.div>
   );
 }

@@ -19,6 +19,9 @@ import {
   PencilLineIcon,
   PackageIcon,
   PlusIcon,
+  Share2Icon,
+  UsersIcon,
+  BookOpenIcon,
 } from "lucide-react";
 import {
   Dialog,
@@ -346,12 +349,16 @@ export function ChapterMaterialsModal({
   }, [materials]);
 
   const totalCount = materials.length + uploading.length;
+  // The targetId convention is "matiere:<name>" for shared scope, anything
+  // else (a chapter id) for chapter scope. Used to surface the scope clearly
+  // in the UI so students don't confuse the two.
+  const isMatiereScope = targetId.startsWith("matiere:");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl overflow-hidden p-0 gap-0 sm:max-h-[90vh] flex flex-col">
         {/* Hero header */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-violet-600 via-fuchsia-600 to-pink-600 px-6 pt-6 pb-5 text-white">
+        <div className="relative overflow-hidden bg-violet-700 px-6 pt-6 pb-5 text-white">
           <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/15 blur-3xl" />
           <div className="pointer-events-none absolute -left-10 -bottom-12 h-36 w-36 rounded-full bg-amber-300/20 blur-2xl" />
           <div
@@ -365,17 +372,33 @@ export function ChapterMaterialsModal({
                 initial={{ scale: 0.8, rotate: -8 }}
                 animate={{ scale: 1, rotate: 0 }}
                 transition={{ type: "spring", stiffness: 220, damping: 14 }}
-                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm border border-white/30 shadow-lg"
+                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm border border-white/30 shadow-lg flex-shrink-0"
               >
-                <PaperclipIcon className="h-5 w-5" />
+                {isMatiereScope ? (
+                  <Share2Icon className="h-5 w-5" />
+                ) : (
+                  <PaperclipIcon className="h-5 w-5" />
+                )}
               </motion.div>
               <div className="flex-1 min-w-0">
-                <DialogTitle className="text-lg font-bold tracking-tight">
-                  Documents d&apos;apprentissage
-                </DialogTitle>
-                <p className="text-xs text-white/80 mt-0.5 truncate">
-                  {targetLabel ? `« ${targetLabel} »` : "Enrichis ce chapitre avec tes ressources"}
+                {/* Context line — small descriptor above the prominent name */}
+                <p className="text-[10px] font-bold uppercase tracking-wider text-white/85 inline-flex items-center gap-1.5">
+                  {isMatiereScope ? (
+                    <>
+                      <UsersIcon className="h-2.5 w-2.5" />
+                      Documents partagés · matière
+                    </>
+                  ) : (
+                    <>
+                      <BookOpenIcon className="h-2.5 w-2.5" />
+                      Documents du chapitre
+                    </>
+                  )}
                 </p>
+                {/* THE NAME is the title — big and clear */}
+                <DialogTitle className="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight truncate">
+                  {targetLabel || "Sans titre"}
+                </DialogTitle>
               </div>
               {totalCount > 0 && (
                 <motion.span
@@ -383,7 +406,7 @@ export function ChapterMaterialsModal({
                   initial={{ scale: 0.6 }}
                   animate={{ scale: 1 }}
                   transition={{ type: "spring", stiffness: 280 }}
-                  className="flex h-7 min-w-7 items-center justify-center rounded-full bg-white/20 px-2 text-xs font-bold backdrop-blur-sm border border-white/30"
+                  className="flex h-8 min-w-8 items-center justify-center rounded-full bg-white/20 px-2 text-sm font-bold backdrop-blur-sm border border-white/30 flex-shrink-0"
                 >
                   {totalCount}
                 </motion.span>
@@ -391,6 +414,21 @@ export function ChapterMaterialsModal({
             </div>
           </DialogHeader>
         </div>
+
+        {/* Scope banner — only for the matière scope, makes the "shared with
+            all chapters" semantic explicit so the student understands. */}
+        {isMatiereScope && (
+          <div className="flex items-start gap-2 px-6 py-2.5 bg-violet-500/10 border-b border-border/60 text-[11px] text-foreground/85">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-violet-600 text-white flex-shrink-0 mt-0.5 shadow-sm">
+              <UsersIcon className="h-3 w-3" />
+            </span>
+            <p className="leading-snug">
+              <span className="font-bold">Documents communs.</span> Ces fichiers sont partagés
+              avec <span className="font-semibold text-violet-700 dark:text-violet-300">tous les chapitres</span> de
+              cette matière (annales, fiches récap, plans de cours…).
+            </p>
+          </div>
+        )}
 
         {/* Body — scrollable */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
@@ -459,13 +497,13 @@ export function ChapterMaterialsModal({
                   className={`relative flex h-16 w-16 items-center justify-center rounded-3xl transition-all ${
                     isDragging
                       ? "bg-violet-500 shadow-2xl shadow-violet-500/50"
-                      : "bg-gradient-to-br from-violet-500/15 to-pink-500/10 border border-violet-500/20"
+                      : "bg-violet-500/12 border border-violet-500/20"
                   }`}
                 >
                   <UploadCloudIcon className={`h-8 w-8 transition-colors ${isDragging ? "text-white" : "text-violet-500"}`} />
                   {!isDragging && (
                     <motion.span
-                      className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-gradient-to-r from-violet-500 to-pink-500 shadow-md"
+                      className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-violet-600 shadow-md"
                       animate={{ scale: [1, 1.35, 1] }}
                       transition={{ duration: 2, repeat: Infinity }}
                     />
@@ -489,7 +527,7 @@ export function ChapterMaterialsModal({
                     e.stopPropagation();
                     fileInputRef.current?.click();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-4 py-2 text-sm font-semibold text-white shadow-md hover:shadow-lg transition-shadow"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-md hover:shadow-lg transition-shadow"
                 >
                   <PlusIcon className="h-4 w-4" /> Choisir des fichiers
                 </motion.button>
@@ -568,7 +606,7 @@ export function ChapterMaterialsModal({
                           initial={{ width: 0 }}
                           animate={{ width: `${u.progress}%` }}
                           transition={{ duration: 0.2 }}
-                          className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500"
+                          className="h-full rounded-full bg-violet-600"
                         />
                       </div>
                     </motion.div>
@@ -709,7 +747,7 @@ export function AttachMaterialsButton({
             initial={{ scale: 0.5 }}
             animate={{ scale: 1 }}
             transition={{ type: "spring", stiffness: 280 }}
-            className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gradient-to-r from-violet-500 to-pink-500 px-1 text-[9px] font-bold text-white shadow-sm"
+            className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-violet-600 px-1 text-[9px] font-bold text-white shadow-sm"
           >
             {count}
           </motion.span>

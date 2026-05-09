@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export type StudyMode = "card" | "studio" | "split";
+export type StudyMode = "card" | "studio" | "slider";
 
 interface ModeDef {
   id: StudyMode;
@@ -147,15 +147,15 @@ const MODES: ModeDef[] = [
     icon: LayoutPanelLeftIcon,
   },
   {
-    id: "split",
+    id: "slider",
     hotkey: "3",
-    title: "Split mode",
-    tagline: "Étude active : audio + asset",
-    useCase: "Quiz + réécoute simultanée",
+    title: "Slider cards",
+    tagline: "Un asset à la fois, en grand",
+    useCase: "Révision guidée, asset par asset",
     bullets: [
-      "Audio + transcription à gauche",
-      "Quiz / asset à droite",
-      "Saut aux highlights audio",
+      "Un asset plein écran à la fois",
+      "Navigation au clavier ou aux flèches",
+      "Idéal pour focus intense",
     ],
     accent: "text-cyan-600 dark:text-cyan-300",
     ringColor: "ring-cyan-500/40",
@@ -380,5 +380,5 @@ export function StudentModePicker({
 export function getLastStudyMode(): StudyMode | null {
   if (typeof window === "undefined") return null;
   const v = window.localStorage.getItem(STORAGE_KEY);
-  return v === "card" || v === "studio" || v === "split" ? v : null;
+  return v === "card" || v === "studio" || v === "slider" ? v : null;
 }

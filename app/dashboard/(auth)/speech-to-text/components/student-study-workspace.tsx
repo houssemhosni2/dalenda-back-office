@@ -19,10 +19,12 @@ import {
   ChevronRightIcon,
   ChevronLeftIcon,
   ChevronDownIcon,
+  ClockIcon,
   XIcon,
   LayoutDashboardIcon,
   LayoutPanelLeftIcon,
   ColumnsIcon,
+  GalleryHorizontalEndIcon,
   RowsIcon,
   SparklesIcon,
   GraduationCapIcon,
@@ -81,14 +83,14 @@ type ToneKey =
   | "slate";
 
 const TONE: Record<ToneKey, { bg: string; text: string; border: string; chip: string; gradient: string }> = {
-  blue:    { bg: "bg-blue-500/10",    text: "text-blue-600 dark:text-blue-300",       border: "border-blue-500/30",    chip: "bg-blue-500/15 text-blue-700 dark:text-blue-300",       gradient: "from-blue-500 to-cyan-500" },
-  emerald: { bg: "bg-emerald-500/10", text: "text-emerald-600 dark:text-emerald-300", border: "border-emerald-500/30", chip: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", gradient: "from-emerald-500 to-teal-500" },
-  violet:  { bg: "bg-violet-500/10",  text: "text-violet-600 dark:text-violet-300",   border: "border-violet-500/30",  chip: "bg-violet-500/15 text-violet-700 dark:text-violet-300",   gradient: "from-violet-500 to-purple-500" },
-  pink:    { bg: "bg-pink-500/10",    text: "text-pink-600 dark:text-pink-300",       border: "border-pink-500/30",    chip: "bg-pink-500/15 text-pink-700 dark:text-pink-300",       gradient: "from-pink-500 to-fuchsia-500" },
-  amber:   { bg: "bg-amber-500/10",   text: "text-amber-600 dark:text-amber-300",     border: "border-amber-500/30",   chip: "bg-amber-500/15 text-amber-700 dark:text-amber-300",     gradient: "from-amber-500 to-orange-500" },
-  indigo:  { bg: "bg-indigo-500/10",  text: "text-indigo-600 dark:text-indigo-300",   border: "border-indigo-500/30",  chip: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",   gradient: "from-indigo-500 to-blue-500" },
-  rose:    { bg: "bg-rose-500/10",    text: "text-rose-600 dark:text-rose-300",       border: "border-rose-500/30",    chip: "bg-rose-500/15 text-rose-700 dark:text-rose-300",       gradient: "from-rose-500 to-red-500" },
-  slate:   { bg: "bg-slate-500/10",   text: "text-slate-600 dark:text-slate-300",     border: "border-slate-500/30",   chip: "bg-slate-500/15 text-slate-700 dark:text-slate-300",     gradient: "from-slate-500 to-slate-700" },
+  blue:    { bg: "bg-blue-500/10",    text: "text-blue-600 dark:text-blue-300",       border: "border-blue-500/30",    chip: "bg-blue-500/15 text-blue-700 dark:text-blue-300",       gradient: "from-blue-600 to-blue-600" },
+  emerald: { bg: "bg-emerald-500/10", text: "text-emerald-600 dark:text-emerald-300", border: "border-emerald-500/30", chip: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", gradient: "from-emerald-600 to-emerald-600" },
+  violet:  { bg: "bg-violet-500/10",  text: "text-violet-600 dark:text-violet-300",   border: "border-violet-500/30",  chip: "bg-violet-500/15 text-violet-700 dark:text-violet-300",   gradient: "from-violet-600 to-violet-600" },
+  pink:    { bg: "bg-pink-500/10",    text: "text-pink-600 dark:text-pink-300",       border: "border-pink-500/30",    chip: "bg-pink-500/15 text-pink-700 dark:text-pink-300",       gradient: "from-pink-600 to-pink-600" },
+  amber:   { bg: "bg-amber-500/10",   text: "text-amber-600 dark:text-amber-300",     border: "border-amber-500/30",   chip: "bg-amber-500/15 text-amber-700 dark:text-amber-300",     gradient: "from-amber-600 to-amber-600" },
+  indigo:  { bg: "bg-indigo-500/10",  text: "text-indigo-600 dark:text-indigo-300",   border: "border-indigo-500/30",  chip: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",   gradient: "from-indigo-600 to-indigo-600" },
+  rose:    { bg: "bg-rose-500/10",    text: "text-rose-600 dark:text-rose-300",       border: "border-rose-500/30",    chip: "bg-rose-500/15 text-rose-700 dark:text-rose-300",       gradient: "from-rose-600 to-rose-600" },
+  slate:   { bg: "bg-slate-500/10",   text: "text-slate-600 dark:text-slate-300",     border: "border-slate-500/30",   chip: "bg-slate-500/15 text-slate-700 dark:text-slate-300",     gradient: "from-slate-600 to-slate-600" },
 };
 
 // ─── Mock Asset Generators ────────────────────────────────────────────────────
@@ -357,39 +359,104 @@ function AssetTile({
   const Icon = asset.icon;
   return (
     <motion.button
-      whileHover={{ y: -4 }}
+      whileHover={{ y: -5 }}
       whileTap={{ scale: 0.97 }}
       transition={{ type: "spring", stiffness: 380, damping: 22 }}
       onClick={onClick}
       disabled={!asset.available && !onClick}
-      className={`group/tile relative overflow-hidden rounded-2xl border ${
-        asset.available ? `${tone.border} bg-card hover:shadow-xl` : "border-dashed border-border/50 bg-muted/30 hover:border-border"
-      } px-4 py-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-        large ? "min-h-[160px]" : "min-h-[120px]"
-      }`}
+      className={`group/tile relative overflow-hidden rounded-2xl border w-full text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
+        asset.available
+          ? `${tone.border} bg-card hover:shadow-2xl hover:border-transparent`
+          : "border-dashed border-border/50 bg-muted/30 hover:border-border"
+      } ${large ? "px-5 py-5 min-h-[180px] flex flex-col" : "px-4 py-4 min-h-[120px]"}`}
     >
-      {/* Hover halo */}
-      <div className={`pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br ${tone.gradient} opacity-0 group-hover/tile:opacity-[0.08] transition-opacity duration-500`} />
+      {/* Persistent subtle gradient wash — gives each tile its own personality */}
+      {asset.available && (
+        <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${tone.gradient} opacity-[0.04] group-hover/tile:opacity-[0.12] transition-opacity duration-500`} />
+      )}
+      {/* Decorative corner blob */}
+      {asset.available && (
+        <motion.div
+          animate={{ scale: [1, 1.15, 1], opacity: [0.5, 0.85, 0.5] }}
+          transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
+          className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-gradient-to-br ${tone.gradient} opacity-10 group-hover/tile:opacity-25 blur-2xl transition-opacity duration-500`}
+        />
+      )}
+      {/* Subtle dot pattern */}
+      {asset.available && large && (
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.04]"
+          style={{
+            backgroundImage: "radial-gradient(circle, currentColor 1px, transparent 1px)",
+            backgroundSize: "16px 16px",
+          }}
+        />
+      )}
 
-      <div className="flex items-start justify-between">
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${asset.available ? tone.gradient : "from-slate-400 to-slate-500"} text-white shadow-md`}>
-          <Icon className="h-5 w-5" />
-        </div>
-        {!asset.available && (
+      <div className="relative flex items-start justify-between">
+        <motion.div
+          whileHover={{ rotate: -8, scale: 1.08 }}
+          transition={{ type: "spring", stiffness: 320, damping: 14 }}
+          className={`flex items-center justify-center rounded-2xl bg-gradient-to-br ${asset.available ? tone.gradient : "from-slate-400 to-slate-500"} text-white shadow-lg ${large ? "h-12 w-12 shadow-md" : "h-10 w-10"}`}
+          style={asset.available ? { boxShadow: "0 8px 16px -6px rgb(0 0 0 / 0.15)" } : undefined}
+        >
+          <Icon className={large ? "h-6 w-6" : "h-5 w-5"} />
+        </motion.div>
+        {!asset.available ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
             <SparklesIcon className="h-2.5 w-2.5" /> Générer
           </span>
+        ) : (
+          <span className={`inline-flex items-center gap-1 rounded-full ${tone.bg} ${tone.text} border ${tone.border} px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider`}>
+            <CheckIcon className="h-2.5 w-2.5" />
+            Prêt
+          </span>
         )}
       </div>
-      <div className="mt-3">
-        <p className={`text-sm font-bold ${asset.available ? "text-foreground" : "text-muted-foreground"}`}>{asset.label}</p>
-        <p className={`text-[11px] mt-0.5 ${asset.available ? tone.text : "text-muted-foreground/70"}`}>{asset.metric}</p>
+
+      <div className={`relative ${large ? "mt-4" : "mt-3"}`}>
+        <p className={`font-bold leading-tight ${large ? "text-base" : "text-sm"} ${asset.available ? "text-foreground" : "text-muted-foreground"}`}>
+          {asset.label}
+        </p>
+        <p className={`mt-0.5 font-semibold tabular-nums ${large ? "text-xs" : "text-[11px]"} ${asset.available ? tone.text : "text-muted-foreground/70"}`}>
+          {asset.metric}
+        </p>
       </div>
+
+      {/* Always-visible footer for large tiles — chevron animates on hover */}
+      {large && asset.available && (
+        <div className={`relative mt-auto pt-3 flex items-center justify-between text-[10px] font-bold ${tone.text}`}>
+          <span className="opacity-70 group-hover/tile:opacity-100 transition-opacity uppercase tracking-wider">
+            Ouvrir
+          </span>
+          <ChevronRightIcon className="h-3.5 w-3.5 group-hover/tile:translate-x-1 transition-transform" />
+        </div>
+      )}
     </motion.button>
   );
 }
 
 // ─── Audio Player (mock) ──────────────────────────────────────────────────────
+
+/**
+ * Parse a "MM:SS" or "H:MM:SS" duration string into seconds. Returns 0 on
+ * malformed input. Used by transcript-synchronised players.
+ */
+function parseTimeToSec(time: string): number {
+  if (!time) return 0;
+  const parts = time.split(":").map((p) => Number(p));
+  if (parts.some(Number.isNaN)) return 0;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return 0;
+}
+
+function formatSec(sec: number): string {
+  const total = Math.max(0, Math.floor(sec));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
 
 function MockAudioPlayer({ duration }: { duration: string }) {
   const [playing, setPlaying] = useState(false);
@@ -417,18 +484,18 @@ function MockAudioPlayer({ duration }: { duration: string }) {
   };
 
   return (
-    <div className="rounded-xl border border-border/60 bg-gradient-to-br from-cyan-500/5 to-blue-500/5 p-3">
+    <div className="rounded-xl border border-border/60 bg-cyan-500/5 p-3">
       <div className="flex items-center gap-2.5">
         <button
           onClick={() => setPlaying((p) => !p)}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-cyan-500 to-blue-500 text-white shadow-md hover:shadow-lg transition-shadow"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan-600 text-white shadow-md hover:shadow-lg transition-shadow"
         >
           {playing ? <PauseIcon className="h-4 w-4" /> : <PlayIcon className="h-4 w-4 ml-0.5" />}
         </button>
         <div className="flex-1 min-w-0">
           <div className="relative h-1.5 rounded-full bg-cyan-500/15 overflow-hidden">
             <div
-              className="absolute left-0 top-0 h-full bg-gradient-to-r from-cyan-500 to-blue-500"
+              className="absolute left-0 top-0 h-full bg-cyan-600"
               style={{ width: `${progress * 100}%` }}
             />
             <div
@@ -569,10 +636,10 @@ function QuizSetup({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className={compact ? "space-y-4" : "space-y-5 max-w-2xl"}
+      className={compact ? "space-y-4" : "space-y-5 max-w-2xl mx-auto"}
     >
       {/* Hero */}
-      <div className="relative overflow-hidden rounded-2xl border border-pink-500/25 bg-gradient-to-br from-pink-500/[0.10] via-fuchsia-500/[0.05] to-rose-500/[0.05] p-5">
+      <div className="relative overflow-hidden rounded-2xl border border-pink-500/25 bg-pink-500/[0.06] p-5">
         <motion.div
           animate={{ x: [0, 16, 0], y: [0, -10, 0], scale: [1, 1.08, 1] }}
           transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
@@ -587,7 +654,7 @@ function QuizSetup({
           <motion.div
             animate={{ rotate: [0, 8, -8, 0] }}
             transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-            className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-pink-500 via-fuchsia-500 to-rose-500 text-white shadow-md flex-shrink-0"
+            className="flex h-12 w-12 items-center justify-center rounded-2xl bg-pink-600 text-white shadow-md flex-shrink-0"
           >
             <HelpCircleIcon className="h-6 w-6" />
           </motion.div>
@@ -616,7 +683,7 @@ function QuizSetup({
             initial={{ scale: 0.85, opacity: 0.6 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: "spring", stiffness: 320, damping: 18 }}
-            className="text-3xl font-extrabold bg-gradient-to-br from-pink-600 to-fuchsia-600 bg-clip-text text-transparent tabular-nums leading-none"
+            className="text-3xl font-extrabold text-pink-700 tabular-nums leading-none"
           >
             {count}
           </motion.span>
@@ -670,7 +737,7 @@ function QuizSetup({
               onClick={() => setCount(n)}
               className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold border transition-all ${
                 count === n
-                  ? "border-transparent bg-gradient-to-r from-pink-500 to-fuchsia-500 text-white shadow-md shadow-pink-500/30"
+                  ? "border-transparent bg-pink-600 text-white shadow-md shadow-pink-500/30"
                   : "border-border/60 bg-muted/30 hover:bg-muted/60 text-foreground/80"
               }`}
             >
@@ -721,7 +788,7 @@ function QuizSetup({
                 onClick={() => setTimerMode(m.id)}
                 className={`rounded-xl border px-2 py-2 text-left transition-all ${
                   active
-                    ? "border-transparent bg-gradient-to-br from-pink-500 to-fuchsia-500 text-white shadow-md shadow-pink-500/30"
+                    ? "border-transparent bg-pink-600 text-white shadow-md shadow-pink-500/30"
                     : "border-border/60 bg-muted/30 hover:bg-muted/60 hover:border-border"
                 }`}
               >
@@ -758,7 +825,7 @@ function QuizSetup({
                   onClick={() => setPerQuestionSec(s)}
                   className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold border transition-all ${
                     perQuestionSec === s
-                      ? "border-transparent bg-gradient-to-r from-pink-500 to-fuchsia-500 text-white shadow-sm"
+                      ? "border-transparent bg-pink-600 text-white shadow-sm"
                       : "border-border/60 bg-muted/30 hover:bg-muted/60 text-foreground/80"
                   }`}
                 >
@@ -814,7 +881,7 @@ function QuizSetup({
                   onClick={() => setTotalSec(p.s)}
                   className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold border transition-all ${
                     totalSec === p.s
-                      ? "border-transparent bg-gradient-to-r from-pink-500 to-fuchsia-500 text-white shadow-sm"
+                      ? "border-transparent bg-pink-600 text-white shadow-sm"
                       : "border-border/60 bg-muted/30 hover:bg-muted/60 text-foreground/80"
                   }`}
                 >
@@ -855,7 +922,7 @@ function QuizSetup({
           transition={{ duration: 1.4, repeat: shuffle ? Infinity : 0, ease: "easeInOut" }}
           className={`flex h-9 w-9 items-center justify-center rounded-xl flex-shrink-0 transition-colors ${
             shuffle
-              ? "bg-gradient-to-br from-pink-500 to-fuchsia-500 text-white shadow-md"
+              ? "bg-pink-600 text-white shadow-md"
               : "bg-muted text-muted-foreground"
           }`}
         >
@@ -885,7 +952,7 @@ function QuizSetup({
         whileHover={{ scale: 1.01 }}
         whileTap={{ scale: 0.98 }}
         onClick={launch}
-        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-500 via-fuchsia-500 to-rose-500 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-pink-500/30 hover:shadow-pink-500/50 transition-shadow"
+        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-pink-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-pink-500/30 hover:shadow-pink-500/50 transition-shadow"
       >
         <PlayIcon className="h-4 w-4" />
         Lancer le quiz · {count} question{count > 1 ? "s" : ""}
@@ -1006,7 +1073,7 @@ function QuizRunner({
       <motion.div
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        className={compact ? "space-y-4" : "space-y-5 max-w-2xl"}
+        className={compact ? "space-y-4" : "space-y-5 max-w-2xl mx-auto"}
       >
         <div className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${tone.grad} p-6 text-white text-center shadow-lg`}>
           <div className="pointer-events-none absolute inset-0 opacity-15" style={{ backgroundImage: "radial-gradient(circle, white 1px, transparent 1px)", backgroundSize: "16px 16px" }} />
@@ -1027,7 +1094,7 @@ function QuizRunner({
           <Button
             size="lg"
             onClick={() => { setIdx(0); setPicked(null); setScore(0); setFinished(false); onRestart(); }}
-            className="flex-1 gap-2 bg-gradient-to-r from-pink-500 to-fuchsia-500 hover:opacity-90 shadow-md shadow-pink-500/30"
+            className="flex-1 gap-2 bg-pink-600 hover:opacity-90 shadow-md shadow-pink-500/30"
           >
             <RefreshCwIcon className="h-4 w-4" />
             Refaire avec les mêmes paramètres
@@ -1054,7 +1121,7 @@ function QuizRunner({
   const timerCritical = remaining <= 5 && timerMode !== "none";
 
   return (
-    <div className={compact ? "space-y-3" : "space-y-4"}>
+    <div className={compact ? "space-y-3" : "space-y-4 max-w-2xl mx-auto"}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <Badge className="bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/30 gap-1">
@@ -1119,10 +1186,10 @@ function QuizRunner({
             transition={{ duration: 0.6, ease: "linear" }}
             className={`h-full rounded-full ${
               timerCritical
-                ? "bg-gradient-to-r from-rose-500 to-red-500"
+                ? "bg-rose-600"
                 : totalPct < 30
-                ? "bg-gradient-to-r from-amber-500 to-orange-500"
-                : "bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500"
+                ? "bg-amber-600"
+                : "bg-emerald-600"
             }`}
           />
         </div>
@@ -1134,7 +1201,7 @@ function QuizRunner({
           initial={{ width: 0 }}
           animate={{ width: `${progressPct}%` }}
           transition={{ duration: 0.4, ease: "easeOut" }}
-          className="h-full rounded-full bg-gradient-to-r from-pink-500 via-fuchsia-500 to-rose-500"
+          className="h-full rounded-full bg-pink-600"
         />
       </div>
 
@@ -1194,7 +1261,7 @@ function QuizRunner({
           size="sm"
           disabled={picked === null}
           onClick={next}
-          className="gap-1.5 bg-gradient-to-r from-pink-500 to-fuchsia-500 hover:opacity-90"
+          className="gap-1.5 bg-pink-600 hover:opacity-90"
         >
           {isLast ? "Voir le score" : "Suivant"}
           <ChevronRightIcon className="h-3.5 w-3.5" />
@@ -1413,7 +1480,7 @@ function RadialMindMap({ root }: { root: MindNode }) {
 
   return (
     <div
-      className="relative w-full mx-auto overflow-hidden rounded-2xl border border-border/40 bg-gradient-to-br from-background to-muted/20"
+      className="relative w-full mx-auto overflow-hidden rounded-2xl border border-border/40 bg-muted/20"
       style={{
         aspectRatio: `${bbW} / ${bbH}`,
         maxHeight: heightCap,
@@ -1564,8 +1631,8 @@ function RadialMindMap({ root }: { root: MindNode }) {
           style={{ left: `${xPct(cx)}%`, top: `${yPct(cy)}%`, transform: "translate(-50%, -50%)" }}
         >
           <div className="relative">
-            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 blur-2xl opacity-50" />
-            <div className="relative rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-purple-600 px-6 py-3.5 text-white font-bold text-base shadow-2xl ring-[5px] ring-background">
+            <div className="absolute inset-0 rounded-full bg-violet-600 blur-2xl opacity-50" />
+            <div className="relative rounded-full bg-violet-600 px-6 py-3.5 text-white font-bold text-base shadow-2xl ring-[5px] ring-background">
               <span className="flex items-center gap-1.5">
                 <span className="text-lg">🧠</span>
                 {root.label}
@@ -1638,7 +1705,7 @@ function StackedMindMap({ root }: { root: MindNode }) {
     <div className="space-y-3">
       {/* Central node */}
       <div className="flex justify-center">
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-purple-600 px-5 py-2.5 text-white font-bold shadow-xl">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-violet-600 px-5 py-2.5 text-white font-bold shadow-xl">
           <span>🧠</span>
           {root.label}
         </div>
@@ -1766,7 +1833,83 @@ function LangChipPicker({
   );
 }
 
-function TranslationView({ data, compact = false }: { data: TranslationData; compact?: boolean }) {
+function TranslationView({
+  data,
+  duration,
+  compact = false,
+}: {
+  data: TranslationData;
+  duration: string;
+  compact?: boolean;
+}) {
+  // ─── Audio playback (synchronised with the transcript) ──────────────────
+  // The recording's timestamps drive everything: a tick advances `currentSec`,
+  // and we derive the "active" segment from it. Click on a segment to seek.
+  const segmentSeconds = useMemo(
+    () => data.segments.map((s) => parseTimeToSec(s.time)),
+    [data.segments],
+  );
+
+  // Total duration = max of (audio metadata, last segment + 30s buffer). This
+  // keeps the player usable even when the recording's `duration` field is
+  // shorter than the last transcript timestamp (e.g. test fixtures, or
+  // truncated mp3s).
+  const totalSec = useMemo(() => {
+    const fromMeta = parseTimeToSec(duration);
+    const fromSegments = segmentSeconds.length > 0
+      ? segmentSeconds[segmentSeconds.length - 1] + 30
+      : 0;
+    return Math.max(fromMeta, fromSegments, 60);
+  }, [duration, segmentSeconds]);
+
+  const [currentSec, setCurrentSec] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<1 | 1.25 | 1.5 | 2>(1);
+
+  const activeIdx = useMemo(() => {
+    let last = -1;
+    for (let i = 0; i < segmentSeconds.length; i++) {
+      if (segmentSeconds[i] <= currentSec) last = i;
+      else break;
+    }
+    return last;
+  }, [segmentSeconds, currentSec]);
+
+  // Tick: advance time at `speed` while playing, stop at the end.
+  useEffect(() => {
+    if (!playing) return;
+    const id = setInterval(() => {
+      setCurrentSec((c) => {
+        const next = c + 0.2 * speed;
+        if (next >= totalSec) {
+          setPlaying(false);
+          return totalSec;
+        }
+        return next;
+      });
+    }, 200);
+    return () => clearInterval(id);
+  }, [playing, speed, totalSec]);
+
+  // Auto-scroll the active segment into view (smooth) while playing.
+  const segmentRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  useEffect(() => {
+    if (!playing) return;
+    const seg = data.segments[activeIdx];
+    if (!seg) return;
+    const node = segmentRefs.current[seg.id];
+    node?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeIdx, playing, data.segments]);
+
+  const seekToSegment = (i: number) => {
+    setCurrentSec(segmentSeconds[i] ?? 0);
+    setPlaying(true);
+  };
+
+  const seekToFraction = (frac: number) => {
+    setCurrentSec(Math.max(0, Math.min(totalSec, frac * totalSec)));
+  };
+
   // Available languages = union of keys present in any segment's `texts`
   const availableLangs = useMemo<Lang[]>(() => {
     const set = new Set<Lang>();
@@ -1816,7 +1959,7 @@ function TranslationView({ data, compact = false }: { data: TranslationData; com
   return (
     <div className={`space-y-4 ${compact ? "" : "max-w-5xl"}`}>
       {/* ── Header bar ─────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-indigo-500/20 bg-gradient-to-br from-indigo-500/5 via-blue-500/5 to-cyan-500/5 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-indigo-500/20 bg-indigo-500/5 px-4 py-3">
         {/* Source */}
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Source</span>
@@ -1825,7 +1968,7 @@ function TranslationView({ data, compact = false }: { data: TranslationData; com
             value={source}
             exclude={target}
             onChange={handlePickSource}
-            accentClass="bg-gradient-to-r from-violet-500 to-fuchsia-500"
+            accentClass="bg-violet-600"
           />
         </div>
 
@@ -1880,6 +2023,110 @@ function TranslationView({ data, compact = false }: { data: TranslationData; com
         )}
       </div>
 
+      {/* ── Synchronised audio player ──────────────────────────────────── */}
+      <div className="rounded-2xl border border-cyan-500/25 bg-cyan-500/[0.06] p-3 sm:p-4">
+        <div className="flex items-center gap-3">
+          {/* Play/pause */}
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={() => setPlaying((p) => !p)}
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-cyan-600 text-white shadow-lg shadow-cyan-500/30 hover:shadow-cyan-500/50 transition-shadow flex-shrink-0"
+            aria-label={playing ? "Pause" : "Lecture"}
+          >
+            {playing ? <PauseIcon className="h-5 w-5" /> : <PlayIcon className="h-5 w-5 ml-0.5" />}
+          </motion.button>
+
+          {/* Progress + segment markers */}
+          <div className="flex-1 min-w-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const frac = (e.clientX - rect.left) / rect.width;
+                seekToFraction(frac);
+              }}
+              className="relative w-full h-2.5 rounded-full bg-cyan-500/15 overflow-hidden cursor-pointer group/track"
+              aria-label="Barre de progression"
+            >
+              {/* Fill */}
+              <div
+                className="absolute left-0 top-0 h-full bg-cyan-600"
+                style={{ width: `${(currentSec / totalSec) * 100}%` }}
+              />
+              {/* Segment markers — small ticks the student can spot */}
+              {segmentSeconds.map((sec, i) => {
+                const pct = (sec / totalSec) * 100;
+                if (pct < 0 || pct > 100) return null;
+                return (
+                  <span
+                    key={i}
+                    className={`absolute top-0 h-full w-px ${i === activeIdx ? "bg-blue-700/70" : "bg-cyan-700/40"}`}
+                    style={{ left: `${pct}%` }}
+                  />
+                );
+              })}
+              {/* Thumb */}
+              <span
+                className="absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-md ring-2 ring-cyan-500 group-hover/track:scale-110 transition-transform"
+                style={{ left: `calc(${(currentSec / totalSec) * 100}% - 7px)` }}
+              />
+            </button>
+            <div className="mt-1 flex justify-between text-[10px] font-mono text-muted-foreground tabular-nums">
+              <span>{formatSec(currentSec)}</span>
+              <span>{formatSec(totalSec)}</span>
+            </div>
+          </div>
+
+          {/* Speed */}
+          <button
+            type="button"
+            onClick={() => setSpeed((s) => (s === 1 ? 1.25 : s === 1.25 ? 1.5 : s === 1.5 ? 2 : 1))}
+            className="flex items-center gap-1 rounded-full border border-border/60 bg-background px-2 py-1 text-[10px] font-bold text-foreground/80 hover:border-cyan-500/40 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors flex-shrink-0"
+            title="Vitesse de lecture"
+          >
+            <GaugeIcon className="h-3 w-3" />
+            {speed}×
+          </button>
+          <Volume2Icon className="h-4 w-4 text-muted-foreground hidden sm:block flex-shrink-0" />
+        </div>
+
+        {/* Now-playing strip — what's being said right now in source/target */}
+        {activeIdx >= 0 && (
+          <motion.div
+            key={data.segments[activeIdx]?.id}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className="mt-2.5 flex items-start gap-2 rounded-lg bg-background/60 border border-cyan-500/20 px-2.5 py-2"
+          >
+            <span
+              className={`flex h-6 w-6 items-center justify-center rounded-full ${data.segments[activeIdx].speakerColor} text-white text-[9px] font-bold flex-shrink-0`}
+            >
+              {data.segments[activeIdx].speaker.slice(0, 2).toUpperCase()}
+            </span>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                <span className="font-semibold">{data.segments[activeIdx].speaker}</span>
+                <span className="font-mono">{data.segments[activeIdx].time}</span>
+                <motion.span
+                  animate={{ opacity: [0.4, 1, 0.4] }}
+                  transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+                  className="ml-auto inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-300"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-cyan-500" />
+                  En cours
+                </motion.span>
+              </div>
+              <p className="text-xs leading-snug text-foreground/85 mt-0.5 line-clamp-2">
+                {data.segments[activeIdx].texts[target] ?? data.segments[activeIdx].texts[source] ?? "—"}
+              </p>
+            </div>
+          </motion.div>
+        )}
+      </div>
+
       {/* ── Column headers (only on side-by-side) ──────────────────────── */}
       {layout === "side" && !compact && (
         <div className="hidden md:grid grid-cols-[88px_1fr_24px_1fr] gap-3 px-1">
@@ -1902,15 +2149,35 @@ function TranslationView({ data, compact = false }: { data: TranslationData; com
           const srcText = s.texts[source] ?? "—";
           const tgtText = s.texts[target] ?? "—";
 
+          const isActive = i === activeIdx;
           if (layout === "stacked" || compact) {
             return (
               <motion.div
                 key={s.id}
+                ref={(el) => { segmentRefs.current[s.id] = el; }}
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.03 }}
-                className="group/seg relative rounded-xl border border-border/50 bg-card overflow-hidden hover:border-indigo-500/40 transition-colors"
+                role="button"
+                tabIndex={0}
+                onClick={() => seekToSegment(i)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    seekToSegment(i);
+                  }
+                }}
+                title="Cliquer pour écouter à partir d'ici"
+                className={`group/seg relative rounded-xl border overflow-hidden transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 ${
+                  isActive
+                    ? "border-cyan-500/60 bg-cyan-500/[0.06] shadow-md shadow-cyan-500/15"
+                    : "border-border/50 bg-card hover:border-cyan-500/40 hover:bg-cyan-500/[0.02]"
+                }`}
               >
+                {/* Active accent strip */}
+                {isActive && (
+                  <span className="absolute left-0 top-0 bottom-0 w-1 bg-cyan-500" />
+                )}
                 {/* Speaker + time header */}
                 <div className="flex items-center gap-2 border-b border-border/40 bg-muted/30 px-3 py-1.5">
                   <span className={`h-5 w-5 rounded-full ${s.speakerColor} text-white text-[9px] font-bold flex items-center justify-center`}>
@@ -1918,13 +2185,22 @@ function TranslationView({ data, compact = false }: { data: TranslationData; com
                   </span>
                   <span className="text-[11px] font-semibold">{s.speaker}</span>
                   <span className="text-[10px] font-mono text-muted-foreground">{s.time}</span>
-                  <button
-                    onClick={() => copyOne(s)}
-                    className="ml-auto h-6 w-6 inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground transition-colors opacity-0 group-hover/seg:opacity-100"
-                    title="Copier le segment"
-                  >
-                    <CopyIcon className="h-3 w-3" />
-                  </button>
+                  {isActive && (
+                    <motion.span
+                      animate={{ scale: [1, 1.3, 1], opacity: [0.6, 1, 0.6] }}
+                      transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
+                      className="inline-block h-1.5 w-1.5 rounded-full bg-cyan-500 shadow-sm shadow-cyan-500/60"
+                    />
+                  )}
+                  <div className="ml-auto flex items-center gap-1 opacity-0 group-hover/seg:opacity-100 transition-opacity">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); copyOne(s); }}
+                      className="h-6 w-6 inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground transition-colors"
+                      title="Copier le segment"
+                    >
+                      <CopyIcon className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
                 {/* Source row */}
                 <div className="flex gap-2 px-3 py-2 border-b border-border/30">
@@ -1956,18 +2232,48 @@ function TranslationView({ data, compact = false }: { data: TranslationData; com
           return (
             <motion.div
               key={s.id}
+              ref={(el) => { segmentRefs.current[s.id] = el; }}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.03 }}
-              className="group/seg grid grid-cols-1 md:grid-cols-[88px_1fr_24px_1fr] gap-3 items-start rounded-xl border border-border/50 bg-card hover:border-indigo-500/40 transition-colors px-3 py-3"
+              role="button"
+              tabIndex={0}
+              onClick={() => seekToSegment(i)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  seekToSegment(i);
+                }
+              }}
+              title="Cliquer pour écouter à partir d'ici"
+              className={`group/seg relative grid grid-cols-1 md:grid-cols-[88px_1fr_24px_1fr] gap-3 items-start rounded-xl border transition-all px-3 py-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40 ${
+                isActive
+                  ? "border-cyan-500/60 bg-cyan-500/[0.06] shadow-md shadow-cyan-500/15"
+                  : "border-border/50 bg-card hover:border-cyan-500/40 hover:bg-cyan-500/[0.02]"
+              }`}
             >
+              {/* Active accent strip */}
+              {isActive && (
+                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-cyan-500" />
+              )}
               {/* Time + speaker */}
               <div className="flex md:flex-col items-center md:items-start gap-2 md:gap-1 md:pt-0.5">
-                <span className={`h-6 w-6 rounded-full ${s.speakerColor} text-white text-[9px] font-bold flex items-center justify-center flex-shrink-0`}>
+                <span
+                  className={`h-6 w-6 rounded-full ${s.speakerColor} text-white text-[9px] font-bold flex items-center justify-center flex-shrink-0`}
+                >
                   {s.speaker.slice(0, 2).toUpperCase()}
                 </span>
                 <div className="flex flex-col leading-tight min-w-0">
-                  <span className="text-[10px] font-semibold truncate">{s.speaker}</span>
+                  <span className="text-[10px] font-semibold truncate inline-flex items-center gap-1">
+                    {s.speaker}
+                    {isActive && (
+                      <motion.span
+                        animate={{ opacity: [0.5, 1, 0.5] }}
+                        transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
+                        className="inline-block h-1.5 w-1.5 rounded-full bg-cyan-500 shadow-sm shadow-cyan-500/60"
+                      />
+                    )}
+                  </span>
                   <span className="text-[10px] font-mono text-muted-foreground">{s.time}</span>
                 </div>
               </div>
@@ -1996,7 +2302,7 @@ function TranslationView({ data, compact = false }: { data: TranslationData; com
                   {tgtText}
                 </p>
                 <button
-                  onClick={() => copyOne(s)}
+                  onClick={(e) => { e.stopPropagation(); copyOne(s); }}
                   className="absolute -top-1 -right-1 h-6 w-6 inline-flex items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors opacity-0 group-hover/seg:opacity-100"
                   title="Copier le segment"
                 >
@@ -2034,7 +2340,7 @@ function FormulasView({ items }: { items: FormulaItem[] }) {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.04 }}
-          className="rounded-2xl border border-blue-500/25 bg-gradient-to-br from-blue-500/5 to-indigo-500/5 p-4 hover:border-blue-500/50 hover:shadow-md transition-all"
+          className="rounded-2xl border border-blue-500/25 bg-blue-500/5 p-4 hover:border-blue-500/50 hover:shadow-md transition-all"
         >
           <div className="flex items-start gap-2 mb-2">
             <span className="text-base">📐</span>
@@ -2153,7 +2459,7 @@ function LabView({ items }: { items: LabItem[] }) {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.04 }}
-          className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/5 to-teal-500/5 overflow-hidden"
+          className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 overflow-hidden"
         >
           <div className="px-4 py-3 border-b border-emerald-500/20 bg-emerald-500/5">
             <div className="flex items-start gap-2">
@@ -2229,7 +2535,7 @@ function FlashcardsView({ items }: { items: FlashcardItem[] }) {
         animate={{ rotateY: 0, opacity: 1 }}
         transition={{ duration: 0.3 }}
         onClick={() => setFlipped((f) => !f)}
-        className={`relative cursor-pointer rounded-3xl border-2 ${flipped ? "border-rose-500/50 bg-gradient-to-br from-rose-500/10 to-pink-500/5" : "border-border bg-card"} px-6 py-12 min-h-[220px] flex flex-col items-center justify-center text-center hover:shadow-xl transition-all`}
+        className={`relative cursor-pointer rounded-3xl border-2 ${flipped ? "border-rose-500/50 bg-rose-500/10" : "border-border bg-card"} px-6 py-12 min-h-[220px] flex flex-col items-center justify-center text-center hover:shadow-xl transition-all`}
         style={{ perspective: 1000 }}
       >
         <Badge variant="outline" className="absolute top-3 left-3 text-[9px] h-4">{card.category}</Badge>
@@ -2292,7 +2598,7 @@ function TimelineView({ items }: { items: TimelineItem[] }) {
   return (
     <div className="relative max-w-3xl pl-6">
       {/* Vertical line */}
-      <div className="absolute left-2.5 top-2 bottom-2 w-0.5 bg-gradient-to-b from-amber-500 via-orange-500 to-rose-500 rounded-full" />
+      <div className="absolute left-2.5 top-2 bottom-2 w-0.5 bg-amber-500 rounded-full" />
       <div className="space-y-4">
         {items.map((ev, i) => {
           const dotColor = ev.importance === "high" ? "bg-rose-500 ring-rose-500/30" : ev.importance === "med" ? "bg-amber-500 ring-amber-500/30" : "bg-slate-400 ring-slate-400/30";
@@ -2337,7 +2643,7 @@ function CasesView({ items }: { items: CaseItem[] }) {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.04 }}
-            className="rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/5 to-fuchsia-500/5 overflow-hidden"
+            className="rounded-2xl border border-violet-500/25 bg-violet-500/5 overflow-hidden"
           >
             <button
               onClick={() => setOpenId(open ? null : c.id)}
@@ -2464,7 +2770,7 @@ function ReferencesView({ items }: { items: ReferenceItem[] }) {
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.03 }}
-          className="rounded-xl border border-amber-500/25 bg-gradient-to-br from-amber-500/5 to-orange-500/5 px-3 py-3 hover:border-amber-500/50 transition-colors"
+          className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-3 py-3 hover:border-amber-500/50 transition-colors"
         >
           <div className="flex items-start gap-2">
             <span className="text-lg">{r.type === "artwork" ? "🎨" : r.type === "law" ? "⚖️" : "📖"}</span>
@@ -2491,7 +2797,7 @@ function DrugsView({ items }: { items: DrugItem[] }) {
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.03 }}
-          className="rounded-xl border border-rose-500/25 bg-gradient-to-r from-rose-500/5 to-pink-500/5 px-4 py-3 hover:border-rose-500/50 transition-colors"
+          className="rounded-xl border border-rose-500/25 bg-rose-500/5 px-4 py-3 hover:border-rose-500/50 transition-colors"
         >
           <div className="flex items-start gap-3">
             <span className="text-lg">💊</span>
@@ -2600,7 +2906,7 @@ function KpisView({ items }: { items: KpiItem[] }) {
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.04 }}
-          className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/5 to-teal-500/5 p-4"
+          className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 p-4"
         >
           <div className="flex items-start gap-2 mb-2">
             <span className="text-lg">📈</span>
@@ -2625,7 +2931,7 @@ function EmptySpecialized({ icon, label }: { icon: string; label: string }) {
       <p className="mt-1 text-xs text-muted-foreground max-w-md mx-auto">
         L&apos;IA peut générer ce contenu à partir de la transcription en quelques secondes.
       </p>
-      <Button size="sm" className="mt-4 gap-1.5 bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-90" onClick={() => toast.success(`Génération de ${label} lancée…`)}>
+      <Button size="sm" className="mt-4 gap-1.5 bg-violet-600 hover:opacity-90" onClick={() => toast.success(`Génération de ${label} lancée…`)}>
         <SparklesIcon className="h-3.5 w-3.5" /> Générer
       </Button>
     </div>
@@ -2651,7 +2957,7 @@ function AssetContent({
     case "mindmap":         return <MindMapExplorer root={data.mindMap} />;
     case "quiz":            return <QuizPanel quiz={data.quiz} compact={compact} />;
     case "tasks":           return <TasksView initial={data.tasks} />;
-    case "translation":     return <TranslationView data={data.translation} compact={compact} />;
+    case "translation":     return <TranslationView data={data.translation} duration={duration} compact={compact} />;
     // Specialized
     case "formulas":        return <FormulasView         items={data.formulas       ?? []} />;
     case "exercises":       return <ExercisesView        items={data.exercises      ?? []} />;
@@ -2690,12 +2996,12 @@ interface AssetCatalogEntry {
 }
 
 const ASSET_CATALOG: Record<AssetId, AssetCatalogEntry> = {
-  transcription:  { label: "Trans",     icon: FileTextIcon,    tone: "blue",    metric: (d) => `${d.metrics.durationMin} m`,         available: () => true },
+  transcription:  { label: "Transcription", icon: FileTextIcon, tone: "blue",    metric: (d) => `${d.metrics.durationMin} m`,         available: () => true },
   summary:        { label: "Résumé",    icon: StickyNoteIcon,  tone: "emerald", metric: (d) => `${d.metrics.summaryMin} min`,        available: () => true },
   mindmap:        { label: "MindMap",   icon: NetworkIcon,     tone: "violet",  metric: (d) => `${d.metrics.mindNodes} nœuds`,       available: () => true },
   quiz:           { label: "Quiz",      icon: HelpCircleIcon,  tone: "pink",    metric: (d) => `${d.metrics.quizCount} q.`,          available: () => true },
   tasks:          { label: "Tâches",    icon: ListChecksIcon,  tone: "amber",   metric: (d) => `${d.metrics.taskCount} tâches`,      available: () => true },
-  translation:    { label: "Traduc",    icon: GlobeIcon,       tone: "indigo",  metric: (d) => d.metrics.translationLang,            available: () => true },
+  translation:    { label: "Traduction",   icon: GlobeIcon,    tone: "indigo",  metric: (d) => d.metrics.translationLang,            available: () => true },
   // Specialized
   formulas:       { label: "Formules",  icon: FileTextIcon,    tone: "blue",    metric: (d) => `${d.formulas?.length ?? 0} formules`,    available: (d) => !!d.formulas?.length },
   exercises:      { label: "Exercices", icon: ListChecksIcon,  tone: "indigo",  metric: (d) => `${d.exercises?.length ?? 0} résolus`,    available: (d) => !!d.exercises?.length },
@@ -2788,7 +3094,7 @@ export function StudentStudyWorkspace({
       }
       if (e.key.toLowerCase() === "m") {
         e.preventDefault();
-        setMode((m) => (m === "card" ? "studio" : m === "studio" ? "split" : "card"));
+        setMode((m) => (m === "card" ? "studio" : m === "studio" ? "slider" : "card"));
       }
     };
     window.addEventListener("keydown", handler);
@@ -2838,32 +3144,37 @@ export function StudentStudyWorkspace({
         className="fixed inset-0 z-50 m-2 sm:m-4 lg:m-6 rounded-2xl border border-border/60 bg-background shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* ── Header ─────────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-3 sm:px-5 py-3 border-b border-border/60 bg-gradient-to-r from-violet-500/5 via-fuchsia-500/5 to-pink-500/5">
-          <Button variant="ghost" size="sm" onClick={onClose} className="gap-1.5 h-8 -ml-1">
-            <ArrowLeftIcon className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Mes cours</span>
-          </Button>
-          <span className="text-muted-foreground/40 hidden sm:inline">·</span>
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="text-base">📚</span>
-            <div className="min-w-0">
-              <h1 className="text-sm font-bold truncate">{transcription.subject || "Cours sans titre"}</h1>
-              <p className="text-[10px] text-muted-foreground truncate hidden sm:block">
-                {transcription.courseSubjectLabel && (
-                  <span className="text-violet-600 dark:text-violet-300 font-medium">{transcription.courseSubjectLabel} · </span>
-                )}
-                {transcription.date} · {transcription.duration} · {transcription.language.toUpperCase()}
-              </p>
+        {/* ── Header — 3 columns: left (course info), center (mode switcher),
+            right (utility actions). Both side groups use flex-1 so the
+            center pill is visually centered regardless of title length. */}
+        <div className="flex items-center gap-3 px-3 sm:px-5 py-3 border-b border-border/60 bg-violet-500/5">
+          {/* Left */}
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <Button variant="ghost" size="sm" onClick={onClose} className="gap-1.5 h-8 -ml-1 flex-shrink-0">
+              <ArrowLeftIcon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Mes cours</span>
+            </Button>
+            <span className="text-muted-foreground/40 hidden sm:inline">·</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-base">📚</span>
+              <div className="min-w-0">
+                <h1 className="text-sm font-bold truncate">{transcription.subject || "Cours sans titre"}</h1>
+                <p className="text-[10px] text-muted-foreground truncate hidden sm:block">
+                  {transcription.courseSubjectLabel && (
+                    <span className="text-violet-600 dark:text-violet-300 font-medium">{transcription.courseSubjectLabel} · </span>
+                  )}
+                  {transcription.date} · {transcription.duration} · {transcription.language.toUpperCase()}
+                </p>
+              </div>
             </div>
           </div>
 
-          {/* Mode switcher */}
-          <div className="hidden md:flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 p-0.5">
+          {/* Center — mode switcher */}
+          <div className="hidden md:flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 p-0.5 flex-shrink-0">
             {([
               { id: "card",   label: "Carte",  icon: LayoutDashboardIcon },
               { id: "studio", label: "Studio", icon: LayoutPanelLeftIcon },
-              { id: "split",  label: "Split",  icon: ColumnsIcon },
+              { id: "slider", label: "Slider", icon: GalleryHorizontalEndIcon },
             ] as const).map((opt) => {
               const Icon = opt.icon;
               const active = mode === opt.id;
@@ -2873,7 +3184,7 @@ export function StudentStudyWorkspace({
                   onClick={() => setMode(opt.id)}
                   className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
                     active
-                      ? "bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 text-white shadow-sm"
+                      ? "bg-violet-600 text-white shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                   title={`Passer en mode ${opt.label} — touche M`}
@@ -2885,14 +3196,12 @@ export function StudentStudyWorkspace({
             })}
           </div>
 
-          {onChangeMode && (
-            <Button size="sm" variant="ghost" onClick={onChangeMode} className="hidden lg:inline-flex h-8 text-xs">
-              Changer de mode
+          {/* Right */}
+          <div className="flex items-center gap-2 flex-1 justify-end">
+            <Button size="sm" variant="ghost" onClick={onClose} className="h-8 w-8 p-0">
+              <XIcon className="h-4 w-4" />
             </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={onClose} className="h-8 w-8 p-0">
-            <XIcon className="h-4 w-4" />
-          </Button>
+          </div>
         </div>
 
         {/* ── Body — switched by mode ───────────────────────────────────── */}
@@ -2917,8 +3226,8 @@ export function StudentStudyWorkspace({
               transcription={transcription}
             />
           )}
-          {mode === "split" && (
-            <SplitLayout
+          {mode === "slider" && (
+            <SliderLayout
               data={data}
               assets={assets}
               activeAsset={activeAsset}
@@ -2947,41 +3256,82 @@ function CardLayout({
 }) {
   return (
     <div className="h-full overflow-y-auto">
-      <div className="max-w-6xl mx-auto px-4 sm:px-8 py-6 space-y-6">
-        {/* Course header card */}
+      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 space-y-6">
+        {/* Course hero — animated gradient + stats chips */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-2xl border border-border/60 bg-gradient-to-br from-violet-500/5 to-fuchsia-500/5 p-5"
+          className="relative overflow-hidden rounded-3xl border border-violet-500/25 bg-gradient-to-br from-violet-500/[0.10] via-fuchsia-500/[0.06] to-pink-500/[0.08] p-5 sm:p-6"
         >
-          <div className="flex items-start gap-4">
-            <span className="text-3xl">📚</span>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1 flex-wrap">
+          {/* Animated background blobs */}
+          <motion.div
+            animate={{ x: [0, 24, 0], y: [0, -10, 0], scale: [1, 1.1, 1] }}
+            transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
+            className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-violet-500/25 blur-3xl"
+          />
+          <motion.div
+            animate={{ x: [0, -16, 0], y: [0, 12, 0], scale: [1, 1.15, 1] }}
+            transition={{ duration: 14, repeat: Infinity, ease: "easeInOut", delay: 2 }}
+            className="pointer-events-none absolute -left-16 -bottom-16 h-56 w-56 rounded-full bg-pink-500/20 blur-3xl"
+          />
+          <div
+            className="pointer-events-none absolute inset-0 opacity-[0.05]"
+            style={{
+              backgroundImage: "radial-gradient(circle, currentColor 1px, transparent 1px)",
+              backgroundSize: "22px 22px",
+            }}
+          />
+
+          <div className="relative flex items-start gap-4 flex-wrap">
+            <motion.div
+              whileHover={{ rotate: -6, scale: 1.05 }}
+              transition={{ type: "spring", stiffness: 280, damping: 14 }}
+              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-lg shadow-violet-500/30 flex-shrink-0"
+            >
+              <GraduationCapIcon className="h-7 w-7" />
+            </motion.div>
+
+            <div className="flex-1 min-w-[200px]">
+              <div className="flex items-center gap-1.5 flex-wrap mb-2">
                 <Badge className="bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30 gap-1 text-[10px]">
                   <GraduationCapIcon className="h-2.5 w-2.5" /> Cours
                 </Badge>
                 {transcription.courseSubjectLabel && (
-                  <Badge className="bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white border-transparent gap-1 text-[10px]">
+                  <Badge className="bg-violet-600 text-white border-transparent text-[10px]">
                     {transcription.courseSubjectLabel}
                   </Badge>
                 )}
                 <Badge variant="outline" className="text-[10px]">{transcription.language.toUpperCase()}</Badge>
               </div>
-              <h2 className="text-xl font-bold tracking-tight">{transcription.subject || "Cours sans titre"}</h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                {transcription.date} · {transcription.duration}
-              </p>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+                <span className="text-violet-700">
+                  {transcription.subject || "Cours sans titre"}
+                </span>
+              </h2>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1.5 flex-wrap">
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <ClockIcon className="h-3 w-3" />
+                  {transcription.duration}
+                </span>
+                <span className="opacity-40">·</span>
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <SparklesIcon className="h-3 w-3 text-amber-500" />
+                  {transcription.date}
+                </span>
+              </div>
             </div>
-            <Button
-              onClick={onSwitchToStudio}
-              size="sm"
-              className="gap-1.5 bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 hover:opacity-90 shadow-md"
-            >
-              <ZapIcon className="h-3.5 w-3.5" />
-              Ouvrir Studio
-              <ChevronRightIcon className="h-3.5 w-3.5" />
-            </Button>
+
+            <motion.div whileHover={{ scale: 1.04, y: -2 }} whileTap={{ scale: 0.96 }} className="flex-shrink-0">
+              <Button
+                onClick={onSwitchToStudio}
+                size="lg"
+                className="gap-2 bg-violet-600 hover:opacity-90 shadow-lg shadow-violet-500/30 hover:shadow-violet-500/50 transition-shadow"
+              >
+                <ZapIcon className="h-4 w-4" />
+                Ouvrir Studio
+                <ChevronRightIcon className="h-4 w-4" />
+              </Button>
+            </motion.div>
           </div>
         </motion.div>
 
@@ -2997,7 +3347,7 @@ function CardLayout({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {assets.map((a, i) => (
               <motion.div
                 key={a.id}
@@ -3007,6 +3357,7 @@ function CardLayout({
               >
                 <AssetTile
                   asset={a}
+                  large
                   onClick={() => (a.available ? onOpenAsset(a.id) : toast.success(`Génération de "${a.label}" lancée…`))}
                 />
               </motion.div>
@@ -3132,9 +3483,19 @@ function StudioLayout({
   );
 }
 
-// ─── LAYOUT 3 — SPLIT ─────────────────────────────────────────────────────────
+// ─── LAYOUT 3 — SLIDER (full-screen card carousel) ────────────────────────────
+//
+// One asset shown big and central at a time. Navigation:
+//   • Arrows on the sides (visible at all breakpoints)
+//   • Dot indicators below
+//   • Thumbnail strip at the bottom
+//   • Keyboard ← / → / Home / End
+//   • Swipe (drag) on touch + mouse via motion.div drag
+//
+// Replaces the old "Split" layout (audio | asset side-by-side) with something
+// more focus-friendly — exactly one asset at a time, no distractions.
 
-function SplitLayout({
+function SliderLayout({
   data,
   assets,
   activeAsset,
@@ -3147,89 +3508,178 @@ function SplitLayout({
   setActiveAsset: (a: AssetId) => void;
   transcription: StudyTranscription;
 }) {
-  const active = assets.find((a) => a.id === activeAsset) ?? assets[3]; // default quiz
+  // Constrain to available assets — un-available ones can't be navigated to
+  // via the slider (they keep the "Générer" affordance on the Carte mode).
+  const availableAssets = useMemo(() => assets.filter((a) => a.available), [assets]);
+  const idx = Math.max(
+    0,
+    availableAssets.findIndex((a) => a.id === activeAsset),
+  );
+  const active = availableAssets[idx] ?? availableAssets[0];
   const ActiveIcon = active.icon;
   const tone = TONE[active.tone];
 
+  const goTo = (newIdx: number) => {
+    const wrapped = ((newIdx % availableAssets.length) + availableAssets.length) % availableAssets.length;
+    setActiveAsset(availableAssets[wrapped].id);
+  };
+  const prev = () => goTo(idx - 1);
+  const next = () => goTo(idx + 1);
+
+  // Keyboard navigation
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName ?? "";
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        prev();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        next();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        goTo(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        goTo(availableAssets.length - 1);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, availableAssets.length]);
+
+  // Swipe-to-navigate via drag
+  const handleDragEnd = (_: unknown, info: { offset: { x: number } }) => {
+    const threshold = 80;
+    if (info.offset.x < -threshold) next();
+    else if (info.offset.x > threshold) prev();
+  };
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] h-full">
-      {/* Left — Audio + Transcription */}
-      <div className="flex flex-col border-r border-border/60 min-h-0">
-        <div className="px-5 py-3 border-b border-border/60 bg-gradient-to-r from-cyan-500/5 to-blue-500/5">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-gradient-to-br from-cyan-500 to-blue-500 text-white">
-              <FileTextIcon className="h-3 w-3" />
-            </span>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
-              Audio + Transcription
-            </h3>
-          </div>
-          <MockAudioPlayer duration={transcription.duration} />
+    <div className="flex h-full flex-col bg-background">
+      {/* Top bar: position + active asset header */}
+      <div className="flex items-center gap-3 px-5 py-3 border-b border-border/60">
+        <span className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${tone.gradient} text-white shadow-md flex-shrink-0`}>
+          <ActiveIcon className="h-4 w-4" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            Carte {idx + 1} / {availableAssets.length}
+          </p>
+          <h2 className="text-sm font-bold leading-tight truncate">{longLabel(active)}</h2>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">
-          <TranscriptionList segments={data.transcription} compact />
+        <span className={`hidden sm:inline-flex items-center gap-1 rounded-full ${tone.bg} ${tone.text} border ${tone.border} px-2 py-0.5 text-[10px] font-bold tabular-nums`}>
+          {active.metric}
+        </span>
+      </div>
+
+      {/* Slider area */}
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+        {/* Prev arrow */}
+        <button
+          type="button"
+          onClick={prev}
+          aria-label="Asset précédent"
+          className="absolute top-1/2 left-3 -translate-y-1/2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-background/95 backdrop-blur-sm shadow-lg hover:bg-muted transition-colors disabled:opacity-30"
+          disabled={availableAssets.length <= 1}
+        >
+          <ChevronLeftIcon className="h-5 w-5" />
+        </button>
+        {/* Next arrow */}
+        <button
+          type="button"
+          onClick={next}
+          aria-label="Asset suivant"
+          className="absolute top-1/2 right-3 -translate-y-1/2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-background/95 backdrop-blur-sm shadow-lg hover:bg-muted transition-colors disabled:opacity-30"
+          disabled={availableAssets.length <= 1}
+        >
+          <ChevronRightIcon className="h-5 w-5" />
+        </button>
+
+        {/* Card */}
+        <div className="h-full overflow-y-auto px-4 sm:px-12 py-5">
+          <div className="max-w-3xl mx-auto">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={active.id}
+                drag="x"
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.25}
+                onDragEnd={handleDragEnd}
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -24 }}
+                transition={{ type: "spring", stiffness: 220, damping: 26 }}
+                className="relative overflow-hidden rounded-3xl border border-border/60 bg-card shadow-xl cursor-grab active:cursor-grabbing"
+              >
+                {/* Decorative gradient strip — subtle accent */}
+                <div className={`h-1 bg-gradient-to-r ${tone.gradient}`} />
+                {/* Card body */}
+                <div className="px-5 sm:px-6 py-5">
+                  <AssetContent asset={active.id} data={data} duration={transcription.duration} />
+                </div>
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </div>
       </div>
 
-      {/* Right — selected asset */}
-      <div className="flex flex-col min-h-0">
-        {/* Asset tabs */}
-        <div className="flex gap-1 overflow-x-auto px-3 py-2 border-b border-border/60 bg-muted/20">
-          {assets.map((a) => {
+      {/* Dot indicators + thumbnail strip */}
+      <div className="border-t border-border/60 bg-muted/20 px-3 py-2.5">
+        {/* Dots */}
+        <div className="flex items-center justify-center gap-1.5 mb-2">
+          {availableAssets.map((a, i) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => goTo(i)}
+              aria-label={`Aller à ${longLabel(a)}`}
+              className={`rounded-full transition-all ${
+                i === idx
+                  ? `h-1.5 w-6 bg-gradient-to-r ${TONE[a.tone].gradient}`
+                  : "h-1.5 w-1.5 bg-muted-foreground/30 hover:bg-muted-foreground/50"
+              }`}
+            />
+          ))}
+        </div>
+
+        {/* Thumbnails */}
+        <div className="flex items-center justify-center gap-1.5 overflow-x-auto px-1">
+          {availableAssets.map((a, i) => {
+            const Icon = a.icon;
             const t = TONE[a.tone];
-            const isActive = a.id === activeAsset;
+            const isActive = i === idx;
             return (
               <button
                 key={a.id}
-                onClick={() => a.available && setActiveAsset(a.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-all ${
+                type="button"
+                onClick={() => goTo(i)}
+                className={`group/thumb inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-all ${
                   isActive
-                    ? `bg-gradient-to-r ${t.gradient} text-white shadow-sm`
-                    : a.available
-                      ? "bg-muted/60 text-muted-foreground hover:bg-muted"
-                      : "bg-muted/30 text-muted-foreground/60"
+                    ? `border-transparent bg-gradient-to-r ${t.gradient} text-white shadow-md`
+                    : "border-border/60 bg-background hover:bg-muted text-muted-foreground hover:text-foreground"
                 }`}
+                title={`${longLabel(a)} · ${a.metric}`}
               >
-                <a.icon className="h-3 w-3" />
+                <Icon className="h-3 w-3" />
                 {a.label}
               </button>
             );
           })}
         </div>
 
-        <div className="px-5 py-3 border-b border-border/60 flex items-center gap-2 bg-gradient-to-r from-pink-500/5 to-fuchsia-500/5">
-          <span className={`flex h-7 w-7 items-center justify-center rounded-md bg-gradient-to-br ${tone.gradient} text-white shadow-md`}>
-            <ActiveIcon className="h-3.5 w-3.5" />
-          </span>
-          <h3 className="text-xs font-bold uppercase tracking-wider">
-            {active.id === "quiz" ? "Quiz en cours" : longLabel(active)}
-          </h3>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-5 py-4">
-          <AssetContent asset={activeAsset} data={data} duration={transcription.duration} compact />
-        </div>
-
-        {/* Tip footer */}
-        <div className="border-t border-border/60 px-4 py-2.5 bg-amber-500/5 flex items-center gap-2 text-[11px] italic text-amber-700 dark:text-amber-300">
-          <ZapIcon className="h-3.5 w-3.5 flex-shrink-0" />
-          <span>Tu peux écouter ce qu&apos;a dit Sofia pour vérifier ta réponse.</span>
-        </div>
+        {/* Keyboard hint */}
+        <p className="hidden sm:block text-center text-[9px] text-muted-foreground mt-2">
+          <kbd className="rounded border border-border bg-background px-1 py-0.5 font-mono text-[9px]">←</kbd>
+          <span className="mx-1">·</span>
+          <kbd className="rounded border border-border bg-background px-1 py-0.5 font-mono text-[9px]">→</kbd>
+          <span className="ml-1.5 opacity-80">naviguer</span>
+          <span className="mx-2">·</span>
+          glisser le card pour changer
+        </p>
       </div>
-
-      {/* Mobile bottom switcher (small screens) */}
-      <button
-        className="lg:hidden fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-full bg-foreground text-background px-4 py-2 text-xs font-semibold shadow-2xl"
-        onClick={() => {
-          // cycle to next asset
-          const idx = assets.findIndex((a) => a.id === activeAsset);
-          const next = assets[(idx + 1) % assets.length];
-          if (next.available) setActiveAsset(next.id);
-        }}
-      >
-        <ChevronLeftIcon className="h-3 w-3" />
-        Asset suivant
-      </button>
     </div>
   );
 }

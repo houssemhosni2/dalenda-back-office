@@ -51,6 +51,7 @@ import {
   WifiOffIcon,
   UsersRoundIcon,
   PauseIcon,
+  GaugeIcon,
   PlayIcon,
   GraduationCapIcon,
   ClipboardCheckIcon,
@@ -60,6 +61,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -186,7 +188,7 @@ function AudioVisualizer({ isActive, bars = 40 }: { isActive: boolean; bars?: nu
         <motion.div key={i}
           animate={isActive ? { height: [4, 10 + Math.random() * 60, 4 + Math.random() * 25, 10 + Math.random() * 50, 4] } : { height: 4 }}
           transition={isActive ? { duration: 0.35 + Math.random() * 0.35, repeat: Infinity, repeatType: "reverse", delay: i * 0.015 } : { duration: 0.3 }}
-          className={`w-[3px] rounded-full ${isActive ? "bg-gradient-to-t from-violet-500 to-pink-400" : "bg-muted-foreground/15"}`}
+          className={`w-[3px] rounded-full ${isActive ? "bg-violet-500" : "bg-muted-foreground/15"}`}
           style={{ minHeight: 4 }}
         />
       ))}
@@ -211,11 +213,11 @@ function MicButton({ isRecording, onClick, disabled, isPaused }: { isRecording: 
         className={`relative z-10 flex h-24 w-24 items-center justify-center rounded-full shadow-2xl transition-all ${
           isRecording
             ? isPaused
-              ? "bg-gradient-to-br from-amber-500 to-orange-600 shadow-amber-500/30"
-              : "bg-gradient-to-br from-red-500 to-red-600 shadow-red-500/30"
+              ? "bg-amber-600 shadow-amber-500/30"
+              : "bg-red-600 shadow-red-500/30"
             : disabled
               ? "bg-muted/80 shadow-none"
-              : "bg-gradient-to-br from-violet-500 to-purple-600 shadow-violet-500/30"
+              : "bg-violet-600 shadow-violet-500/30"
         }`}>
         {isRecording ? <SquareIcon className={`h-8 w-8 text-white ${isPaused ? "opacity-60" : ""}`} /> : <MicIcon className={`h-10 w-10 ${disabled ? "text-muted-foreground" : "text-white"}`} />}
       </motion.button>
@@ -334,21 +336,21 @@ const COURSE_SUBJECT_GROUPS: CourseSubjectGroup[] = [
 
 // Tailwind class lookups (kept inline so no purge issues)
 const SUBJECT_COLOR: Record<string, { chip: string; chipActive: string; ring: string }> = {
-  blue:     { chip: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",         chipActive: "bg-gradient-to-r from-blue-500 to-cyan-500 text-white border-transparent",       ring: "ring-blue-500/40" },
+  blue:     { chip: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",         chipActive: "bg-blue-600 text-white border-transparent",       ring: "ring-blue-500/40" },
   indigo:   { chip: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/30", chipActive: "bg-gradient-to-r from-indigo-500 to-blue-500 text-white border-transparent",     ring: "ring-indigo-500/40" },
-  violet:   { chip: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/30", chipActive: "bg-gradient-to-r from-violet-500 to-purple-500 text-white border-transparent",   ring: "ring-violet-500/40" },
-  emerald:  { chip: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30", chipActive: "bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent", ring: "ring-emerald-500/40" },
-  cyan:     { chip: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/30",         chipActive: "bg-gradient-to-r from-cyan-500 to-sky-500 text-white border-transparent",        ring: "ring-cyan-500/40" },
+  violet:   { chip: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/30", chipActive: "bg-violet-600 text-white border-transparent",   ring: "ring-violet-500/40" },
+  emerald:  { chip: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30", chipActive: "bg-emerald-600 text-white border-transparent", ring: "ring-emerald-500/40" },
+  cyan:     { chip: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/30",         chipActive: "bg-cyan-600 text-white border-transparent",        ring: "ring-cyan-500/40" },
   slate:    { chip: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30",     chipActive: "bg-gradient-to-r from-slate-500 to-slate-700 text-white border-transparent",     ring: "ring-slate-500/40" },
   sky:      { chip: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30",             chipActive: "bg-gradient-to-r from-sky-500 to-blue-500 text-white border-transparent",        ring: "ring-sky-500/40" },
-  amber:    { chip: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",     chipActive: "bg-gradient-to-r from-amber-500 to-orange-500 text-white border-transparent",   ring: "ring-amber-500/40" },
-  rose:     { chip: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",         chipActive: "bg-gradient-to-r from-rose-500 to-pink-500 text-white border-transparent",       ring: "ring-rose-500/40" },
+  amber:    { chip: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",     chipActive: "bg-amber-600 text-white border-transparent",   ring: "ring-amber-500/40" },
+  rose:     { chip: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30",         chipActive: "bg-rose-600 text-white border-transparent",       ring: "ring-rose-500/40" },
   stone:    { chip: "bg-stone-500/10 text-stone-700 dark:text-stone-300 border-stone-500/30",     chipActive: "bg-gradient-to-r from-stone-500 to-stone-700 text-white border-transparent",     ring: "ring-stone-500/40" },
   orange:   { chip: "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/30", chipActive: "bg-gradient-to-r from-orange-500 to-red-500 text-white border-transparent",      ring: "ring-orange-500/40" },
-  pink:     { chip: "bg-pink-500/10 text-pink-700 dark:text-pink-300 border-pink-500/30",         chipActive: "bg-gradient-to-r from-pink-500 to-fuchsia-500 text-white border-transparent",    ring: "ring-pink-500/40" },
+  pink:     { chip: "bg-pink-500/10 text-pink-700 dark:text-pink-300 border-pink-500/30",         chipActive: "bg-pink-600 text-white border-transparent",    ring: "ring-pink-500/40" },
   teal:     { chip: "bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/30",         chipActive: "bg-gradient-to-r from-teal-500 to-emerald-500 text-white border-transparent",    ring: "ring-teal-500/40" },
   neutral:  { chip: "bg-neutral-500/10 text-neutral-700 dark:text-neutral-300 border-neutral-500/30", chipActive: "bg-gradient-to-r from-neutral-500 to-neutral-700 text-white border-transparent", ring: "ring-neutral-500/40" },
-  fuchsia:  { chip: "bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30", chipActive: "bg-gradient-to-r from-fuchsia-500 to-pink-500 text-white border-transparent", ring: "ring-fuchsia-500/40" },
+  fuchsia:  { chip: "bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30", chipActive: "bg-pink-600 text-white border-transparent", ring: "ring-fuchsia-500/40" },
   purple:   { chip: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30", chipActive: "bg-gradient-to-r from-purple-500 to-violet-500 text-white border-transparent",   ring: "ring-purple-500/40" },
   red:      { chip: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30",             chipActive: "bg-gradient-to-r from-red-500 to-rose-500 text-white border-transparent",        ring: "ring-red-500/40" },
   lime:     { chip: "bg-lime-500/10 text-lime-700 dark:text-lime-300 border-lime-500/30",         chipActive: "bg-gradient-to-r from-lime-500 to-emerald-500 text-white border-transparent",    ring: "ring-lime-500/40" },
@@ -570,6 +572,8 @@ export function SpeechToTextPage() {
   const [evalTarget, setEvalTarget] = useState<Transcription | null>(null);
   const [evalPickerOpen, setEvalPickerOpen] = useState(false);
   const [evalMode, setEvalMode] = useState<EvalMode | null>(null);
+  // Lightweight audio preview — just listen + read, no workspace.
+  const [previewTarget, setPreviewTarget] = useState<Transcription | null>(null);
   const phraseIndex = useRef(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -1041,10 +1045,10 @@ export function SpeechToTextPage() {
       const folder = folders.find(f => f.id === tr.folderId);
       if (!isFormationFolder(folder)) return false;
       setStudyTarget(tr);
-      // Always show the picker — the "don't ask again" shortcut was removed
-      // so every revision starts with the 3-card mode chooser.
-      setStudyMode(null);
-      setStudyPickerOpen(true);
+      // Skip the 3-card picker — go straight into Studio. Students can still
+      // switch via the "Carte / Studio / Split" tabs in the workspace header.
+      setStudyMode("studio");
+      setStudyPickerOpen(false);
       return true;
     },
     [folders]
@@ -1107,7 +1111,7 @@ export function SpeechToTextPage() {
     <div className="space-y-5">
 
       {/* ══ HERO HEADER ══════════════════════════════════════════════ */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-violet-600 via-purple-600 to-primary p-6 text-white shadow-xl">
+      <div className="relative overflow-hidden rounded-2xl bg-violet-700 p-6 text-white shadow-xl">
         {/* Background blobs */}
         <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-10 left-10 h-40 w-40 rounded-full bg-pink-400/20 blur-2xl" />
@@ -1165,7 +1169,7 @@ export function SpeechToTextPage() {
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
             className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all ${
               activeTab === tab.id
-                ? "bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-lg shadow-violet-500/25"
+                ? "bg-violet-600 text-white shadow-lg shadow-violet-500/25"
                 : "text-muted-foreground hover:text-foreground hover:bg-background/60"
             }`}>
             <tab.icon className="h-4 w-4" />
@@ -1191,7 +1195,7 @@ export function SpeechToTextPage() {
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: "easeOut" }}>
                   {/* Result header */}
                   <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }}
-                    className="rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-cyan-500/10 border border-emerald-500/20 p-5 mb-5">
+                    className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 p-5 mb-5">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-4">
                         <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.2 }}
@@ -1230,7 +1234,7 @@ export function SpeechToTextPage() {
                           setIsPlaying(false);
                           if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
                         }}
-                          className="gap-2 bg-gradient-to-r from-violet-500 to-purple-600 border-0 shadow-lg shadow-violet-500/20">
+                          className="gap-2 bg-violet-600 border-0 shadow-lg shadow-violet-500/20">
                           <MicIcon className="h-4 w-4" /> {t("speech_to_text.new_recording")}
                         </Button>
                       </motion.div>
@@ -1255,7 +1259,7 @@ export function SpeechToTextPage() {
                               setIsPlaying(true);
                             }
                           }}
-                          className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-purple-600 shadow-lg shadow-violet-500/25 flex-shrink-0">
+                          className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-600 shadow-lg shadow-violet-500/25 flex-shrink-0">
                           {isPlaying ? <PauseIcon className="h-4 w-4 text-white" /> : <PlayIcon className="h-4 w-4 text-white ml-0.5" />}
                         </motion.button>
                         <div className="flex-1 min-w-0">
@@ -1346,7 +1350,7 @@ export function SpeechToTextPage() {
                             </div>
                             {selectedFolderId && selectedFolderId !== "none" && (
                               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
-                                className="mt-2 rounded-xl bg-gradient-to-r from-violet-500/5 to-pink-500/5 border border-violet-500/20 p-3">
+                                className="mt-2 rounded-xl bg-violet-500/5 border border-violet-500/20 p-3">
                                 <div className="flex items-center gap-2 mb-1">
                                   <span className="text-lg">{folders.find(f => f.id === selectedFolderId)?.icon}</span>
                                   <span className="text-xs font-semibold">{folders.find(f => f.id === selectedFolderId)?.name}</span>
@@ -1501,7 +1505,7 @@ export function SpeechToTextPage() {
                                   <motion.button key={lang.id} onClick={() => setLanguage(lang.id)}
                                     whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                                     className={`relative flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium transition-all flex-1 justify-center ${language === lang.id
-                                      ? "bg-gradient-to-r from-violet-500 to-pink-500 text-white shadow-lg shadow-violet-500/30"
+                                      ? "bg-violet-600 text-white shadow-lg shadow-violet-500/30"
                                       : "text-white/40 hover:text-white/70 hover:bg-white/5"}`}>
                                     <span className="text-lg leading-none">{lang.flag}</span>
                                     <span className="hidden sm:inline uppercase">{lang.label}</span>
@@ -1751,7 +1755,7 @@ export function SpeechToTextPage() {
                     className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={closeFolderModal}>
                     <motion.div initial={{ scale: 0.95, y: 10 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 10 }}
                       onClick={e => e.stopPropagation()} className="w-full max-w-md rounded-2xl border bg-background shadow-2xl overflow-hidden">
-                      <div className="bg-gradient-to-r from-violet-500/10 to-pink-500/10 border-b px-6 py-4 flex items-center justify-between">
+                      <div className="bg-violet-500/10 border-b px-6 py-4 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/20"><span className="text-base">📁</span></div>
                           <h2 className="font-semibold">{editingFolderId ? t("speech_to_text.edit_folder") : t("speech_to_text.new_folder")}</h2>
@@ -2014,7 +2018,7 @@ export function SpeechToTextPage() {
                           setSelectedFolderId(newFolder.id);
                           toast.success(t("speech_to_text.folder_created_toast", { name: newFolder.name }));
                           closeFolderModal();
-                        }} className="gap-1.5 bg-gradient-to-r from-violet-500 to-purple-600 border-0">
+                        }} className="gap-1.5 bg-violet-600 border-0">
                           <CheckIcon className="h-4 w-4" /> {editingFolderId ? t("speech_to_text.save_folder") : t("speech_to_text.create_folder")}
                         </Button>
                       </div>
@@ -2027,7 +2031,7 @@ export function SpeechToTextPage() {
               <AnimatePresence>
                 {highlights.length > 0 && !isRecording && (
                   <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
-                    <Card className="border-amber-500/20 bg-gradient-to-r from-amber-500/5 to-orange-500/5">
+                    <Card className="border-amber-500/20 bg-amber-500/5">
                       <CardContent className="p-4">
                         <div className="flex items-center gap-2 mb-3">
                           <StarIcon className="h-4 w-4 text-amber-500" />
@@ -2238,10 +2242,10 @@ export function SpeechToTextPage() {
                 <div className="relative p-12 flex flex-col items-center text-center gap-4">
                   {/* Icon */}
                   <motion.div animate={isDragging ? { scale: 1.2, y: -8 } : { y: [0, -6, 0] }} transition={{ duration: isDragging ? 0.3 : 3, repeat: isDragging ? 0 : Infinity }}>
-                    <div className={`relative flex h-20 w-20 items-center justify-center rounded-3xl transition-all ${isDragging ? "bg-violet-500 shadow-2xl shadow-violet-500/50" : "bg-gradient-to-br from-violet-500/15 to-pink-500/10 border border-violet-500/20"}`}>
+                    <div className={`relative flex h-20 w-20 items-center justify-center rounded-3xl transition-all ${isDragging ? "bg-violet-500 shadow-2xl shadow-violet-500/50" : "bg-violet-500/12 border border-violet-500/20"}`}>
                       <UploadCloudIcon className={`h-10 w-10 transition-colors ${isDragging ? "text-white" : "text-violet-500"}`} />
                       {!isDragging && (
-                        <motion.div className="absolute -right-1 -top-1 h-4 w-4 rounded-full bg-gradient-to-r from-violet-500 to-pink-500"
+                        <motion.div className="absolute -right-1 -top-1 h-4 w-4 rounded-full bg-violet-600"
                           animate={{ scale: [1, 1.3, 1] }} transition={{ duration: 2, repeat: Infinity }} />
                       )}
                     </div>
@@ -2271,7 +2275,7 @@ export function SpeechToTextPage() {
                     </div>
                   ) : (
                     <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.97 }}
-                      className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-500/30 hover:shadow-violet-500/50 transition-shadow"
+                      className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-500/30 hover:shadow-violet-500/50 transition-shadow"
                       onClick={e => { e.stopPropagation(); handleFileUpload(); }}>
                       <FileAudioIcon className="h-4 w-4" /> {t("speech_to_text.choose_file")}
                     </motion.button>
@@ -2281,7 +2285,7 @@ export function SpeechToTextPage() {
 
               {uploadFile && (
                 <motion.div initial={{ opacity: 0, y: 15, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 200 }}>
-                  <Card className={`overflow-hidden border-0 shadow-xl ${isTranscribing ? "bg-gradient-to-br from-slate-950 via-purple-950 to-slate-950" : "bg-gradient-to-br from-emerald-500/5 to-teal-500/5 border border-emerald-500/20"}`}>
+                  <Card className={`overflow-hidden border-0 shadow-xl ${isTranscribing ? "bg-gradient-to-br from-slate-950 via-purple-950 to-slate-950" : "bg-emerald-500/5 border border-emerald-500/20"}`}>
                     <CardContent className="p-0">
                       {isTranscribing ? (
                         /* ── Upload + Transcription animation ── */
@@ -2328,7 +2332,7 @@ export function SpeechToTextPage() {
                                   className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${uploadProgress > step.threshold + 30
                                     ? "bg-emerald-500 text-white"
                                     : uploadProgress > step.threshold
-                                      ? "bg-gradient-to-r from-violet-500 to-pink-500 text-white shadow-lg shadow-violet-500/30"
+                                      ? "bg-violet-600 text-white shadow-lg shadow-violet-500/30"
                                       : "bg-white/10 text-white/30"}`}>
                                   {uploadProgress > step.threshold + 30 ? <CheckIcon className="h-4 w-4" /> : si + 1}
                                 </motion.div>
@@ -2362,7 +2366,7 @@ export function SpeechToTextPage() {
                           <div className="w-full max-w-sm">
                             <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
                               <motion.div initial={{ width: 0 }} animate={{ width: `${uploadProgress}%` }}
-                                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-pink-500" />
+                                className="h-full rounded-full bg-violet-600" />
                             </div>
                           </div>
                         </div>
@@ -2581,16 +2585,7 @@ export function SpeechToTextPage() {
                   return (
                     <motion.div key={tr.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
                       <Card
-                        className={`border-border/50 group transition-all ${isFormation ? "cursor-pointer hover:shadow-lg hover:border-violet-500/40" : "hover:shadow-md"}`}
-                        onClick={isFormation ? () => openStudyForTranscription(tr) : undefined}
-                        role={isFormation ? "button" : undefined}
-                        tabIndex={isFormation ? 0 : undefined}
-                        onKeyDown={isFormation ? (e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            openStudyForTranscription(tr);
-                          }
-                        } : undefined}
+                        className="border-border/50 group transition-all hover:shadow-md"
                       >
                         <CardContent className="p-4">
                           <div className="flex items-start gap-3">
@@ -2610,7 +2605,7 @@ export function SpeechToTextPage() {
                                   </Badge>
                                 )}
                                 {isFormation && (
-                                  <Badge className="h-4 gap-1 text-[9px] border-violet-500/30 bg-gradient-to-r from-violet-500/10 to-fuchsia-500/10 text-violet-700 dark:text-violet-300">
+                                  <Badge className="h-4 gap-1 text-[9px] border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300">
                                     <GraduationCapIcon className="h-2.5 w-2.5" />
                                     Mode étude
                                   </Badge>
@@ -2666,35 +2661,22 @@ export function SpeechToTextPage() {
                             </div>
                             
                             <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                              {/* Primary student CTAs — always visible on formation cards */}
-                              {isFormation && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    className="h-7 gap-1 px-2 text-[10px] font-semibold bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 text-white hover:opacity-90 shadow-sm"
-                                    onClick={(e) => { e.stopPropagation(); openStudyForTranscription(tr); }}
-                                    title="Ouvrir le mode étude"
-                                  >
-                                    <GraduationCapIcon className="h-3 w-3" />
-                                    Étudier
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    className="h-7 gap-1 px-2 text-[10px] font-semibold bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white hover:opacity-90 shadow-sm"
-                                    onClick={(e) => { e.stopPropagation(); openEvaluationPicker(tr); }}
-                                    title="Passer un examen / s'auto-évaluer"
-                                  >
-                                    <ClipboardCheckIcon className="h-3 w-3" />
-                                    S&apos;évaluer
-                                  </Button>
-                                </>
-                              )}
-                              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(tr.text); toast.success(t("speech_to_text.copied")); }}><CopyIcon className="h-3 w-3" /></Button>
+                              {/* Visualiser — opens a lightweight audio
+                                  preview (player + transcript), nothing else. */}
+                              <Button
+                                size="icon"
+                                className="h-7 w-7 bg-violet-600 text-white hover:opacity-90 shadow-sm"
+                                onClick={(e) => { e.stopPropagation(); setPreviewTarget(tr); }}
+                                title="Écouter l'enregistrement"
+                              >
+                                <EyeIcon className="h-3.5 w-3.5" />
+                              </Button>
+                              <div className="flex items-center gap-1">
+                              <Button variant="ghost" size="icon" className="h-7 w-7" title={t("speech_to_text.copied")} onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(tr.text); toast.success(t("speech_to_text.copied")); }}><CopyIcon className="h-3 w-3" /></Button>
                               <Button variant="ghost" size="icon" className="h-7 w-7" title={t("speech_to_text.edit_tooltip")} onClick={(e) => { e.stopPropagation(); setTranscriptionText(tr.text); setSubject(tr.subject || ""); setSelectedFolderId(tr.folderId || ""); setIsEditing(true); setActiveTab("record"); }}><PencilIcon className="h-3 w-3 text-blue-500" /></Button>
                               <Button variant="ghost" size="icon" className="h-7 w-7" title={t("speech_to_text.summarize_tooltip")} onClick={(e) => { e.stopPropagation(); setTranscriptionText(tr.text); setSubject(tr.subject || ""); setSelectedFolderId(tr.folderId || ""); setActiveTab("record"); }}><SparklesIcon className="h-3 w-3 text-violet-500" /></Button>
                               <Button variant="ghost" size="icon" className="h-7 w-7" title={t("speech_to_text.move_tooltip")} onClick={(e) => { e.stopPropagation(); setMovingTranscription(tr.id); }}><FolderInputIcon className="h-3 w-3 text-amber-500" /></Button>
-                              <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500" onClick={(e) => { e.stopPropagation(); setHistory(prev => prev.filter(h => h.id !== tr.id)); toast.success(t("speech_to_text.deleted")); }}><Trash2Icon className="h-3 w-3" /></Button>
+                              <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500" title={t("speech_to_text.deleted")} onClick={(e) => { e.stopPropagation(); setHistory(prev => prev.filter(h => h.id !== tr.id)); toast.success(t("speech_to_text.deleted")); }}><Trash2Icon className="h-3 w-3" /></Button>
                               </div>
                             </div>
                           </div>
@@ -2743,9 +2725,9 @@ export function SpeechToTextPage() {
                 toast.success(`Chapitre renommé en « ${subject} »`);
               }}
               onDeleteChapter={(id) => {
-                const ch = history.find(h => h.id === id);
+                // The library tab handles user-facing toasts (with undo) and
+                // soft-deletes to its trash. Here we just mutate history.
                 setHistory(prev => prev.filter(h => h.id !== id));
-                toast.success(`Chapitre « ${ch?.subject ?? "Sans titre"} » supprimé`);
               }}
               onRenameMatiere={(oldName, newName) => {
                 setHistory(prev => prev.map(h =>
@@ -2753,19 +2735,19 @@ export function SpeechToTextPage() {
                 ));
                 toast.success(`Matière renommée : « ${oldName} » → « ${newName} »`);
               }}
-              onDeleteMatiere={(name, { keepChapters }) => {
-                if (keepChapters) {
-                  setHistory(prev => prev.map(h =>
-                    h.courseSubjectLabel === name
-                      ? { ...h, courseSubjectLabel: undefined, courseSubjectId: undefined }
-                      : h
-                  ));
-                  toast.success(`Matière « ${name} » supprimée — chapitres conservés sans matière`);
-                } else {
-                  const removed = history.filter(h => h.courseSubjectLabel === name).length;
-                  setHistory(prev => prev.filter(h => h.courseSubjectLabel !== name));
-                  toast.success(`Matière « ${name} » et ${removed} chapitre${removed > 1 ? "s" : ""} supprimé${removed > 1 ? "s" : ""}`);
-                }
+              onDeleteMatiere={(name) => {
+                // Always cascade now — the library tab archives every chapter
+                // alongside the matière in its own trash. We only mutate history
+                // here; toasts and undo come from the library tab.
+                const key = name === "_none" ? undefined : name;
+                setHistory(prev =>
+                  prev.filter(h => (h.courseSubjectLabel?.trim() || undefined) !== key),
+                );
+              }}
+              onRestoreChapter={(tr) => {
+                // Push the snapshot back at the head of the history. If the
+                // chapter still exists somehow (race / re-entry), don't dup.
+                setHistory(prev => (prev.some(h => h.id === tr.id) ? prev : [tr, ...prev]));
               }}
             />
           )}
@@ -2957,6 +2939,203 @@ export function SpeechToTextPage() {
         target={evalTargetForRunner}
         onClose={closeEvaluation}
       />
+
+      {/* ══ AUDIO PREVIEW (Visualiser button) ═══════════════════════════════ */}
+      <AudioPreviewModal
+        target={previewTarget}
+        onClose={() => setPreviewTarget(null)}
+      />
     </div>
+  );
+}
+
+// ─── Audio preview — lightweight modal: just play the recording + read text ─
+
+function AudioPreviewModal({
+  target,
+  onClose,
+}: {
+  target: Transcription | null;
+  onClose: () => void;
+}) {
+  const [playing, setPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [speed, setSpeed] = useState<1 | 1.25 | 1.5 | 2>(1);
+  const tickRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Reset playback when the target changes (or modal closes).
+  useEffect(() => {
+    setPlaying(false);
+    setProgress(0);
+    setSpeed(1);
+  }, [target]);
+
+  // Tick the mock progress — replace with a real <audio> tag when the
+  // backend streams real recordings.
+  useEffect(() => {
+    if (!playing || !target) return;
+    tickRef.current = setInterval(() => {
+      setProgress((p) => {
+        const next = p + 0.005 * speed;
+        if (next >= 1) {
+          setPlaying(false);
+          return 1;
+        }
+        return next;
+      });
+    }, 200);
+    return () => {
+      if (tickRef.current) clearInterval(tickRef.current);
+    };
+  }, [playing, speed, target]);
+
+  if (!target) return null;
+
+  const totalSec = (() => {
+    const parts = target.duration.split(":").map((p) => parseInt(p, 10));
+    if (parts.some((n) => Number.isNaN(n))) return 60;
+    if (parts.length === 2) return Math.max(1, parts[0] * 60 + parts[1]);
+    if (parts.length === 3) return Math.max(1, parts[0] * 3600 + parts[1] * 60 + parts[2]);
+    return 60;
+  })();
+  const fmt = (frac: number) => {
+    const sec = Math.max(0, Math.floor(frac * totalSec));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  };
+
+  const seek = (frac: number) => {
+    setProgress(Math.max(0, Math.min(1, frac)));
+  };
+
+  return (
+    <Dialog open={!!target} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-xl p-0 overflow-hidden gap-0 sm:max-h-[85vh] flex flex-col">
+        {/* Header */}
+        <div className="relative bg-gradient-to-br from-violet-500/10 via-fuchsia-500/8 to-pink-500/10 px-5 py-4">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-violet-500/20 blur-2xl" />
+          <DialogHeader className="relative space-y-1">
+            <div className="flex items-center gap-3">
+              <motion.div
+                animate={playing ? { scale: [1, 1.1, 1] } : {}}
+                transition={{ duration: 1.4, repeat: playing ? Infinity : 0, ease: "easeInOut" }}
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 text-white shadow-md flex-shrink-0"
+              >
+                <MicIcon className="h-5 w-5" />
+              </motion.div>
+              <div className="flex-1 min-w-0">
+                <DialogTitle className="text-base font-bold tracking-tight truncate">
+                  {target.subject || "Enregistrement"}
+                </DialogTitle>
+                <p className="text-[11px] text-muted-foreground mt-0.5 inline-flex items-center gap-1.5 flex-wrap">
+                  <span>{target.date}</span>
+                  <span className="opacity-50">·</span>
+                  <span>{target.duration}</span>
+                  <span className="opacity-50">·</span>
+                  <span className="uppercase">{target.language}</span>
+                  {target.fileName && (
+                    <>
+                      <span className="opacity-50">·</span>
+                      <span className="font-mono text-[10px] text-violet-700 dark:text-violet-300 truncate max-w-[180px]">
+                        {target.fileName}
+                      </span>
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+          </DialogHeader>
+        </div>
+
+        {/* Body — player + transcript */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {/* Audio player card */}
+          <div className="rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/[0.05] to-pink-500/[0.04] p-4">
+            <div className="flex items-center gap-3">
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.94 }}
+                onClick={() => setPlaying((p) => !p)}
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-600 text-white shadow-lg shadow-violet-500/30 hover:shadow-violet-500/50 transition-shadow flex-shrink-0"
+                aria-label={playing ? "Pause" : "Lecture"}
+              >
+                {playing ? <PauseIcon className="h-5 w-5" /> : <PlayIcon className="h-5 w-5 ml-0.5" />}
+              </motion.button>
+
+              <div className="flex-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    seek((e.clientX - rect.left) / rect.width);
+                  }}
+                  className="relative w-full h-2.5 rounded-full bg-violet-500/15 overflow-hidden cursor-pointer group/track"
+                  aria-label="Barre de progression"
+                >
+                  <div
+                    className="absolute left-0 top-0 h-full bg-violet-600"
+                    style={{ width: `${progress * 100}%` }}
+                  />
+                  <span
+                    className="absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 rounded-full bg-white shadow-md ring-2 ring-fuchsia-500 group-hover/track:scale-110 transition-transform"
+                    style={{ left: `calc(${progress * 100}% - 7px)` }}
+                  />
+                </button>
+                <div className="mt-1 flex justify-between text-[10px] font-mono text-muted-foreground tabular-nums">
+                  <span>{fmt(progress)}</span>
+                  <span>{fmt(1)}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSpeed((s) => (s === 1 ? 1.25 : s === 1.25 ? 1.5 : s === 1.5 ? 2 : 1))}
+                className="flex items-center gap-1 rounded-full border border-border/60 bg-background px-2 py-1 text-[10px] font-bold text-foreground/80 hover:border-violet-500/40 hover:text-violet-600 dark:hover:text-violet-300 transition-colors flex-shrink-0"
+                title="Vitesse"
+              >
+                <GaugeIcon className="h-3 w-3" />
+                {speed}×
+              </button>
+              <Volume2Icon className="h-4 w-4 text-muted-foreground hidden sm:block flex-shrink-0" />
+            </div>
+          </div>
+
+          {/* Transcription text */}
+          {target.text && (
+            <div className="rounded-2xl border border-border/60 bg-card p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <FileTextIcon className="h-3.5 w-3.5 text-violet-500" />
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Transcription
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(target.text);
+                    toast.success("Transcription copiée");
+                  }}
+                  className="ml-auto inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <CopyIcon className="h-3 w-3" />
+                  Copier
+                </button>
+              </div>
+              <p className="text-sm text-foreground/85 leading-relaxed whitespace-pre-wrap">
+                {target.text}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="border-t border-border/60 bg-muted/20 px-5 py-3 flex items-center justify-end">
+          <Button variant="outline" size="sm" onClick={onClose}>
+            Fermer
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

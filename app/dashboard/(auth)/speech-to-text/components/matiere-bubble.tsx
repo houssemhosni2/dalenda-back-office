@@ -16,15 +16,19 @@ import { Input } from "@/components/ui/input";
 //    same chip colour across re-renders / restarts.
 //    18 distinct gradients, slim utility list with both dot+chip variants.
 
+// `grad` is intentionally a "from-X to-X" pair (same colour) — every consumer
+// uses it inside a `bg-gradient-to-X ${color.grad}` template, so keeping the
+// shape lets us flatten visually without having to refactor every call site.
+// `active` is now a solid bg + white text.
 const PALETTE = [
-  { id: "blue",    grad: "from-blue-500 to-cyan-500",       chip: "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-500/30",       active: "bg-gradient-to-r from-blue-500 to-cyan-500 text-white border-transparent" },
-  { id: "violet",  grad: "from-violet-500 to-purple-500",   chip: "bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/30", active: "bg-gradient-to-r from-violet-500 to-purple-500 text-white border-transparent" },
-  { id: "emerald", grad: "from-emerald-500 to-teal-500",    chip: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30", active: "bg-gradient-to-r from-emerald-500 to-teal-500 text-white border-transparent" },
-  { id: "amber",   grad: "from-amber-500 to-orange-500",    chip: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30",     active: "bg-gradient-to-r from-amber-500 to-orange-500 text-white border-transparent" },
-  { id: "rose",    grad: "from-rose-500 to-pink-500",       chip: "bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30",         active: "bg-gradient-to-r from-rose-500 to-pink-500 text-white border-transparent" },
-  { id: "indigo",  grad: "from-indigo-500 to-blue-500",     chip: "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border-indigo-500/30", active: "bg-gradient-to-r from-indigo-500 to-blue-500 text-white border-transparent" },
-  { id: "cyan",    grad: "from-cyan-500 to-sky-500",        chip: "bg-cyan-500/12 text-cyan-700 dark:text-cyan-300 border-cyan-500/30",         active: "bg-gradient-to-r from-cyan-500 to-sky-500 text-white border-transparent" },
-  { id: "fuchsia", grad: "from-fuchsia-500 to-pink-500",    chip: "bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30", active: "bg-gradient-to-r from-fuchsia-500 to-pink-500 text-white border-transparent" },
+  { id: "blue",    grad: "from-blue-600 to-blue-600",       chip: "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-500/30",       active: "bg-blue-600 text-white border-transparent" },
+  { id: "violet",  grad: "from-violet-600 to-violet-600",   chip: "bg-violet-500/12 text-violet-700 dark:text-violet-300 border-violet-500/30", active: "bg-violet-600 text-white border-transparent" },
+  { id: "emerald", grad: "from-emerald-600 to-emerald-600", chip: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/30", active: "bg-emerald-600 text-white border-transparent" },
+  { id: "amber",   grad: "from-amber-600 to-amber-600",     chip: "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/30",     active: "bg-amber-600 text-white border-transparent" },
+  { id: "rose",    grad: "from-rose-600 to-rose-600",       chip: "bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-500/30",         active: "bg-rose-600 text-white border-transparent" },
+  { id: "indigo",  grad: "from-indigo-600 to-indigo-600",   chip: "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border-indigo-500/30", active: "bg-indigo-600 text-white border-transparent" },
+  { id: "cyan",    grad: "from-cyan-600 to-cyan-600",       chip: "bg-cyan-500/12 text-cyan-700 dark:text-cyan-300 border-cyan-500/30",         active: "bg-cyan-600 text-white border-transparent" },
+  { id: "fuchsia", grad: "from-fuchsia-600 to-fuchsia-600", chip: "bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30", active: "bg-fuchsia-600 text-white border-transparent" },
 ];
 
 function hashString(s: string): number {
