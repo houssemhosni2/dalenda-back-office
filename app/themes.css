@@ -1466,3 +1466,74 @@ body {
     }
 }
 /* ===================== END JAIDO BRAND THEMES ===================== */
+
+
+/* ============================================================
+ * Speech-to-text hero — theme adaptation.
+ *
+ * The hero panel ([data-hero="stt"]) ships with a hardcoded violet
+ * background so the default theme keeps the Dalenda brand look (we
+ * cannot reuse --primary on the default theme since it resolves to
+ * near-black via --base-950).
+ *
+ * As soon as the user picks ANY other preset in the customizer
+ * (body gets a data-theme-preset attribute), we switch the hero to
+ * the theme's --primary so it follows the preset's palette.
+ * ============================================================ */
+body[data-theme-preset] [data-hero="stt"] {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+}
+
+/* ============================================================
+ * Speech-to-text page — full theme adaptation.
+ *
+ * Whenever the user picks any non-default preset, every violet
+ * shade inside [data-area="stt"] is repainted with the active
+ * theme's --primary color. Lets the whole module (buttons,
+ * badges, icons, hovers, rings, shadows, strokes, etc.) breathe
+ * the same palette as the picker selection without touching
+ * every JSX file.
+ *
+ * Mechanism: Tailwind v4 resolves every `*-violet-NNN` utility
+ * through CSS variables `--color-violet-{shade}`. Overriding
+ * those variables inside the scoped container automatically
+ * propagates to background, text, border, ring, shadow, stroke,
+ * fill, AND all opacity modifiers (which are computed via
+ * color-mix on the resolved variable).
+ *
+ * The default theme has no `data-theme-preset` on <body>, so
+ * these rules don't fire — the hardcoded violet brand stays.
+ * ============================================================ */
+body[data-theme-preset] [data-area="stt"] {
+    /* Violet shades — the main brand accent (used by buttons, hero, badges,
+     * progress rings, mind-map roots, matières tagged "violet"…). */
+    --color-violet-50: color-mix(in srgb, var(--primary) 5%, white);
+    --color-violet-100: color-mix(in srgb, var(--primary) 12%, white);
+    --color-violet-200: color-mix(in srgb, var(--primary) 25%, white);
+    --color-violet-300: color-mix(in srgb, var(--primary) 45%, white);
+    --color-violet-400: color-mix(in srgb, var(--primary) 70%, white);
+    --color-violet-500: var(--primary);
+    --color-violet-600: color-mix(in srgb, var(--primary) 88%, black);
+    --color-violet-700: color-mix(in srgb, var(--primary) 75%, black);
+    --color-violet-800: color-mix(in srgb, var(--primary) 60%, black);
+    --color-violet-900: color-mix(in srgb, var(--primary) 45%, black);
+    --color-violet-950: color-mix(in srgb, var(--primary) 30%, black);
+
+    /* Blue shades — the secondary brand accent (used by the "Chapitres"
+     * stat tile, language pills, info chips…). Remapped to primary so the
+     * dashboard keeps a single brand color when the user picks a theme.
+     * Semantic colors (emerald=success, amber=warning, red/rose=danger)
+     * deliberately stay untouched. */
+    --color-blue-50: color-mix(in srgb, var(--primary) 5%, white);
+    --color-blue-100: color-mix(in srgb, var(--primary) 12%, white);
+    --color-blue-200: color-mix(in srgb, var(--primary) 25%, white);
+    --color-blue-300: color-mix(in srgb, var(--primary) 45%, white);
+    --color-blue-400: color-mix(in srgb, var(--primary) 70%, white);
+    --color-blue-500: var(--primary);
+    --color-blue-600: color-mix(in srgb, var(--primary) 88%, black);
+    --color-blue-700: color-mix(in srgb, var(--primary) 75%, black);
+    --color-blue-800: color-mix(in srgb, var(--primary) 60%, black);
+    --color-blue-900: color-mix(in srgb, var(--primary) 45%, black);
+    --color-blue-950: color-mix(in srgb, var(--primary) 30%, black);
+}

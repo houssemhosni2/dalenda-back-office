@@ -4,17 +4,25 @@ import { Label } from "@/components/ui/label";
 import { useThemeConfig } from "@/components/active-theme";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { BanIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 export function ThemeRadiusSelector() {
+  const { t } = useTranslation();
   const { theme, setTheme } = useThemeConfig();
+
+  const handleChange = (value: string) => {
+    if (!value) return;
+    setTheme({ ...theme, radius: value });
+  };
 
   return (
     <div className="flex flex-col gap-4">
-      <Label htmlFor="roundedCorner">Radius:</Label>
+      <Label htmlFor="theme-radius">{t("theme_customizer.radius")}</Label>
       <ToggleGroup
+        id="theme-radius"
         value={theme.radius}
         type="single"
-        onValueChange={(value) => setTheme({ ...theme, radius: value as any })}
+        onValueChange={handleChange}
         className="*:border-input w-full gap-3 *:rounded-md *:border">
         <ToggleGroupItem variant="outline" value="none">
           <BanIcon />

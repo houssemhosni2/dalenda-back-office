@@ -29,6 +29,10 @@ interface AddNoteModalProps {
   onOpenChange: (open: boolean) => void;
   initialTitle?: string;
   initialContent?: string;
+  // Pre-built items used when the user switches to "Checklist" mode. Lets the
+  // caller seed the list with structured data (e.g. summary key points) instead
+  // of relying on textarea line-splitting.
+  initialChecklist?: string[];
 }
 
 type NoteKind = "text" | "checklist";
@@ -79,6 +83,7 @@ export function AddNoteModal({
   onOpenChange,
   initialTitle = "",
   initialContent = "",
+  initialChecklist,
 }: AddNoteModalProps) {
   const [kind, setKind] = useState<NoteKind>("text");
   const [title, setTitle] = useState(initialTitle);
@@ -102,10 +107,14 @@ export function AddNoteModal({
   const switchTo = (next: NoteKind) => {
     if (next === kind) return;
     if (next === "checklist") {
-      // text → checklist: split content into items (keep an empty item if
-      // the textarea was empty so the user has somewhere to type).
-      const parsed = textToChecklist(content);
-      setItems(parsed.length > 0 ? parsed : [{ id: newItemId(), text: "", done: false }]);
+      // First entry into checklist mode: prefer caller-provided seed items
+      // (e.g. summary key points) over parsing the textarea.
+      if (items.length === 0 && initialChecklist && initialChecklist.length > 0) {
+        setItems(initialChecklist.map((text) => ({ id: newItemId(), text, done: false })));
+      } else {
+        const parsed = textToChecklist(content);
+        setItems(parsed.length > 0 ? parsed : [{ id: newItemId(), text: "", done: false }]);
+      }
     } else {
       // checklist → text: serialize back so editing roundtrips cleanly.
       setContent(checklistToText(items));
@@ -217,7 +226,7 @@ export function AddNoteModal({
               id="note-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Donne un titre à ta note"
+              placeholder="Titre de la note"
             />
           </div>
 

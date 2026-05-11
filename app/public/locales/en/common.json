@@ -2250,5 +2250,31 @@
     "save_folder": "Save",
     "delete": "Delete",
     "folder_icon": "Folder icon"
+  },
+  "theme_customizer": {
+    "theme_preset": "Theme preset:",
+    "select_theme": "Select a theme",
+    "scale": "Scale:",
+    "radius": "Radius:",
+    "color_mode": "Color mode:",
+    "light": "Light",
+    "dark": "Dark",
+    "content_layout": "Content layout",
+    "full": "Full",
+    "centered": "Centered",
+    "sidebar_mode": "Sidebar mode:",
+    "default_mode": "Default",
+    "icon_mode": "Icon",
+    "reset_to_default": "Reset to Default"
+  },
+  "theme": {
+    "default": "Default",
+    "underground": "Underground",
+    "rose_garden": "Rose Garden",
+    "lake_view": "Lake View",
+    "sunset_glow": "Sunset Glow",
+    "forest_whisper": "Forest Whisper",
+    "ocean_breeze": "Ocean Breeze",
+    "lavender_dream": "Lavender Dream"
   }
 }
