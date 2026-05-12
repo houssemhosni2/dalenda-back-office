@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { motion } from "motion/react";
 import {
  CopyIcon,
- DownloadIcon,
  SparklesIcon,
  GlobeIcon,
  MailIcon,
@@ -13,7 +12,6 @@ import {
  FileTextIcon,
  ZapIcon,
  MessageSquareIcon,
- LayersIcon,
  UploadIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";

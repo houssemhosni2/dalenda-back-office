@@ -6,7 +6,6 @@ import {
  XIcon,
  LayoutDashboardIcon,
  LayoutPanelLeftIcon,
- ColumnsIcon,
  ArrowRightIcon,
  CheckIcon,
  GraduationCapIcon,

@@ -1040,19 +1040,25 @@ function QuizRunner({
  return () => clearInterval(interval);
  }, [timerMode, picked, finished]);
 
- if (quiz.length === 0) return null;
- const q = quiz[idx];
- const isLast = idx === quiz.length - 1;
+ // Treat an empty quiz as a "no questions" run — falls through to the
+ // empty-state render at the bottom. Computing these derived values up-top
+ // keeps the hooks unconditional even when there is nothing to ask.
+ const hasQuestions = quiz.length > 0;
+ const q = hasQuestions ? quiz[idx] : undefined;
+ const isLast = hasQuestions && idx === quiz.length - 1;
  const reveal = picked !== null;
- const progressPct = Math.round(((idx + (picked !== null ? 1 : 0)) / quiz.length) * 100);
+ const progressPct = hasQuestions
+ ? Math.round(((idx + (picked !== null ? 1 : 0)) / quiz.length) * 100)
+ : 0;
 
  const choose = (i: number) => {
- if (reveal) return;
+ if (!hasQuestions || reveal || !q) return;
  setPicked(i);
  if (i === q.correctIndex) setScore((s) => s + 1);
  };
 
  const next = () => {
+ if (!hasQuestions || !q) return;
  if (isLast) {
  const finalScore = score + (picked === q.correctIndex ? 1 : 0);
  toast.success(`Quiz terminé — ${finalScore}/${quiz.length}`);
@@ -1138,6 +1144,11 @@ function QuizRunner({
  }
 
  // ─── In-progress screen ──────────────────────────────────────────────────
+ // Empty-state guard — placed here (after all hooks + the finished branch)
+ // so the Rules of Hooks stay satisfied. With no questions there is nothing
+ // to render past this point.
+ if (!hasQuestions || !q) return null;
+
  // Timer display values
  const totalPct =
  timerMode === "total" && timerValue > 0
@@ -2580,7 +2591,6 @@ function FlashcardsView({ items }: { items: FlashcardItem[] }) {
  if (initialSyncRef.current) return;
  initialSyncRef.current = true;
  setDeckSize(Math.max(1, items.length));
- // eslint-disable-next-line react-hooks/exhaustive-deps
  }, [items.length]);
 
  // Keyboard shortcuts: ← / → / Space / K (known) / R (review)
