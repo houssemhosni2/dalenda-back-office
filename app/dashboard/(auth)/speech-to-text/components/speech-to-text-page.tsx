@@ -456,6 +456,11 @@ export function SpeechToTextPage() {
  const [newFolderDesc, setNewFolderDesc] = useState("");
  const [newFolderEmoji, setNewFolderEmoji] = useState("📁");
  const [newFolderStorage, setNewFolderStorage] = useState<FolderStorage>("local");
+ // Template picked from inside the new-folder form. Lets the user apply a
+ // template at creation time, so the folder ships with it from day one.
+ const [newFolderTemplateId, setNewFolderTemplateId] = useState<string | undefined>(undefined);
+ // Controls the template picker dialog opened from inside the new-folder form.
+ const [newFolderTemplatePickerOpen, setNewFolderTemplatePickerOpen] = useState(false);
  const [localPath, setLocalPath] = useState("");
  const [selectedMcp, setSelectedMcp] = useState("");
  const [showMicError, setShowMicError] = useState(false);
@@ -814,6 +819,7 @@ export function SpeechToTextPage() {
  setNewFolderStorage("local");
  setMcpPath("");
  setLocalPath("");
+ setNewFolderTemplateId(undefined);
  }, []);
 
  const closeFolderModal = useCallback(() => {
@@ -831,6 +837,7 @@ export function SpeechToTextPage() {
  setNewFolderEmoji(f.icon);
  setNewFolderStorage(f.storage);
  setMcpPath(f.mcpPath ?? "");
+ setNewFolderTemplateId(f.templateId);
  setShowNewFolder(true);
  }, [folders]);
 
@@ -1853,6 +1860,43 @@ export function SpeechToTextPage() {
  <p className="text-[10px] text-muted-foreground mt-1">{t("speech_to_text.ai_description_help")}</p>
  </div>
 
+ {/* Template (optional) — apply at creation so the folder ships with a
+ summary structure from day one. Same picker UX as the dropdown action
+ on existing folders. */}
+ <div>
+ <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+ Template <span className="text-muted-foreground/60 font-normal">(optionnel)</span>
+ </label>
+ {(() => {
+ const tpl = findFolderTemplate(newFolderTemplateId);
+ return tpl ? (
+ <div className="flex items-center gap-2.5 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3">
+ <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:text-violet-300 flex-shrink-0">
+ <SparklesIcon className="h-4 w-4" />
+ </div>
+ <div className="flex-1 min-w-0">
+ <p className="text-xs font-semibold truncate">{tpl.name}</p>
+ <p className="text-[10px] text-muted-foreground truncate">{tpl.desc}</p>
+ </div>
+ <Button type="button" variant="outline" size="sm" className="text-xs h-7" onClick={() => setNewFolderTemplatePickerOpen(true)}>
+ Changer
+ </Button>
+ <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-rose-600" onClick={() => setNewFolderTemplateId(undefined)} title="Retirer">
+ <XIcon className="h-3.5 w-3.5" />
+ </Button>
+ </div>
+ ) : (
+ <button
+ type="button"
+ onClick={() => setNewFolderTemplatePickerOpen(true)}
+ className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-violet-500/30 bg-violet-500/[0.04] hover:bg-violet-500/[0.08] hover:border-violet-500/50 px-3 py-2.5 text-xs font-semibold text-violet-700 dark:text-violet-300 transition-colors"
+ >
+ <SparklesIcon className="h-3.5 w-3.5" /> Appliquer un template
+ </button>
+ );
+ })()}
+ </div>
+
  {/* Storage selector */}
  <div>
  <label className="text-xs font-medium text-muted-foreground mb-2 block">{t("speech_to_text.where_store")}</label>
@@ -2058,6 +2102,7 @@ export function SpeechToTextPage() {
  icon: newFolderEmoji,
  storage: newFolderStorage,
  mcpPath: newFolderStorage === "mcp" ? mcpPath.trim() || undefined : undefined,
+ templateId: newFolderTemplateId,
  } : f));
  toast.success(t("speech_to_text.folder_updated_toast", { name: trimmedName }));
  closeFolderModal();
@@ -2069,6 +2114,7 @@ export function SpeechToTextPage() {
  color: colors[folders.length % colors.length], icon: newFolderEmoji, count: 0,
  storage: newFolderStorage,
  mcpPath: newFolderStorage === "mcp" ? mcpPath.trim() || undefined : undefined,
+ templateId: newFolderTemplateId,
  };
  setFolders(prev => [...prev, newFolder]);
  setSelectedFolderId(newFolder.id);
@@ -3075,6 +3121,7 @@ export function SpeechToTextPage() {
  icon: newFolderEmoji,
  storage: newFolderStorage,
  mcpPath: newFolderStorage === "mcp" ? mcpPath.trim() || undefined : undefined,
+ templateId: newFolderTemplateId,
  } : f));
  toast.success(t("speech_to_text.folder_updated_toast", { name: trimmedName }));
  closeFolderModal();
@@ -3086,6 +3133,7 @@ export function SpeechToTextPage() {
  color: colors[folders.length % colors.length], icon: newFolderEmoji, count: 0,
  storage: newFolderStorage,
  mcpPath: newFolderStorage === "mcp" ? mcpPath.trim() || undefined : undefined,
+ templateId: newFolderTemplateId,
  };
  setFolders(prev => [...prev, newFolder]);
  toast.success(t("speech_to_text.folder_created_toast", { name: newFolder.name }));
@@ -3127,6 +3175,17 @@ export function SpeechToTextPage() {
  />
  );
  })()}
+
+ {/* Template picker scoped to the new-folder form. Operates on the in-flight
+ form state (newFolderTemplateId) rather than a persisted folder. */}
+ <FolderTemplatePickerDialog
+ open={newFolderTemplatePickerOpen}
+ onOpenChange={setNewFolderTemplatePickerOpen}
+ currentTemplateId={newFolderTemplateId}
+ folderName={newFolderName.trim() || "ce nouveau dossier"}
+ onApply={(templateId) => setNewFolderTemplateId(templateId)}
+ onClear={() => setNewFolderTemplateId(undefined)}
+ />
 
  {/* ══ ASSIGN MODAL ═══════════════════════════════════════════ */}
  <AnimatePresence>
