@@ -96,10 +96,11 @@ type NavItem = {
 
 export const navItems: NavGroup[] = [
   {
-    title: "Jaido Admin",
+    // ── Top-level dashboards + public site preview ─────────────────────────
+    title: "Pilotage",
     items: [
       {
-        title: "Admin Tableau de bord",
+        title: "Tableau de bord",
         href: "/dashboard/default",
         icon: HomeIcon,
         items: [
@@ -107,10 +108,10 @@ export const navItems: NavGroup[] = [
           { title: "Dashboard V2", href: "/dashboard/dashboard-v2" },
           { title: "Dashboard V3", href: "/dashboard/dashboard-v3" },
           { title: "Dashboard V4", href: "/dashboard/dashboard-v4" },
-        ]
+        ],
       },
       {
-        title: "Jaido Landing Page",
+        title: "Landing Page",
         href: "/dashboard/landing",
         icon: ComponentIcon,
         items: [
@@ -119,32 +120,56 @@ export const navItems: NavGroup[] = [
           { title: "Landing V3", href: "/dashboard/landing-v3", newTab: true },
           { title: "Landing V4", href: "/dashboard/landing-v4", newTab: true },
           { title: "Landing V5", href: "/dashboard/landing-v5", newTab: true },
-        ]
+        ],
       },
-      { title: "Admin Boîte à Idées", href: "/dashboard/admin-ideas", icon: LightbulbIcon },
-      { title: "Admin Communauté", href: "/dashboard/admin-community", icon: MessageSquareHeartIcon },
-      { title: "Codes Promo", href: "/dashboard/promo-codes", icon: TagIcon },
+    ],
+  },
+  {
+    // ── Account management — users, roles, support, community ──────────────
+    title: "Utilisateurs & Accès",
+    items: [
       { title: "Utilisateurs", href: "/dashboard/admin-users", icon: UsersIcon },
+      { title: "Rôles & Permissions", href: "/dashboard/admin-roles", icon: ShieldCheckIcon },
+      { title: "Communauté", href: "/dashboard/admin-community", icon: MessageSquareHeartIcon },
+      { title: "Support", href: "/dashboard/admin-support", icon: LifeBuoy },
+    ],
+  },
+  {
+    // ── Money side: plans, subs, billing, promos, credits ──────────────────
+    title: "Finance",
+    items: [
+      { title: "Plans", href: "/dashboard/admin-plans", icon: ComponentIcon },
+      { title: "Abonnements", href: "/dashboard/admin-subscriptions", icon: ZapIcon },
       { title: "Crédits", href: "/dashboard/admin-credits", icon: CreditCardIcon },
       { title: "Factures", href: "/dashboard/admin-invoices", icon: BadgeDollarSignIcon },
-      { title: "Plans", href: "/dashboard/admin-plans", icon: ComponentIcon },
-      { title: "Rôles & Permissions", href: "/dashboard/admin-roles", icon: ShieldCheckIcon },
-      { title: "Abonnements", href: "/dashboard/admin-subscriptions", icon: ZapIcon },
-      { title: "Automatisations", href: "/dashboard/admin-automations", icon: BrainCircuitIcon },
-      { title: "Fichiers & Stockage", href: "/dashboard/admin-storage", icon: HardDriveIcon },
+      { title: "Codes Promo", href: "/dashboard/promo-codes", icon: TagIcon },
+    ],
+  },
+  {
+    // ── AI plumbing — model providers, agents, automations ─────────────────
+    title: "Intelligence Artificielle",
+    items: [
       { title: "LLM Manager", href: "/dashboard/llm-manager", icon: BrainIcon },
       { title: "LLM Clients", href: "/dashboard/llm-clients", icon: SparklesIcon },
       { title: "IA Agent", href: "/dashboard/ia-agent", icon: BrainCircuitIcon },
-      { title: "Admin Formation", href: "/dashboard/admin-formation", icon: GraduationCapIcon },
-      { title: "Tutoriels Admin", href: "/dashboard/admin-tutorials", icon: BookOpenIcon },
+      { title: "Automatisations", href: "/dashboard/admin-automations", icon: BrainCircuitIcon },
+    ],
+  },
+  {
+    // ── Day-to-day tools and content surfaces ──────────────────────────────
+    title: "Contenu & Outils",
+    items: [
+      { title: "Boîte à Idées", href: "/dashboard/admin-ideas", icon: LightbulbIcon },
+      { title: "Formation", href: "/dashboard/admin-formation", icon: GraduationCapIcon },
+      { title: "Tutoriels", href: "/dashboard/admin-tutorials", icon: BookOpenIcon },
       { title: "Transcription audio", href: "/dashboard/speech-to-text", icon: MicIcon },
-      { title: "Kanban", href: "/dashboard/kanban", icon: KanbanSquareIcon },
       { title: "Chat IA", href: "/dashboard/ai-chat", icon: MessageSquareIcon },
       { title: "Email", href: "/dashboard/email", icon: MailIcon },
+      { title: "Kanban", href: "/dashboard/kanban", icon: KanbanSquareIcon },
       { title: "Gestionnaire de fichiers", href: "/dashboard/file-manager", icon: FolderArchiveIcon },
-      { title: "Admin Support", href: "/dashboard/admin-support", icon: LifeBuoy },
-    ]
-  }
+      { title: "Fichiers & Stockage", href: "/dashboard/admin-storage", icon: HardDriveIcon },
+    ],
+  },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -387,25 +412,32 @@ function SortableNavItem(props: SortableProps) {
 interface NavMainProps {
   /** Ordered nav item titles. If provided, only these items are shown in this order. */
   itemOrder?: string[];
+  /** Titles of nav items the active workspace wants hidden. */
+  hiddenItems?: string[];
   /** Called after drag-reorder with the new ordered titles. */
   onReorder?: (titles: string[]) => void;
 }
 
-function applyOrder(groups: NavGroup[], order?: string[]): NavGroup[] {
-  if (!order) return groups;
+function applyOrder(groups: NavGroup[], order?: string[], hidden?: string[]): NavGroup[] {
+  const hide = new Set(hidden ?? []);
   return groups.map((g) => {
-    const lookup = new Map(g.items.map((item) => [item.title, item]));
-    const ordered = order.map((t) => lookup.get(t)).filter(Boolean) as NavItem;
-    return { ...g, items: ordered.length > 0 ? ordered : g.items };
+    let items = g.items;
+    if (order && order.length > 0) {
+      const lookup = new Map(g.items.map((item) => [item.title, item]));
+      const ordered = order.map((t) => lookup.get(t)).filter(Boolean) as NavItem;
+      if (ordered.length > 0) items = ordered;
+    }
+    if (hide.size > 0) items = items.filter((it) => !hide.has(it.title));
+    return { ...g, items };
   });
 }
 
-export function NavMain({ itemOrder, onReorder }: NavMainProps = {}) {
+export function NavMain({ itemOrder, hiddenItems, onReorder }: NavMainProps = {}) {
   const rawPathname = usePathname();
   const pathname = rawPathname.replace(/^\/(fr|en)/, "") || "/";
   const { isMobile } = useSidebar();
   const { t } = useTranslation();
-  const [groups, setGroups] = useState<NavGroup[]>(() => applyOrder(navItems, itemOrder));
+  const [groups, setGroups] = useState<NavGroup[]>(() => applyOrder(navItems, itemOrder, hiddenItems));
   const [mounted, setMounted] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [showHint, setShowHint] = useState(false);
@@ -439,10 +471,10 @@ export function NavMain({ itemOrder, onReorder }: NavMainProps = {}) {
     return () => clearTimeout(timer);
   }, [showHint]);
 
-  // Re-apply when itemOrder changes (workspace / user switch)
+  // Re-apply when itemOrder or hiddenItems change (workspace / user switch)
   useEffect(() => {
-    setGroups(applyOrder(navItems, itemOrder));
-  }, [itemOrder]);
+    setGroups(applyOrder(navItems, itemOrder, hiddenItems));
+  }, [itemOrder, hiddenItems]);
 
   useEffect(() => setMounted(true), []);
 

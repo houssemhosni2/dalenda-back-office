@@ -227,35 +227,47 @@ function generateDarkPalette(colors: PaletteColors): PaletteColors {
   };
 }
 
-function buildCssVars(colors: PaletteColors): string {
+function buildCssVars(colors: PaletteColors, skipPrimary = false): string {
   const fg = colors.foreground;
+  // When a theme preset is active, skip --primary/--secondary so the preset
+  // wins and the workspace palette only repaints background/cards/sidebar.
+  const primaryBlock = skipPrimary
+    ? ""
+    : `
+    --primary: ${colors.primary};
+    --primary-foreground: #ffffff;
+    --secondary: ${colors.secondary};
+    --secondary-foreground: ${fg};
+    --ring: ${colors.primary};
+    --sidebar-primary: ${colors.primary};
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent-foreground: ${colors.primary};
+    --sidebar-ring: ${colors.primary};`;
   return `
     --background: ${colors.background};
     --foreground: ${fg};
     --card: ${colors.card};
     --card-foreground: ${fg};
     --popover: ${colors.card};
-    --popover-foreground: ${fg};
-    --primary: ${colors.primary};
-    --primary-foreground: #ffffff;
-    --secondary: ${colors.secondary};
-    --secondary-foreground: ${fg};
+    --popover-foreground: ${fg};${primaryBlock}
     --muted: ${adjustL(colors.background, Math.max(hexToHSL(colors.background)[2] - 8, 5))};
     --muted-foreground: ${adjustL(fg, Math.min(hexToHSL(fg)[2] + 25, 65))};
     --accent: ${adjustL(colors.background, Math.max(hexToHSL(colors.background)[2] - 5, 5))};
     --accent-foreground: ${fg};
     --border: ${adjustL(colors.background, Math.max(hexToHSL(colors.background)[2] - 12, 8))};
     --input: ${adjustL(colors.background, Math.max(hexToHSL(colors.background)[2] - 16, 8))};
-    --ring: ${colors.primary};
     --sidebar: ${colors.card};
-    --sidebar-foreground: ${fg};
-    --sidebar-primary: ${colors.primary};
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent-foreground: ${colors.primary};
-    --sidebar-ring: ${colors.primary};`;
+    --sidebar-foreground: ${fg};`;
 }
 
-export function applyCustomColors(colors: PaletteColors) {
+// Achref-style signature: when `skipPrimary` is true, the workspace palette
+// only paints fonds/cards (preset keeps the brand accent). `paletteValue` is
+// stored as a data-attribute so we can target it from CSS if needed later.
+export function applyCustomColors(
+  colors: PaletteColors,
+  skipPrimary = false,
+  paletteValue?: string,
+) {
   const dark = generateDarkPalette(colors);
 
   let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null;
@@ -264,12 +276,12 @@ export function applyCustomColors(colors: PaletteColors) {
     style.id = STYLE_ID;
     document.head.appendChild(style);
   }
-  document.body.setAttribute("data-workspace-theme", "");
+  document.body.setAttribute("data-workspace-theme", paletteValue ?? "");
 
   style.textContent = `
-    body[data-workspace-theme] {${buildCssVars(colors)}
+    body[data-workspace-theme] {${buildCssVars(colors, skipPrimary)}
     }
-    body[data-workspace-theme]:is(.dark *) {${buildCssVars(dark)}
+    body[data-workspace-theme]:is(.dark *) {${buildCssVars(dark, skipPrimary)}
     }`;
 }
 
@@ -336,6 +348,16 @@ export interface Workspace {
   experience?: number;
   /** Ordered nav item titles for the sidebar. undefined = default order. */
   sidebarItems?: string[];
+  /** Optional ids of nav items hidden in this workspace. */
+  sidebarHidden?: string[];
+  /** Workspace-scoped theme preset (overrides global in Chat-AI context). */
+  themePreset?: string;
+  /** Workspace-scoped theme scale ("none" | "sm" | "lg"). */
+  scale?: string;
+  /** Workspace-scoped theme radius ("default" | "sm" | "md" | "lg" | "xl"). */
+  radius?: string;
+  /** Workspace-scoped content layout ("full" | "centered"). */
+  contentLayout?: string;
 }
 
 interface WorkspaceCreatorProps {

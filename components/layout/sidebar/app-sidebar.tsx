@@ -1,12 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { useEffect, useState } from "react";
-import { ChevronsUpDown, WorkflowIcon, PencilIcon, Trash2Icon  } from "lucide-react";
-import { PlusIcon } from "@radix-ui/react-icons";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useIsTablet } from "@/hooks/use-mobile";
-import { DeleteConfirm } from "@/components/ui/delete-confirm";
 import {
   Sidebar,
   SidebarContent,
@@ -19,225 +16,160 @@ import {
 } from "@/components/ui/sidebar";
 import { NavMain } from "@/components/layout/sidebar/nav-main";
 import { NavUser } from "@/components/layout/sidebar/nav-user";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import Logo from "@/components/layout/logo";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from "@/components/ui/dropdown-menu";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { WorkspaceCreator, applyCustomColors, clearCustomColors, PALETTES, type Workspace } from "./workspace-creator";
+import { applyCustomColors, clearCustomColors, PALETTES } from "./workspace-creator";
 import { useThemeConfig } from "@/components/active-theme";
 import { useSupervision } from "@/components/layout/header/supervision-context";
+import { settingsService } from "@/lib/services/settings-service";
+import { THEMES } from "@/lib/themes";
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname();
   const { setOpen, setOpenMobile, isMobile } = useSidebar();
   const isTablet = useIsTablet();
-  const [wscOpen, setWscOpen] = useState(false);
 
   useEffect(() => {
     if (isMobile) setOpenMobile(false);
   }, [pathname]);
 
   useEffect(() => {
-      const down = (e: KeyboardEvent) => {
-        if (e.key === "N" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          setWscOpen((wscOpen) => !wscOpen);
-        }
-    };
-    document.addEventListener("keydown", down);
-    return () => document.removeEventListener("keydown", down);
-  }, []);
-
-  useEffect(() => {
     setOpen(!isTablet);
   }, [isTablet]);
 
-  const {
-    isSupervising,
-    viewedWorkspaces,
-    activeWorkspace,
-    setActiveWorkspace,
-    addWorkspace,
-    updateWorkspace,
-    deleteWorkspace,
-  } = useSupervision();
+  const { isSupervising, activeWorkspace, updateWorkspace } = useSupervision();
 
-  const { setTheme } = useThemeConfig();
+  const { theme, setTheme } = useThemeConfig();
 
-  // Apply theme whenever activeWorkspace changes (id, palette, or custom colors)
+  const isChatAi =
+    pathname.includes("/dashboard/ai-chat");
+
+  // Re-apply the workspace palette whenever the workspace OR the active preset
+  // changes. The flag drives whether the palette overrides --primary/--secondary
+  // (skip them when a preset is set, so the preset can paint buttons/accents).
   useEffect(() => {
+    if (!activeWorkspace) return;
     clearCustomColors();
-    if (activeWorkspace.palette === "custom" && activeWorkspace.customColors) {
-      applyCustomColors(activeWorkspace.customColors);
-      document.body.removeAttribute("data-theme-preset");
-    } else {
-      setTheme((prev) => ({ ...prev, preset: activeWorkspace.palette } as typeof prev));
+    const paletteColors = activeWorkspace.palette === "custom" && activeWorkspace.customColors
+      ? activeWorkspace.customColors
+      : PALETTES.find((p) => p.value === activeWorkspace.palette)?.colors;
+    if (paletteColors) {
+      applyCustomColors(paletteColors, theme.preset !== "default", activeWorkspace.palette);
     }
-  }, [activeWorkspace.id, activeWorkspace.palette, activeWorkspace.customColors, setTheme]);
+  }, [activeWorkspace, theme.preset]);
 
-  const switchWorkspace = (ws: Workspace) => {
-    setActiveWorkspace(ws);
-  };
-
-  const handleCreateWorkspace = (ws: Workspace) => {
-    addWorkspace(ws);
-    switchWorkspace(ws);
-  };
-
-  const handleEditWorkspace = (ws: Workspace) => {
-    updateWorkspace(ws);
-    if (activeWorkspace.id === ws.id) switchWorkspace(ws);
-  };
-
-  const handleDeleteWorkspace = (id: string) => {
-    deleteWorkspace(id);
-    const remaining = viewedWorkspaces.filter((w) => w.id !== id);
-    if (activeWorkspace.id === id && remaining.length > 0) {
-      switchWorkspace(remaining[0]);
+  // Drive the preset:
+  // - On Chat IA: the workspace's themePreset
+  // - Elsewhere: the user's saved preference from the API, fetched once.
+  //   Subsequent user picks (via PresetSelector) persist locally and to the API
+  //   without being clobbered by re-renders.
+  const apiLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!activeWorkspace) return;
+    if (isChatAi) {
+      apiLoadedRef.current = false;
+      setTheme({
+        preset: activeWorkspace.themePreset || "default",
+        scale: activeWorkspace.scale || "none",
+        radius: activeWorkspace.radius || "lg",
+        contentLayout: (activeWorkspace.contentLayout as "full" | "centered") || "full",
+      });
+      return;
     }
-  };
-
-  const [editingWorkspace, setEditingWorkspace] = useState<Workspace | null>(null);
-
-  const getWorkspaceColor = (ws: Workspace) => {
-    if (ws.palette === "custom" && ws.customColors) return ws.customColors.primary;
-    return PALETTES.find((p) => p.value === ws.palette)?.colors.primary ?? "#6366f1";
-  };
+    if (apiLoadedRef.current) return;
+    apiLoadedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      let presetValue = "default";
+      try {
+        const res = await settingsService.getAppearance();
+        const apiTheme = res.data?.theme;
+        if (apiTheme) {
+          presetValue =
+            THEMES.find((t) => t.name === apiTheme || t.value === apiTheme)?.value
+            || "default";
+        }
+      } catch (err) {
+        console.error("Failed to fetch appearance:", err);
+      }
+      if (cancelled) return;
+      setTheme({
+        preset: presetValue,
+        scale: activeWorkspace.scale || "none",
+        radius: activeWorkspace.radius || "lg",
+        contentLayout: (activeWorkspace.contentLayout as "full" | "centered") || "full",
+      });
+    })();
+    return () => { cancelled = true; };
+  }, [activeWorkspace, isChatAi, setTheme]);
 
 
   return (
-    <Sidebar collapsible="icon" {...props}>
+    <Sidebar
+      collapsible="icon"
+      variant="floating"
+      className="
+        [&_[data-sidebar=sidebar]]:bg-[#09090B]
+        [&_[data-sidebar=sidebar]]:text-white
+        [&_[data-sidebar=sidebar]]:rounded-[20px]
+        [&_[data-sidebar=sidebar]]:border-0
+        [&_[data-sidebar=sidebar]]:shadow-none
+        [&_[data-sidebar=sidebar]]:overflow-hidden
+        [&_[data-sidebar=sidebar]]:relative
+        data-[mobile=true]:bg-[#09090B]
+        data-[mobile=true]:text-white
+        data-[mobile=true]:border-0
+        data-[mobile=true]:shadow-none
+        [&_[data-sidebar=group-label]]:text-white/85
+        [&_[data-sidebar=group-label]]:text-[11px]
+        [&_[data-sidebar=group-label]]:font-bold
+        [&_[data-sidebar=group-label]]:uppercase
+        [&_[data-sidebar=group-label]]:tracking-wider
+        [&_[data-sidebar=menu-button]_.text-muted-foreground]:!text-white/80
+        [&_[data-sidebar=menu-button][data-size=lg]_.text-muted-foreground]:!text-white/80
+      "
+      {...props}
+    >
+
+      {/* Decorative glow — anchored to the bottom of the sidebar (Figma Frame 58) */}
+      {/* Scales with header's theme scale: base = sm, [body:not([data-theme-scale])] = md (default), [body[data-theme-scale=lg]] = lg */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -bottom-16 z-0 h-[500px] overflow-hidden rounded-b-[20px] [body:not([data-theme-scale])_&]:-bottom-20 [body:not([data-theme-scale])_&]:h-[600px] [body[data-theme-scale=lg]_&]:-bottom-24 [body[data-theme-scale=lg]_&]:h-[700px] group-data-[collapsible=icon]:hidden"
+      >
+        {/* Ellipse 30 — violet core */}
+        <div className="absolute bottom-[-62px] left-1/2 h-[700px] w-[35px] -translate-x-1/2 translate-y-1/2 rounded-full bg-[var(--primary)] blur-[40px] mix-blend-plus-lighter [body:not([data-theme-scale])_&]:h-[820px] [body:not([data-theme-scale])_&]:w-[42px] [body:not([data-theme-scale])_&]:blur-[48px] [body[data-theme-scale=lg]_&]:h-[950px] [body[data-theme-scale=lg]_&]:w-[50px] [body[data-theme-scale=lg]_&]:blur-[56px]" />
+        {/* Ellipse 34 — lavender halo */}
+        <div className="absolute bottom-[-67px] left-1/2 h-[400px] w-[100px] -translate-x-1/2 translate-y-1/2 rounded-full bg-[color-mix(in_oklch,var(--primary),white_25%)] opacity-[0.48] blur-[30px] mix-blend-plus-lighter [body:not([data-theme-scale])_&]:h-[460px] [body:not([data-theme-scale])_&]:w-[120px] [body:not([data-theme-scale])_&]:blur-[36px] [body[data-theme-scale=lg]_&]:h-[520px] [body[data-theme-scale=lg]_&]:w-[140px] [body[data-theme-scale=lg]_&]:blur-[42px]" />
+        {/* Ellipse 33 — white highlight */}
+        <div className="absolute bottom-[-32px] left-1/2 h-[248px] w-[300px] -translate-x-1/2 translate-y-3/5 rounded-full bg-white opacity-60 blur-[12px] mix-blend-plus-lighter [body:not([data-theme-scale])_&]:h-[290px] [body:not([data-theme-scale])_&]:w-[340px] [body:not([data-theme-scale])_&]:blur-[16px] [body[data-theme-scale=lg]_&]:h-[330px] [body[data-theme-scale=lg]_&]:w-[380px] [body[data-theme-scale=lg]_&]:blur-[20px]" />
+        {/* Ellipse 31 — deep violet horizontal bar */}
+        <div className="absolute bottom-[-30px] left-[-163px] h-[100px] w-[300px] translate-x-1/2 translate-y-3/5 rounded-full bg-[#8F19FF] blur-[50px] mix-blend-plus-lighter [body:not([data-theme-scale])_&]:h-[120px] [body:not([data-theme-scale])_&]:w-[340px] [body:not([data-theme-scale])_&]:blur-[60px] [body[data-theme-scale=lg]_&]:h-[140px] [body[data-theme-scale=lg]_&]:w-[380px] [body[data-theme-scale=lg]_&]:blur-[70px]" />
+        {/* Ellipse 32 — white horizontal highlight */}
+        <div className="absolute bottom-[-14px] left-[-135px] h-[26px] w-[300px] rounded-full bg-white opacity-[0.54] blur-[24px] mix-blend-plus-lighter [body:not([data-theme-scale])_&]:h-[30px] [body:not([data-theme-scale])_&]:w-[340px] [body:not([data-theme-scale])_&]:blur-[30px] [body[data-theme-scale=lg]_&]:h-[36px] [body[data-theme-scale=lg]_&]:w-[380px] [body[data-theme-scale=lg]_&]:blur-[36px]" />
+      </div>
+
+
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton className="hover:text-foreground h-10 group-data-[collapsible=icon]:px-0! hover:bg-[var(--primary)]/5">
-                  <Logo />
-                  <span className="text-foreground font-semibold"> {activeWorkspace.name} </span>
-                  <ChevronsUpDown className="ml-auto group-data-[collapsible=icon]:hidden" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className="mt-4 w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
-                side={isMobile ? "bottom" : "right"}
-                align="end"
-                sideOffset={4}>
-                <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                {viewedWorkspaces.map((item: Workspace) => (
-                  <DropdownMenuItem
-                    key={item.id}
-                    className="group/ws flex items-center gap-3 pr-2"
-                    onClick={() => switchWorkspace(item)}
-                  >
-                    <div
-                      className="flex size-8 items-center justify-center rounded-md border"
-                      style={{ borderColor: getWorkspaceColor(item) }}
-                    >
-                      <WorkflowIcon className="size-4" style={{ color: getWorkspaceColor(item) }} />
-                    </div>
-                    <div className="flex flex-1 flex-col">
-                      <span className="text-sm font-medium">{item.name}</span>
-                      {activeWorkspace.id === item.id ? (
-                        <span className="text-xs text-green-600">Active</span>
-                      ) : (
-                        <span className="text-muted-foreground text-xs">Inactive</span>
-                      )}
-                    </div>
-                    {!isSupervising && (
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/ws:opacity-100">
-                        <button
-                          type="button"
-                          className="rounded-md p-1 hover:bg-muted"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingWorkspace(item);
-                          }}
-                        >
-                          <PencilIcon className="size-4 text-muted-foreground" />
-                        </button>
-                        {viewedWorkspaces.length > 1 && (
-                          <DeleteConfirm onConfirm={() => handleDeleteWorkspace(item.id)}>
-                            <button
-                              type="button"
-                              className="rounded-md p-1 hover:bg-muted"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <Trash2Icon className="size-4 text-muted-foreground" />
-                            </button>
-                          </DeleteConfirm>
-                        )}
-                      </div>
-                    )}
-                  </DropdownMenuItem>
-                ))}
-                {!isSupervising && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <Button className="w-full" onClick={() => setWscOpen(true)}>
-                      <PlusIcon />
-                      New Workspace
-                    </Button>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SidebarMenuButton className="h-10 group-data-[collapsible=icon]:px-0! text-white hover:text-white hover:bg-primary/20 active:bg-primary/30 transition-colors duration-200">
+              <Logo />
+            </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <ScrollArea className="h-full">
-          <NavMain
-            itemOrder={activeWorkspace.sidebarItems}
-            onReorder={!isSupervising ? (titles) => {
-              updateWorkspace({ ...activeWorkspace, sidebarItems: titles });
-            } : undefined}
-          />
-        </ScrollArea>
+        <NavMain
+          itemOrder={activeWorkspace?.sidebarItems}
+          hiddenItems={activeWorkspace?.sidebarHidden}
+          onReorder={!isSupervising && activeWorkspace ? (ids) => {
+            updateWorkspace({ ...activeWorkspace, sidebarItems: ids });
+          } : undefined}
+        />
       </SidebarContent>
       <SidebarFooter>
-        {/* <Card className="gap-4 overflow-hidden py-4 group-data-[collapsible=icon]:hidden">
-          <CardHeader className="px-3">
-            <CardTitle>Download</CardTitle>
-            <CardDescription>
-              Unlock lifetime access to all dashboards, templates and components.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="px-3">
-            <Button className="w-full" asChild>
-              <Link href="https://shadcnuikit.com/pricing" target="_blank">
-                Get Shadcn UI Kit
-              </Link>
-            </Button>
-          </CardContent>
-        </Card> */}
         <NavUser />
       </SidebarFooter>
-
-
-      {/* Create mode */}
-      <WorkspaceCreator
-        open={wscOpen}
-        onOpenChange={setWscOpen}
-        onCreate={handleCreateWorkspace}
-      />
-
-      {/* Edit mode */}
-      <WorkspaceCreator
-        open={!!editingWorkspace}
-        onOpenChange={(open) => { if (!open) setEditingWorkspace(null); }}
-        onCreate={handleEditWorkspace}
-        editWorkspace={editingWorkspace ?? undefined}
-      />
       </Sidebar>
   );
 }

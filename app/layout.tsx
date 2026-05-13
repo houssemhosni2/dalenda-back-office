@@ -21,12 +21,12 @@ import { AuthReduxBridge } from "@/components/providers/auth-redux-bridge"
 
 export const metadata: Metadata = {
   title: {
-    default: "Jaido",
-    template: "%s | Jaido",
+    default: "Dalenda",
+    template: "%s | Dalenda",
   },
-  description: "Jaido — votre plateforme de gestion intelligente.",
+  description: "Dalenda — votre plateforme de gestion intelligente.",
   icons: {
-    icon: "/logo.png",
+    icon: "/logo5.svg",
   },
 };
 
