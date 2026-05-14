@@ -27,13 +27,44 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  allIdeas,
   statusConfig,
   categoryConfig,
   targetConfig,
   type AdminIdea,
   type IdeaStatus,
 } from "./ideas-shared-data";
+import { useAdminIdeasList } from "@/hooks/use-admin-ideas";
+import { adaptIdea, type AdaptedIdea } from "./adapt-idea";
+
+// Project an AdaptedIdea (the live-API view-model) onto the legacy AdminIdea
+// shape that this calendar view was written against. Only the fields the
+// calendar actually reads are filled; the rest stay safe defaults.
+function toAdminIdea(a: AdaptedIdea): AdminIdea {
+  return {
+    id: a.id,
+    title: a.title,
+    summary: a.summary,
+    author: a.author,
+    authorEmail: a.authorEmail ?? "",
+    authorInitials: a.authorInitials,
+    category: a.category,
+    tags: a.tags,
+    status: a.status,
+    votes: a.votes,
+    comments: a.comments,
+    views: a.views,
+    createdAt: a.createdAt,
+    updatedAt: a.updatedAt ?? a.createdAt,
+    adminResponse: a.adminResponse ?? null,
+    assignedTo: a.assignedTo ?? null,
+    featured: a.featured,
+    flagged: a.flagged,
+    target: a.target,
+    countries: a.countries,
+    content: a.content,
+    categories: a.categories,
+  };
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -75,7 +106,15 @@ function getHeatColor(count: number): string {
 
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function IdeasAgenda({ onViewIdea, ideas: externalIdeas }: { onViewIdea: (id: string) => void; ideas?: AdminIdea[] }) {
+export function IdeasAgenda({ onViewIdea }: { onViewIdea: (id: string) => void }) {
+  // Fetch live ideas directly — no more prop drilling from a mock-seeded
+  // parent. The hook caches in-component, so re-mounts during tab switches
+  // are cheap.
+  const list = useAdminIdeasList({ sort_by: "most_recent", page: 1, size: 100 });
+  const sourceIdeas: AdminIdea[] = useMemo(
+    () => (list.data?.items ?? []).map(adaptIdea).map(toAdminIdea),
+    [list.data],
+  );
   const [currentMonth, setCurrentMonth] = useState(new Date().getMonth());
   const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
   const [selectedDay, setSelectedDay] = useState<number | null>(new Date().getDate());
@@ -86,7 +125,6 @@ export function IdeasAgenda({ onViewIdea, ideas: externalIdeas }: { onViewIdea: 
     const now = new Date(); const day = now.getDay(); return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (day === 0 ? 6 : day - 1));
   });
 
-  const sourceIdeas = externalIdeas || allIdeas;
   const ideasWithDates = useMemo(() => getIdeasWithDates(sourceIdeas), [sourceIdeas]);
   const daysInMonth = getDaysInMonth(currentYear, currentMonth);
   const firstDay = getFirstDayOfMonth(currentYear, currentMonth);

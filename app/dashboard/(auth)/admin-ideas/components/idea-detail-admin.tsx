@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   ArrowLeft,
   Send,
-  Paperclip,
   Heart,
   MessageSquare,
   Eye,
@@ -20,80 +19,191 @@ import {
   Trash2,
   Shield,
   Sparkles,
-  ChevronRight
+  ChevronRight,
+  Loader2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/components/ui/select";
 import { toast } from "sonner";
-import { allIdeas, statusConfig, statusFlow, categoryConfig, type IdeaStatus } from "./ideas-shared-data";
+import {
+  statusConfig,
+  statusFlow,
+  categoryConfig,
+  type IdeaStatus,
+} from "./ideas-shared-data";
+import { CommentsSection } from "./comments-section";
+import { IdeaMediaCard } from "./idea-media-card";
+import { ReportIdeaDialog } from "./report-idea-dialog";
+import { adminIdeasService } from "@/lib/services/admin-ideas-service";
+import { adaptIdea, type AdaptedIdea } from "./adapt-idea";
 
-const mockComments = [
-  { id: 1, author: "Sofia Martin", initials: "SM", content: "J'adore cette idée ! Ça changerait vraiment notre façon de travailler.", date: "Il y a 2h", isAdmin: false },
-  { id: 2, author: "Karim D.", initials: "KD", content: "Est-ce que ça pourrait aussi fonctionner avec les tâches récurrentes ?", date: "Il y a 5h", isAdmin: false },
-  { id: 3, author: "Admin", initials: "AD", content: "Merci pour vos retours ! Nous étudions activement cette proposition.", date: "Il y a 1h", isAdmin: true }
-];
+// Status mapping for PUT /ideas/{id} (English) — same as the wizard uses.
+// The dedicated /admin/ideas/{id}/status endpoint is tolerant of French
+// values, but we use updateIdea here for consistency.
+const STATUS_TO_API: Record<IdeaStatus, string> = {
+  nouvelle: "new",
+  en_cours: "in_progress",
+  planifiee: "planned",
+  realisee: "done",
+  rejetee: "rejected",
+};
 
 export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: () => void }) {
-  const idea = allIdeas.find(i => i.id === ideaId) || allIdeas[0];
+  const [idea, setIdea] = useState<AdaptedIdea | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  // Local editable state — kept in sync with `idea` on every fetch so the
+  // admin can change a value, save it, and the refetch then re-syncs.
+  const [adminNote, setAdminNote] = useState("");
+  const [assignedTo, setAssignedTo] = useState("");
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+
+  // Convert the raw DTO into our flat view-model. Memoized via useCallback
+  // because we also call it on every successful mutation refetch.
+  const refetch = useCallback(async () => {
+    setStatus("loading");
+    setError(null);
+    try {
+      const dto = await adminIdeasService.getIdea(ideaId);
+      const adapted = adaptIdea(dto);
+      setIdea(adapted);
+      setAdminNote(adapted.adminNote ?? "");
+      setAssignedTo(adapted.assignedTo ?? "");
+      // `ai_summary` is only on IdeaDTO, not on the listing shape, so we
+      // read it directly from the raw response rather than AdaptedIdea.
+      setAiSummary(dto.ai_summary ?? null);
+      setStatus("success");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setStatus("error");
+    }
+  }, [ideaId]);
+
+  useEffect(() => {
+    refetch();
+  }, [refetch]);
+
+  // ── Handlers — all wired to real endpoints, with per-action pending state ─
+  const handleStatusChange = async (newStatus: IdeaStatus) => {
+    if (!idea) return;
+    setPendingAction(`status:${newStatus}`);
+    try {
+      await adminIdeasService.updateIdea(idea.id, { status: STATUS_TO_API[newStatus] });
+      toast.success(`Statut → ${statusConfig[newStatus].label}`);
+      await refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec du changement de statut");
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleSaveNote = async () => {
+    if (!idea) return;
+    setPendingAction("note");
+    try {
+      await adminIdeasService.addAdminNote(idea.id, adminNote.trim());
+      toast.success("Note admin enregistrée");
+      await refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec de l'enregistrement");
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleSaveAssign = async () => {
+    if (!idea) return;
+    setPendingAction("assign");
+    try {
+      await adminIdeasService.assignIdea(idea.id, assignedTo.trim() || null);
+      toast.success(assignedTo.trim() ? "Idée assignée" : "Assignation retirée");
+      await refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec de l'assignation");
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleToggleFeatured = async () => {
+    if (!idea) return;
+    setPendingAction("feature");
+    try {
+      await adminIdeasService.toggleFeatured(idea.id, !idea.featured);
+      toast.success(idea.featured ? "Retirée de la une" : "Mise en avant");
+      await refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec de la mise à jour");
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleSummarize = async () => {
+    if (!idea) return;
+    setPendingAction("summarize");
+    try {
+      const updated = await adminIdeasService.summarizeIdea(idea.id);
+      setAiSummary(updated.ai_summary ?? null);
+      toast.success("Résumé IA généré");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec de la génération");
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!idea) return;
+    if (!window.confirm(`Mettre l'idée "${idea.ideaCode ?? idea.title}" à la corbeille ?`)) return;
+    setPendingAction("delete");
+    try {
+      await adminIdeasService.deleteIdea(idea.id);
+      toast.success("Idée déplacée vers la corbeille");
+      onBack();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec de la suppression");
+      setPendingAction(null);
+    }
+  };
+
+  // ── Loading / error / not-found views ──────────────────────────────────
+  if (status === "loading" && !idea) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-muted-foreground">
+        <Loader2 className="h-6 w-6 animate-spin mb-2" />
+        <p className="text-sm">Chargement de l&apos;idée…</p>
+      </div>
+    );
+  }
+
+  if (status === "error" && !idea) {
+    return (
+      <div className="space-y-3">
+        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5">
+          <ArrowLeft className="h-4 w-4" /> Retour
+        </Button>
+        <div className="rounded-md border border-amber-500/30 bg-amber-50/60 dark:bg-amber-950/20 p-3 text-sm text-amber-700 dark:text-amber-400">
+          Idée introuvable côté API · {error}
+        </div>
+      </div>
+    );
+  }
+
+  if (!idea) return null;
+
   const cat = categoryConfig[idea.category];
-
-  const [currentStatus, setCurrentStatus] = useState<IdeaStatus>(idea.status);
-  const [adminResponse, setAdminResponse] = useState(idea.adminResponse || "");
-  const [isFeatured, setIsFeatured] = useState(idea.featured);
-  const [isFlagged, setIsFlagged] = useState(idea.flagged);
-  const [comments, setComments] = useState(mockComments);
-  const [newComment, setNewComment] = useState("");
-  const [assignedTo, setAssignedTo] = useState(idea.assignedTo || "");
-
-  const status = statusConfig[currentStatus];
-  const currentFlowIndex = statusFlow.indexOf(currentStatus);
-
-  const handleStatusChange = (newStatus: IdeaStatus) => {
-    setCurrentStatus(newStatus);
-    toast.success(`Statut → ${statusConfig[newStatus].label}`);
-  };
-
-  const handleNextStatus = () => {
-    if (status.next) {
-      handleStatusChange(status.next);
-    }
-  };
-
-  const handleSaveResponse = () => {
-    if (!adminResponse.trim()) return;
-    toast.success("Réponse officielle enregistrée");
-  };
-
-  const handleAddComment = () => {
-    if (!newComment.trim()) return;
-    setComments(prev => [...prev, {
-      id: prev.length + 1,
-      author: "Admin",
-      initials: "AD",
-      content: newComment,
-      date: "À l'instant",
-      isAdmin: true
-    }]);
-    setNewComment("");
-    toast.success("Commentaire ajouté");
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleAddComment();
-    }
-  };
+  const st = statusConfig[idea.status];
+  const currentFlowIndex = statusFlow.indexOf(idea.status);
+  void currentFlowIndex;
 
   return (
     <div className="space-y-4">
@@ -104,15 +214,15 @@ export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: ()
         </Button>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <span className="text-xs font-mono text-muted-foreground">{idea.id}</span>
-            {isFeatured && <Star className="h-4 w-4 text-amber-400 fill-amber-400" />}
-            {isFlagged && <Badge variant="outline" className="text-[9px] bg-red-500/10 text-red-500 border-red-500/20 gap-1"><Flag className="h-3 w-3" />Signalé</Badge>}
+            <span className="text-xs font-mono text-muted-foreground">{idea.ideaCode ?? idea.id.slice(0, 8)}</span>
+            {idea.featured && <Star className="h-4 w-4 text-amber-400 fill-amber-400" />}
+            {idea.flagged && <Badge variant="outline" className="text-[9px] bg-red-500/10 text-red-500 border-red-500/20 gap-1"><Flag className="h-3 w-3" />Signalé</Badge>}
             <Badge variant="outline" className={`text-[9px] ${cat.bg} ${cat.color}`}>{cat.label}</Badge>
           </div>
           <h2 className="text-xl font-bold">{idea.title}</h2>
           <p className="text-sm text-muted-foreground mt-1">{idea.summary}</p>
           <div className="flex items-center gap-3 mt-2 flex-wrap">
-            {idea.tags.map(tag => (
+            {idea.tags.map((tag) => (
               <Badge key={tag} variant="outline" className="text-[10px]">{tag}</Badge>
             ))}
           </div>
@@ -128,7 +238,7 @@ export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: ()
         </div>
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-blue-500" />
-          <span className="text-sm font-bold">{comments.length}</span>
+          <span className="text-sm font-bold">{idea.comments}</span>
           <span className="text-xs text-muted-foreground">commentaires</span>
         </div>
         <div className="flex items-center gap-2">
@@ -139,14 +249,18 @@ export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: ()
         <div className="ml-auto flex items-center gap-2">
           <Avatar className="h-6 w-6"><AvatarFallback className="text-[9px] bg-primary/10 text-primary">{idea.authorInitials}</AvatarFallback></Avatar>
           <span className="text-sm">{idea.author}</span>
-          <span className="text-xs text-muted-foreground">• {idea.createdAt}</span>
+          {idea.createdAt && <span className="text-xs text-muted-foreground">• {new Date(idea.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}</span>}
         </div>
       </motion.div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left: Status workflow + Admin Response + Comments */}
+        {/* Left: Media + Status workflow + Admin Note + Comments */}
         <div className="lg:col-span-8 space-y-4">
-          {/* Status workflow visual */}
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}>
+            <IdeaMediaCard ideaId={ideaId} />
+          </motion.div>
+
+          {/* Status workflow */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
             <Card>
               <CardHeader className="pb-3">
@@ -156,14 +270,15 @@ export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: ()
                 <div className="flex items-center gap-1">
                   {statusFlow.map((s, i) => {
                     const cfg = statusConfig[s];
-                    const isActive = s === currentStatus;
-                    const isPast = statusFlow.indexOf(currentStatus) > i;
-                    const isRejected = currentStatus === "rejetee";
+                    const isActive = s === idea.status;
+                    const isPast = statusFlow.indexOf(idea.status) > i;
+                    const isPending = pendingAction === `status:${s}`;
                     return (
                       <div key={s} className="flex items-center flex-1">
                         <button
                           onClick={() => handleStatusChange(s)}
-                          className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg border-2 px-3 py-2.5 text-xs font-medium transition-all ${
+                          disabled={pendingAction !== null}
+                          className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg border-2 px-3 py-2.5 text-xs font-medium transition-all disabled:opacity-50 ${
                             isActive
                               ? `${cfg.bg} ${cfg.color} border-current shadow-sm`
                               : isPast
@@ -171,33 +286,38 @@ export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: ()
                               : "border-muted text-muted-foreground hover:border-muted-foreground/30"
                           }`}
                         >
-                          {isPast && !isActive ? <CheckCircle2 className="h-3.5 w-3.5" /> : <div className={`h-2.5 w-2.5 rounded-full ${isActive ? cfg.dot : "bg-muted-foreground/30"}`} />}
+                          {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : isPast && !isActive ? <CheckCircle2 className="h-3.5 w-3.5" /> : <div className={`h-2.5 w-2.5 rounded-full ${isActive ? cfg.dot : "bg-muted-foreground/30"}`} />}
                           {cfg.label}
                         </button>
                         {i < statusFlow.length - 1 && <ChevronRight className="h-4 w-4 text-muted-foreground/40 shrink-0 mx-0.5" />}
                       </div>
                     );
                   })}
-                  {/* Reject button */}
                   <div className="flex items-center">
                     <div className="w-px h-6 bg-muted mx-2" />
                     <button
                       onClick={() => handleStatusChange("rejetee")}
-                      className={`flex items-center gap-1.5 rounded-lg border-2 px-3 py-2.5 text-xs font-medium transition-all ${
-                        currentStatus === "rejetee"
+                      disabled={pendingAction !== null}
+                      className={`flex items-center gap-1.5 rounded-lg border-2 px-3 py-2.5 text-xs font-medium transition-all disabled:opacity-50 ${
+                        idea.status === "rejetee"
                           ? "bg-red-50 text-red-600 border-red-200 shadow-sm dark:bg-red-900/20 dark:border-red-800"
                           : "border-muted text-muted-foreground hover:border-red-300 hover:text-red-500"
                       }`}
                     >
-                      <XCircle className="h-3.5 w-3.5" />
+                      {pendingAction === "status:rejetee" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
                       Rejetée
                     </button>
                   </div>
                 </div>
-                {status.next && currentStatus !== "rejetee" && (
+                {st.next && idea.status !== "rejetee" && (
                   <div className="mt-3 flex justify-end">
-                    <Button size="sm" className="gap-1.5" onClick={handleNextStatus}>
-                      Passer à : {statusConfig[status.next].label}
+                    <Button
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => st.next && handleStatusChange(st.next)}
+                      disabled={pendingAction !== null}
+                    >
+                      Passer à : {statusConfig[st.next].label}
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -206,89 +326,45 @@ export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: ()
             </Card>
           </motion.div>
 
-          {/* Admin Official Response */}
+          {/* Admin Note (internal) */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
             <Card className="border-primary/20">
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-sm font-medium">
                   <Shield className="h-4 w-4 text-primary" />
-                  Réponse officielle de l&apos;admin
+                  Note admin <span className="font-normal text-muted-foreground/60 text-xs">(interne)</span>
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <Textarea
-                  value={adminResponse}
-                  onChange={(e) => setAdminResponse(e.target.value)}
-                  placeholder="Écrire la réponse officielle visible par l'auteur et la communauté..."
+                  value={adminNote}
+                  onChange={(e) => setAdminNote(e.target.value)}
+                  placeholder="Notes internes admin, contexte de décision, points d'attention…"
                   className="min-h-[100px] mb-3"
+                  disabled={pendingAction !== null}
                 />
                 <div className="flex items-center justify-between">
-                  <p className="text-[10px] text-muted-foreground">Cette réponse sera visible publiquement sur l&apos;idée.</p>
-                  <Button size="sm" className="gap-1.5" onClick={handleSaveResponse} disabled={!adminResponse.trim()}>
-                    <Send className="h-3.5 w-3.5" />
-                    Publier la réponse
+                  <p className="text-[10px] text-muted-foreground">Cette note reste interne — non visible par l&apos;auteur.</p>
+                  <Button
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={handleSaveNote}
+                    disabled={pendingAction !== null || adminNote.trim() === (idea.adminNote ?? "").trim()}
+                  >
+                    {pendingAction === "note" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                    Enregistrer
                   </Button>
                 </div>
               </CardContent>
             </Card>
           </motion.div>
 
-          {/* Comments */}
+          {/* Comments — wired to /ideas/{id}/comments endpoints */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-sm font-medium">
-                  <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                  Commentaires ({comments.length})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {comments.map((comment, index) => (
-                  <motion.div
-                    key={comment.id}
-                    initial={{ opacity: 0, y: 5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.03 * index }}
-                    className={`flex gap-3 ${comment.isAdmin ? "bg-primary/5 rounded-lg p-3 border border-primary/10" : ""}`}
-                  >
-                    <Avatar className="h-7 w-7 shrink-0">
-                      <AvatarFallback className={`text-[10px] ${comment.isAdmin ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
-                        {comment.initials}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-0.5">
-                        <span className="text-xs font-medium">{comment.author}</span>
-                        {comment.isAdmin && <Badge variant="outline" className="text-[8px] px-1 py-0 bg-primary/10 text-primary border-primary/20">Admin</Badge>}
-                        <span className="text-[10px] text-muted-foreground">{comment.date}</span>
-                      </div>
-                      <p className="text-sm text-muted-foreground">{comment.content}</p>
-                    </div>
-                    {!comment.isAdmin && (
-                      <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" title="Supprimer">
-                        <Trash2 className="h-3 w-3 text-muted-foreground" />
-                      </Button>
-                    )}
-                  </motion.div>
-                ))}
-
-                {/* Add comment */}
-                <div className="flex gap-2 pt-2 border-t">
-                  <Textarea
-                    value={newComment}
-                    onChange={(e) => setNewComment(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder="Ajouter un commentaire admin..."
-                    className="min-h-[60px] resize-none"
-                  />
-                </div>
-                <div className="flex justify-end">
-                  <Button size="sm" className="gap-1.5" onClick={handleAddComment} disabled={!newComment.trim()}>
-                    <Send className="h-3.5 w-3.5" /> Commenter
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+            <CommentsSection
+              ideaId={ideaId}
+              adminAuthorIds={idea.assignedTo ? [idea.assignedTo] : []}
+            />
           </motion.div>
         </div>
 
@@ -310,75 +386,89 @@ export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: ()
                   <span className="text-xs text-muted-foreground flex items-center gap-1"><Tag className="h-3 w-3" />Catégorie</span>
                   <Badge variant="outline" className={`text-[10px] ${cat.bg} ${cat.color}`}>{cat.label}</Badge>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />Créé le</span>
-                  <span className="text-xs">{idea.createdAt}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />Mis à jour</span>
-                  <span className="text-xs">{idea.updatedAt}</span>
-                </div>
+                {idea.createdAt && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />Créé le</span>
+                    <span className="text-xs">{new Date(idea.createdAt).toLocaleDateString("fr-FR")}</span>
+                  </div>
+                )}
+                {idea.updatedAt && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground flex items-center gap-1"><Clock className="h-3 w-3" />Mis à jour</span>
+                    <span className="text-xs">{new Date(idea.updatedAt).toLocaleDateString("fr-FR")}</span>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </motion.div>
 
-          {/* Actions */}
+          {/* Actions admin */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
             <Card>
               <CardHeader className="pb-3"><CardTitle className="text-sm font-medium">Actions admin</CardTitle></CardHeader>
               <CardContent className="space-y-3">
                 <div>
-                  <label className="text-xs text-muted-foreground mb-1.5 block">Assigner à une équipe</label>
-                  <Select value={assignedTo || "unassigned"} onValueChange={setAssignedTo}>
-                    <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Choisir..." /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="unassigned">Non assigné</SelectItem>
-                      <SelectItem value="Équipe IA">Équipe IA</SelectItem>
-                      <SelectItem value="Équipe Frontend">Équipe Frontend</SelectItem>
-                      <SelectItem value="Équipe Produit">Équipe Produit</SelectItem>
-                      <SelectItem value="Équipe API">Équipe API</SelectItem>
-                      <SelectItem value="Équipe Sécurité">Équipe Sécurité</SelectItem>
-                      <SelectItem value="Équipe Marketplace">Équipe Marketplace</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <label className="text-xs text-muted-foreground mb-1.5 block">Assigner à (UUID utilisateur)</label>
+                  <div className="flex gap-1.5">
+                    <Input
+                      value={assignedTo}
+                      onChange={(e) => setAssignedTo(e.target.value)}
+                      placeholder="Colle un UUID…"
+                      className="h-8 text-xs font-mono"
+                      disabled={pendingAction !== null}
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleSaveAssign}
+                      disabled={pendingAction !== null || assignedTo.trim() === (idea.assignedTo ?? "").trim()}
+                    >
+                      {pendingAction === "assign" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "OK"}
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground mt-1">Laisse vide pour retirer.</p>
                 </div>
 
                 <div className="pt-2 space-y-2">
                   <Button
                     variant="outline"
                     size="sm"
-                    className={`w-full gap-1.5 ${isFeatured ? "text-amber-500" : ""}`}
-                    onClick={() => { setIsFeatured(!isFeatured); toast.success(isFeatured ? "Retiré de la une" : "Mis en avant"); }}
+                    className={`w-full gap-1.5 ${idea.featured ? "text-amber-500" : ""}`}
+                    onClick={handleToggleFeatured}
+                    disabled={pendingAction !== null}
                   >
-                    <Star className={`h-3.5 w-3.5 ${isFeatured ? "fill-amber-400 text-amber-400" : ""}`} />
-                    {isFeatured ? "Retirer de la une" : "Mettre en avant"}
+                    {pendingAction === "feature" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Star className={`h-3.5 w-3.5 ${idea.featured ? "fill-amber-400 text-amber-400" : ""}`} />}
+                    {idea.featured ? "Retirer de la une" : "Mettre en avant"}
                   </Button>
 
                   <Button
                     variant="outline"
                     size="sm"
-                    className={`w-full gap-1.5 ${isFlagged ? "text-red-500" : ""}`}
-                    onClick={() => { setIsFlagged(!isFlagged); toast.success(isFlagged ? "Signalement retiré" : "Idée signalée"); }}
+                    className="w-full gap-1.5"
+                    onClick={() => setReportOpen(true)}
+                    disabled={pendingAction !== null}
                   >
-                    <Flag className={`h-3.5 w-3.5 ${isFlagged ? "text-red-500" : ""}`} />
-                    {isFlagged ? "Retirer le signalement" : "Signaler"}
+                    <Flag className="h-3.5 w-3.5 text-amber-500" />
+                    Signaler
                   </Button>
 
                   <Button
                     variant="outline"
                     size="sm"
                     className="w-full gap-1.5 text-destructive"
-                    onClick={() => { toast.success("Idée supprimée"); onBack(); }}
+                    onClick={handleDelete}
+                    disabled={pendingAction !== null}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Supprimer l&apos;idée
+                    {pendingAction === "delete" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    Mettre à la corbeille
                   </Button>
                 </div>
               </CardContent>
             </Card>
           </motion.div>
 
-          {/* AI Insight */}
+          {/* Analyse IA — wired to POST /ideas/{id}/summarize. The summary
+              persists server-side so it survives reloads. */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
             <Card className="border-violet-500/20 bg-violet-500/5">
               <CardHeader className="pb-2">
@@ -388,31 +478,35 @@ export function IdeaDetailAdmin({ ideaId, onBack }: { ideaId: string; onBack: ()
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Sentiment</span>
-                  <Badge variant="outline" className="text-[9px] bg-emerald-500/10 text-emerald-500">Très positif</Badge>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Impact estimé</span>
-                  <span className="font-medium">Élevé</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Effort requis</span>
-                  <span className="font-medium">Moyen (~2 sprints)</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Idées similaires</span>
-                  <span className="font-medium">2 trouvées</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground pt-2 border-t">
-                  Cette idée a un fort engagement communautaire et s&apos;aligne avec la roadmap produit Q2.
-                  Recommandation : prioriser.
-                </p>
+                {aiSummary ? (
+                  <p className="text-xs text-foreground/80 whitespace-pre-wrap leading-relaxed">{aiSummary}</p>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    Aucun résumé pour l&apos;instant. Clique pour en générer un.
+                  </p>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-full gap-1.5 border-violet-300/50 text-violet-600 hover:bg-violet-500/10"
+                  onClick={handleSummarize}
+                  disabled={pendingAction !== null}
+                >
+                  {pendingAction === "summarize" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                  {aiSummary ? "Régénérer" : "Générer un résumé IA"}
+                </Button>
               </CardContent>
             </Card>
           </motion.div>
         </div>
       </div>
+
+      <ReportIdeaDialog
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        idea={idea}
+        onReported={() => { setReportOpen(false); refetch(); }}
+      />
     </div>
   );
 }

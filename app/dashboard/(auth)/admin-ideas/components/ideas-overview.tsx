@@ -16,7 +16,6 @@ import {
   Award,
   ArrowUpRight,
   Star,
-  MessageSquare,
   Flag,
   Sparkles
 } from "lucide-react";
@@ -40,7 +39,17 @@ import {
   ChartTooltip,
   ChartTooltipContent
 } from "@/components/ui/chart";
-import { allIdeas, statusConfig, categoryConfig, type IdeaStatus, type IdeaCategory } from "./ideas-shared-data";
+import { statusConfig, categoryConfig, type IdeaStatus, type IdeaCategory } from "./ideas-shared-data";
+import {
+  useAdminIdeasOverview,
+  useAdminTopVoted,
+  useAdminRecentIdeas,
+  useAdminStatusDistribution,
+  useAdminCategoryDistribution,
+  useAdminModerationSummary,
+  useAdminFlaggedIdeas,
+} from "@/hooks/use-admin-ideas";
+import { adaptIdea } from "./adapt-idea";
 
 // ─── KPIs ────────────────────────────────────────────────────────────────────
 
@@ -60,29 +69,16 @@ function AnimatedCounter({ target, suffix = "" }: { target: number; suffix?: str
   return <span className="text-2xl font-bold">{count.toLocaleString("fr-FR")}{suffix}</span>;
 }
 
-const totalIdeas = allIdeas.length;
-const totalVotes = allIdeas.reduce((s, i) => s + i.votes, 0);
-const avgVotes = Math.round(totalVotes / totalIdeas);
-const implementedCount = allIdeas.filter(i => i.status === "realisee").length;
-const newThisWeek = allIdeas.filter(i => i.status === "nouvelle").length;
-const flaggedCount = allIdeas.filter(i => i.flagged).length;
+interface KpiCard {
+  title: string;
+  value: number;
+  change: number;
+  icon: typeof Lightbulb;
+  color: string;
+  bg: string;
+}
 
-const kpis = [
-  { title: "Total idées", value: totalIdeas, change: 18, icon: Lightbulb, color: "text-amber-500", bg: "bg-amber-500/10" },
-  { title: "Votes cumulés", value: totalVotes, change: 12, icon: Heart, color: "text-rose-500", bg: "bg-rose-500/10" },
-  { title: "Réalisées", value: implementedCount, change: 33, icon: CheckCircle2, color: "text-emerald-500", bg: "bg-emerald-500/10" },
-  { title: "Nouvelles à traiter", value: newThisWeek, change: -10, icon: Clock, color: "text-blue-500", bg: "bg-blue-500/10" }
-];
-
-// ─── Charts Data ─────────────────────────────────────────────────────────────
-
-const statusBreakdown = Object.entries(
-  allIdeas.reduce<Record<string, number>>((acc, i) => { acc[i.status] = (acc[i.status] || 0) + 1; return acc; }, {})
-).map(([status, count]) => ({
-  name: statusConfig[status as IdeaStatus].label,
-  value: count,
-  color: statusConfig[status as IdeaStatus].dot.replace("bg-", "#").replace("blue-500", "3b82f6").replace("amber-500", "f59e0b").replace("purple-500", "a855f7").replace("emerald-500", "10b981").replace("red-500", "ef4444")
-}));
+// ─── Chart static config (color mapping only — values come from API) ────────
 
 const statusColors: Record<string, string> = {
   Nouvelle: "#3b82f6",
@@ -92,30 +88,137 @@ const statusColors: Record<string, string> = {
   Rejetée: "#ef4444"
 };
 
-const categoryBreakdown = Object.entries(
-  allIdeas.reduce<Record<string, number>>((acc, i) => { acc[i.category] = (acc[i.category] || 0) + 1; return acc; }, {})
-).map(([cat, count]) => ({
-  name: categoryConfig[cat as IdeaCategory].label,
-  value: count
-})).sort((a, b) => b.value - a.value);
-
 const categoryChartConfig = {
   value: { label: "Idées", color: "var(--primary)" }
 } satisfies ChartConfig;
 
-// Top 3
-const top3 = [...allIdeas].sort((a, b) => b.votes - a.votes).slice(0, 3);
 const rankIcons = [Crown, Medal, Award];
 const rankColors = ["text-amber-500", "text-gray-400", "text-amber-700"];
-
-// Recent activity
-const recentIdeas = [...allIdeas].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void }) {
+  // Live data from the ideas-box backend. Each panel falls back to the
+  // mock-derived view-model when the corresponding endpoint fails or returns
+  // an empty payload — that way the page never looks broken during dev.
+  const overview = useAdminIdeasOverview();
+  const topVoted = useAdminTopVoted();
+  const recent = useAdminRecentIdeas();
+  const statusDist = useAdminStatusDistribution();
+  const catDist = useAdminCategoryDistribution();
+  const moderation = useAdminModerationSummary();
+  const flagged = useAdminFlaggedIdeas();
+  const live = overview.data;
+
+  // All KPIs default to 0 / 0% when the API hasn't returned yet. The
+  // overview hook drives the entire panel — no mock fallbacks.
+  const kpis: KpiCard[] = [
+    {
+      title: "Total idées",
+      value: live?.total_ideas?.total ?? 0,
+      change: live?.total_ideas?.percentage_change ?? 0,
+      icon: Lightbulb, color: "text-amber-500", bg: "bg-amber-500/10",
+    },
+    {
+      title: "Votes cumulés",
+      value: live?.total_votes?.total ?? 0,
+      change: live?.total_votes?.percentage_change ?? 0,
+      icon: Heart, color: "text-rose-500", bg: "bg-rose-500/10",
+    },
+    {
+      title: "Réalisées",
+      value: live?.done_count?.total ?? 0,
+      change: live?.done_count?.percentage_change ?? 0,
+      icon: CheckCircle2, color: "text-emerald-500", bg: "bg-emerald-500/10",
+    },
+    {
+      title: "Nouvelles à traiter",
+      value: live?.pending_count?.total ?? 0,
+      change: live?.pending_count?.percentage_change ?? 0,
+      icon: Clock, color: "text-blue-500", bg: "bg-blue-500/10",
+    },
+  ];
+
+  // ─── Derived view-models — empty when API hasn't returned ───────────────
+  const top3 = (topVoted.data ?? []).slice(0, 3).map(adaptIdea);
+
+  const recentIdeas = (recent.data ?? []).slice(0, 5).map(adaptIdea);
+
+  // Status distribution: API returns `{ status, count }[]`. We map to the
+  // same `{ name, value }` shape the chart expects, going through statusConfig
+  // for the localized label.
+  const statusBreakdown = (statusDist.data ?? [])
+    .map((item) => {
+      const key = (item.status || (item.key as IdeaStatus)) as IdeaStatus;
+      const cfg = statusConfig[key];
+      return cfg ? { name: cfg.label, value: item.count } : null;
+    })
+    .filter((x): x is { name: string; value: number } => x !== null);
+
+  // Category distribution: API returns `{ category, count }[]`. Same dance,
+  // but a category not in our local config is shown with its raw key.
+  const categoryBreakdown = (catDist.data ?? [])
+    .map((item) => {
+      const key = (item.category || item.key || "") as IdeaCategory;
+      const label = categoryConfig[key]?.label ?? (item.category || item.key || "Autre");
+      return { name: label, value: item.count };
+    })
+    .sort((a, b) => b.value - a.value);
+
+  // Moderation panel: live counts only, default to 0.
+  const flaggedList = (flagged.data ?? []).map(adaptIdea);
+  const flaggedCount = moderation.data?.flagged ?? flaggedList.length;
+  const unansweredCount = moderation.data?.unanswered_by_admin ?? 0;
+  const unassignedCount = moderation.data?.unassigned ?? 0;
+  const featuredCount = moderation.data?.featured ?? 0;
+
   return (
     <div className="space-y-6">
+      {/* API connection status — temporary banner. Remove once every panel
+        below reads from the live service. Counts the endpoints currently
+        succeeding so we can see at a glance which pieces are live. */}
+      {(() => {
+        const endpoints = [
+          { name: "overview", status: overview.status, error: overview.error },
+          { name: "top-voted", status: topVoted.status, error: topVoted.error },
+          { name: "recent", status: recent.status, error: recent.error },
+          { name: "status-distribution", status: statusDist.status, error: statusDist.error },
+          { name: "category-distribution", status: catDist.status, error: catDist.error },
+          { name: "moderation", status: moderation.status, error: moderation.error },
+          { name: "flagged", status: flagged.status, error: flagged.error },
+        ];
+        const okCount = endpoints.filter(e => e.status === "success").length;
+        const loadingCount = endpoints.filter(e => e.status === "loading").length;
+        const errorCount = endpoints.filter(e => e.status === "error").length;
+        const total = endpoints.length;
+        const firstError = endpoints.find(e => e.status === "error");
+        return (
+          <div className="flex items-center gap-2 text-[11px]">
+            {loadingCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-muted bg-muted/30 px-2.5 py-1 text-muted-foreground">
+                <Sparkles className="h-3 w-3 animate-pulse" />
+                Connexion à l&apos;API… ({okCount}/{total})
+              </span>
+            )}
+            {loadingCount === 0 && errorCount === 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-600 dark:text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                API connectée · {okCount}/{total} endpoints
+              </span>
+            )}
+            {loadingCount === 0 && errorCount > 0 && (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-medium text-amber-700 dark:text-amber-300"
+                title={firstError?.error ?? undefined}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                {okCount}/{total} OK · {errorCount} en erreur ({firstError?.name})
+              </span>
+            )}
+          </div>
+        );
+      })()}
+
       {/* KPIs */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((kpi, index) => (
@@ -324,7 +427,7 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
-              {allIdeas.filter(i => i.flagged).map((idea) => (
+              {flaggedList.map((idea) => (
                 <div key={idea.id} className="rounded-lg border border-red-500/20 bg-red-500/5 p-3">
                   <p className="text-sm font-medium">{idea.title}</p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">{idea.author} • {idea.createdAt}</p>
@@ -338,7 +441,7 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
                   </div>
                 </div>
               ))}
-              {flaggedCount === 0 && (
+              {flaggedList.length === 0 && (
                 <div className="text-center py-4">
                   <CheckCircle2 className="h-8 w-8 text-emerald-500/50 mx-auto mb-2" />
                   <p className="text-xs text-muted-foreground">Aucun contenu signalé</p>
@@ -349,15 +452,15 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
                 <p className="text-xs font-medium text-muted-foreground">Résumé modération</p>
                 <div className="flex justify-between text-xs">
                   <span>Sans réponse admin</span>
-                  <span className="font-bold text-amber-500">{allIdeas.filter(i => !i.adminResponse).length}</span>
+                  <span className="font-bold text-amber-500">{unansweredCount}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span>Non assignées</span>
-                  <span className="font-bold text-blue-500">{allIdeas.filter(i => !i.assignedTo).length}</span>
+                  <span className="font-bold text-blue-500">{unassignedCount}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span>Mises en avant</span>
-                  <span className="font-bold text-amber-500">{allIdeas.filter(i => i.featured).length}</span>
+                  <span className="font-bold text-amber-500">{featuredCount}</span>
                 </div>
               </div>
             </CardContent>

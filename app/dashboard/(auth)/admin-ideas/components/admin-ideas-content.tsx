@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   BarChart3,
@@ -8,52 +8,32 @@ import {
   List,
   Tag,
   Shield,
-  MessageSquare
+  Plus,
+  Trash,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { IdeasOverview } from "./ideas-overview";
 import { IdeasTable } from "./ideas-table";
 import { IdeaDetailAdmin } from "./idea-detail-admin";
 import { CategoriesManager } from "./categories-manager";
 import { IdeasAgenda } from "./ideas-agenda";
+import { CreateIdeaDialog } from "./create-idea-dialog";
+import { DeletedIdeasTab } from "./deleted-ideas-tab";
 import { CalendarDays } from "lucide-react";
-import { allIdeas, type AdminIdea } from "./ideas-shared-data";
 
 const tabs = [
   { id: "agenda", label: "Agenda", icon: CalendarDays },
   { id: "overview", label: "Vue d'ensemble", icon: BarChart3 },
-  { id: "ideas", label: "Toutes les idées", icon: List, badge: "24" },
-  { id: "categories", label: "Catégories & Tags", icon: Tag }
+  { id: "ideas", label: "Toutes les idées", icon: List },
+  { id: "categories", label: "Catégories & Tags", icon: Tag },
+  { id: "trash", label: "Corbeille", icon: Trash },
 ];
 
 export function AdminIdeasContent() {
   const [activeTab, setActiveTab] = useState("agenda");
   const [selectedIdeaId, setSelectedIdeaId] = useState<string | null>(null);
-  const [sharedIdeas, setSharedIdeas] = useState<AdminIdea[]>(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("jaido-admin-ideas");
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved) as AdminIdea[];
-          // Merge: keep user-created ideas + add any new ones from code that don't exist in localStorage
-          const savedIds = new Set(parsed.map((i: AdminIdea) => i.id));
-          const newFromCode = allIdeas.filter(i => !savedIds.has(i.id));
-          if (newFromCode.length > 0) return [...parsed, ...newFromCode];
-          return parsed;
-        } catch { /* ignore */ }
-      }
-    }
-    return allIdeas;
-  });
-
-  // Persist to localStorage
-  useEffect(() => {
-    localStorage.setItem("jaido-admin-ideas", JSON.stringify(sharedIdeas));
-  }, [sharedIdeas]);
-
-  const handleIdeasChange = useCallback((ideas: AdminIdea[]) => {
-    setSharedIdeas(ideas);
-  }, []);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
   const handleViewIdea = (ideaId: string) => {
     setSelectedIdeaId(ideaId);
@@ -89,7 +69,22 @@ export function AdminIdeasContent() {
             <span className="text-xs">Admin</span>
           </Badge>
         </div>
+        <Button onClick={() => setCreateDialogOpen(true)} className="gap-1.5 self-start sm:self-auto">
+          <Plus className="h-4 w-4" />
+          Nouvelle idée
+        </Button>
       </motion.div>
+
+      <CreateIdeaDialog
+        open={createDialogOpen}
+        onOpenChange={setCreateDialogOpen}
+        onCreated={() => {
+          // Force the listing tab to refresh next time the user lands on it.
+          // The IdeasTable / overview hooks refetch on mount, so simply
+          // navigating to that tab is enough — we just close the dialog here.
+          setActiveTab("ideas");
+        }}
+      />
 
       {/* Tabs */}
       {activeTab !== "idea-detail" && (
@@ -111,15 +106,6 @@ export function AdminIdeasContent() {
             >
               <tab.icon className="h-4 w-4" />
               {tab.label}
-              {tab.badge && (
-                <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
-                  activeTab === tab.id
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted-foreground/20 text-muted-foreground"
-                }`}>
-                  {tab.badge}
-                </span>
-              )}
             </button>
           ))}
         </motion.div>
@@ -134,13 +120,14 @@ export function AdminIdeasContent() {
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.3 }}
         >
-          {activeTab === "agenda" && <IdeasAgenda onViewIdea={handleViewIdea} ideas={sharedIdeas} />}
+          {activeTab === "agenda" && <IdeasAgenda onViewIdea={handleViewIdea} />}
           {activeTab === "overview" && <IdeasOverview onViewIdea={handleViewIdea} />}
-          {activeTab === "ideas" && <IdeasTable onViewIdea={handleViewIdea} onIdeasChange={handleIdeasChange} />}
+          {activeTab === "ideas" && <IdeasTable onViewIdea={handleViewIdea} />}
           {activeTab === "idea-detail" && selectedIdeaId && (
             <IdeaDetailAdmin ideaId={selectedIdeaId} onBack={handleBackToList} />
           )}
           {activeTab === "categories" && <CategoriesManager />}
+          {activeTab === "trash" && <DeletedIdeasTab />}
         </motion.div>
       </AnimatePresence>
     </div>
