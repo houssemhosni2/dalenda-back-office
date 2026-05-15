@@ -22,10 +22,13 @@ export function generateMeta({
   description: string;
   canonical: string;
 }): Metadata {
+  // Return just the page title — the root layout's `title.template`
+  // ("%s | Dalenda") appends the suffix automatically. Returning the
+  // suffix here too produced "Page | Dalenda | Dalenda".
   return {
-    title: `${title} - Shadcn UI Kit`,
+    title,
     description: description,
-    metadataBase: new URL(`https://shadcnuikit.com`),
+    metadataBase: new URL(`https://dalenda.io`),
     alternates: {
       canonical: `/dashboard${canonical}`
     },
