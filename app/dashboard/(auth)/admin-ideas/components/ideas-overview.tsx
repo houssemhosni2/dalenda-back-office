@@ -19,7 +19,7 @@ import {
   Flag,
   Sparkles
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -29,9 +29,7 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  Cell,
-  Pie,
-  PieChart
+  Cell
 } from "recharts";
 import {
   ChartConfig,
@@ -39,12 +37,11 @@ import {
   ChartTooltip,
   ChartTooltipContent
 } from "@/components/ui/chart";
-import { statusConfig, categoryConfig, type IdeaStatus, type IdeaCategory } from "./ideas-shared-data";
+import { statusConfig, categoryConfig, type IdeaCategory } from "./ideas-shared-data";
 import {
   useAdminIdeasOverview,
   useAdminTopVoted,
   useAdminRecentIdeas,
-  useAdminStatusDistribution,
   useAdminCategoryDistribution,
   useAdminModerationSummary,
   useAdminFlaggedIdeas,
@@ -80,14 +77,6 @@ interface KpiCard {
 
 // ─── Chart static config (color mapping only — values come from API) ────────
 
-const statusColors: Record<string, string> = {
-  Nouvelle: "#3b82f6",
-  "En cours": "#f59e0b",
-  Planifiée: "#a855f7",
-  Réalisée: "#10b981",
-  Rejetée: "#ef4444"
-};
-
 const categoryChartConfig = {
   value: { label: "Idées", color: "var(--primary)" }
 } satisfies ChartConfig;
@@ -104,7 +93,6 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
   const overview = useAdminIdeasOverview();
   const topVoted = useAdminTopVoted();
   const recent = useAdminRecentIdeas();
-  const statusDist = useAdminStatusDistribution();
   const catDist = useAdminCategoryDistribution();
   const moderation = useAdminModerationSummary();
   const flagged = useAdminFlaggedIdeas();
@@ -144,17 +132,6 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
 
   const recentIdeas = (recent.data ?? []).slice(0, 5).map(adaptIdea);
 
-  // Status distribution: API returns `{ status, count }[]`. We map to the
-  // same `{ name, value }` shape the chart expects, going through statusConfig
-  // for the localized label.
-  const statusBreakdown = (statusDist.data ?? [])
-    .map((item) => {
-      const key = (item.status || (item.key as IdeaStatus)) as IdeaStatus;
-      const cfg = statusConfig[key];
-      return cfg ? { name: cfg.label, value: item.count } : null;
-    })
-    .filter((x): x is { name: string; value: number } => x !== null);
-
   // Category distribution: API returns `{ category, count }[]`. Same dance,
   // but a category not in our local config is shown with its raw key.
   const categoryBreakdown = (catDist.data ?? [])
@@ -182,7 +159,6 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
           { name: "overview", status: overview.status, error: overview.error },
           { name: "top-voted", status: topVoted.status, error: topVoted.error },
           { name: "recent", status: recent.status, error: recent.error },
-          { name: "status-distribution", status: statusDist.status, error: statusDist.error },
           { name: "category-distribution", status: catDist.status, error: catDist.error },
           { name: "moderation", status: moderation.status, error: moderation.error },
           { name: "flagged", status: flagged.status, error: flagged.error },
@@ -247,10 +223,10 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
         ))}
       </div>
 
-      {/* Top 3 + Status breakdown */}
+      {/* Top 3 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Top 3 Popular */}
-        <motion.div className="lg:col-span-7" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
+        <motion.div className="lg:col-span-12" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
           <Card className="h-full">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
@@ -306,39 +282,6 @@ export function IdeasOverview({ onViewIdea }: { onViewIdea: (id: string) => void
                   </motion.div>
                 );
               })}
-            </CardContent>
-          </Card>
-        </motion.div>
-
-        {/* Status Breakdown Pie */}
-        <motion.div className="lg:col-span-5" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
-          <Card className="h-full">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Répartition par statut</CardTitle>
-              <CardDescription>Pipeline des idées</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-col items-center">
-                <ChartContainer className="h-[180px] w-full" config={{ value: { label: "Idées" } }}>
-                  <PieChart>
-                    <Pie data={statusBreakdown} cx="50%" cy="50%" innerRadius={50} outerRadius={75} paddingAngle={3} dataKey="value">
-                      {statusBreakdown.map((entry) => (
-                        <Cell key={entry.name} fill={statusColors[entry.name] || "#6b7280"} />
-                      ))}
-                    </Pie>
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                  </PieChart>
-                </ChartContainer>
-                <div className="mt-3 flex flex-wrap justify-center gap-3">
-                  {statusBreakdown.map((item) => (
-                    <div key={item.name} className="flex items-center gap-1.5 text-xs">
-                      <div className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: statusColors[item.name] || "#6b7280" }} />
-                      <span className="text-muted-foreground">{item.name}</span>
-                      <span className="font-bold">{item.value}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
             </CardContent>
           </Card>
         </motion.div>

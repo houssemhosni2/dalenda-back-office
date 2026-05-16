@@ -40,7 +40,8 @@ import {
   type TutorialAudience,
   type TutorialCategoryId,
 } from "./tutorials-data";
-import { slugify, uniqueSlug } from "./tutorials-store";
+import { slugify } from "./tutorials-store";
+import { adminTutorialsService, toProxiedMediaUrl } from "@/lib/services/admin-tutorials-service";
 
 // ─── Tone palette (must match admin-tutorials-page) ───────────────────────────
 type Tone = "blue" | "violet" | "rose" | "amber" | "emerald" | "cyan" | "purple" | "pink" | "slate" | "yellow";
@@ -122,8 +123,12 @@ function getCategoryLabel(id: TutorialCategoryId): string {
 export function videoEmbedUrl(rawUrl: string): { kind: "youtube" | "vimeo" | "file" | "upload"; embed: string } | null {
   const url = rawUrl.trim();
   if (!url) return null;
-  // Locally-uploaded file (base64 data URL).
+  // Locally-uploaded file (base64 data URL) — kept for backwards-compat with
+  // tutorials still cached from the localStorage era.
   if (/^data:video\//i.test(url)) return { kind: "upload", embed: url };
+  // Backend GridFS-served video via our proxy. Has no file extension, so it
+  // wouldn't match the generic .mp4/.webm regex below.
+  if (/^\/api\/tutorials\/media\//.test(url)) return { kind: "file", embed: url };
   // YouTube — short, watch, or embed forms
   const yt = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|v\/)|youtu\.be\/)([\w-]{11})/);
   if (yt) return { kind: "youtube", embed: `https://www.youtube.com/embed/${yt[1]}?rel=0&modestbranding=1` };
@@ -133,16 +138,6 @@ export function videoEmbedUrl(rawUrl: string): { kind: "youtube" | "vimeo" | "fi
   // Direct media file
   if (/\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url)) return { kind: "file", embed: url };
   return null;
-}
-
-/** Read a File as a base64 data URL. Resolves with the data URL on success. */
-export function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error ?? new Error("Lecture du fichier impossible"));
-    reader.readAsDataURL(file);
-  });
 }
 
 /** Human-readable size: 1234567 → "1.2 Mo". */
@@ -169,12 +164,13 @@ function dataUrlMime(dataUrl: string): string | null {
 }
 
 /**
- * Browser localStorage caps at ~5 MB per origin. Past that, persisting fails
- * with QuotaExceededError. We warn early so the admin doesn't lose their
- * unsaved work to a silent failure.
+ * Soft limits enforced client-side before hitting the backend upload endpoint.
+ * Large files are slow over the proxy and the backend likely has its own
+ * hard limit anyway — warn early so the admin can pick a different source
+ * (e.g. a YouTube/Vimeo link for big videos).
  */
-export const VIDEO_UPLOAD_SOFT_LIMIT_BYTES = 5 * 1024 * 1024;
-export const IMAGE_UPLOAD_SOFT_LIMIT_BYTES = 1.5 * 1024 * 1024;
+export const VIDEO_UPLOAD_SOFT_LIMIT_BYTES = 50 * 1024 * 1024;
+export const IMAGE_UPLOAD_SOFT_LIMIT_BYTES = 5 * 1024 * 1024;
 
 // ─── Live preview card (mirrors the public TutorialCard layout) ──────────────
 
@@ -415,13 +411,17 @@ function SectionHeader({
 function FileUploadButton({
   accept,
   softLimitBytes,
+  uploader,
   onUpload,
   label,
   size = "default",
 }: {
   accept: string;
   softLimitBytes: number;
-  onUpload: (dataUrl: string, file: File) => void;
+  /** Uploads the file to the backend and returns the URL to persist. */
+  uploader: (file: File) => Promise<string>;
+  /** Called once the upload succeeds; receives the final URL + the original File. */
+  onUpload: (url: string, file: File) => void;
   label: string;
   size?: "default" | "sm";
 }) {
@@ -433,18 +433,18 @@ function FileUploadButton({
       const allowed = formatFileSize(softLimitBytes);
       const got = formatFileSize(file.size);
       toast.error("Fichier trop lourd", {
-        description: `${got} — la limite locale est ~${allowed}. Utilise une URL externe (YouTube/Vimeo) pour les fichiers plus grands.`,
+        description: `${got} — la limite est ~${allowed}. Utilise une URL externe (YouTube/Vimeo) pour les fichiers plus grands.`,
       });
       return;
     }
     setBusy(true);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      onUpload(dataUrl, file);
+      const url = await uploader(file);
+      onUpload(url, file);
       toast.success("Fichier importé", { description: `${file.name} · ${formatFileSize(file.size)}` });
     } catch (err) {
       toast.error("Échec de l'import", {
-        description: err instanceof Error ? err.message : "Impossible de lire le fichier",
+        description: err instanceof Error ? err.message : "Upload backend impossible",
       });
     } finally {
       setBusy(false);
@@ -483,21 +483,30 @@ function FileUploadButton({
 // ─── Uploaded file card (shown when value is a data: URL) ────────────────────
 
 function UploadedFileCard({
-  dataUrl,
+  url,
   fileName,
+  fileSize,
+  fileMime,
   icon,
   tone,
   onClear,
 }: {
-  dataUrl: string;
+  /** Either a backend media path (post-upload) or a legacy data: URL. */
+  url: string;
   fileName?: string;
+  /** Provided for backend uploads (we know the File); falls back to data-URL math otherwise. */
+  fileSize?: number;
+  fileMime?: string;
   icon: React.ElementType;
   tone: Tone;
   onClear: () => void;
 }) {
   const Icon = icon;
-  const sizeBytes = dataUrlSize(dataUrl);
-  const mime = dataUrlMime(dataUrl);
+  // Backend URLs don't carry size/mime — caller supplies them. Data URLs
+  // (legacy) still self-describe.
+  const isDataUrl = url.startsWith("data:");
+  const sizeBytes = fileSize ?? (isDataUrl ? dataUrlSize(url) : 0);
+  const mime = fileMime ?? (isDataUrl ? dataUrlMime(url) : null);
 
   return (
     <div className={cn("flex items-center gap-3 rounded-lg border p-3 bg-background", TONE_BORDER_SOFT[tone])}>
@@ -507,7 +516,7 @@ function UploadedFileCard({
       <div className="flex-1 min-w-0">
         <p className="text-xs font-semibold truncate">{fileName ?? "Fichier importé"}</p>
         <p className="text-[10px] text-muted-foreground">
-          {mime ?? "media"} · {formatFileSize(sizeBytes)}
+          {mime ?? "media"}{sizeBytes ? ` · ${formatFileSize(sizeBytes)}` : ""}
         </p>
       </div>
       <button
@@ -573,6 +582,7 @@ function VideoFields({
   onCoverImageChange,
   coverFileName,
   onCoverFileNameChange,
+  onMediaUploaded,
   tone,
 }: {
   videoUrl: string;
@@ -583,10 +593,14 @@ function VideoFields({
   onCoverImageChange: (v: string) => void;
   coverFileName: string | undefined;
   onCoverFileNameChange: (v: string | undefined) => void;
+  /** Called when a file lands on GridFS — parent records the URL for orphan cleanup. */
+  onMediaUploaded?: (url: string) => void;
   tone: Tone;
 }) {
   const detected = videoEmbedUrl(videoUrl);
-  const isUploaded = detected?.kind === "upload";
+  // Show the upload card for: legacy data URLs, OR a freshly-uploaded backend
+  // file (we know it's an upload because we just set the filename for it).
+  const isUploaded = detected?.kind === "upload" || (!!videoFileName && !!videoUrl);
   const detectedLabel =
     detected?.kind === "youtube" ? "YouTube détecté"
     : detected?.kind === "vimeo" ? "Vimeo détecté"
@@ -600,9 +614,10 @@ function VideoFields({
         <Label htmlFor="tut-video-url">Vidéo *</Label>
 
         {isUploaded ? (
-          // Uploaded file card replaces the URL input to avoid showing a giant base64 string.
+          // Show the upload card right after a fresh upload (filename is set) or
+          // for legacy data: URLs cached from before the backend integration.
           <UploadedFileCard
-            dataUrl={videoUrl}
+            url={videoUrl}
             fileName={videoFileName}
             icon={FileVideoIcon}
             tone={tone}
@@ -624,9 +639,14 @@ function VideoFields({
               accept="video/mp4,video/webm,video/ogg,video/quicktime"
               softLimitBytes={VIDEO_UPLOAD_SOFT_LIMIT_BYTES}
               label="Uploader"
-              onUpload={(dataUrl, file) => {
-                onVideoUrlChange(dataUrl);
+              uploader={async (file) => {
+                const res = await adminTutorialsService.uploadVideo(file);
+                return toProxiedMediaUrl(res.url);
+              }}
+              onUpload={(url, file) => {
+                onVideoUrlChange(url);
                 onVideoFileNameChange(file.name);
+                onMediaUploaded?.(url);
               }}
             />
           </div>
@@ -665,6 +685,7 @@ function VideoFields({
         onChange={onCoverImageChange}
         fileName={coverFileName}
         onFileNameChange={onCoverFileNameChange}
+        onMediaUploaded={onMediaUploaded}
         hint="optionnelle — utilisée comme poster avant lecture"
         tone={tone}
       />
@@ -681,6 +702,7 @@ function ArticleFields({
   onCoverImageChange,
   coverFileName,
   onCoverFileNameChange,
+  onMediaUploaded,
 }: {
   articleBody: string;
   onArticleBodyChange: (v: string) => void;
@@ -688,6 +710,7 @@ function ArticleFields({
   onCoverImageChange: (v: string) => void;
   coverFileName: string | undefined;
   onCoverFileNameChange: (v: string | undefined) => void;
+  onMediaUploaded?: (url: string) => void;
 }) {
   const wordCount = articleBody.trim() ? articleBody.trim().split(/\s+/).length : 0;
   const minutesReading = Math.max(1, Math.ceil(wordCount / 220)); // 220 wpm avg
@@ -719,6 +742,7 @@ function ArticleFields({
         onChange={onCoverImageChange}
         fileName={coverFileName}
         onFileNameChange={onCoverFileNameChange}
+        onMediaUploaded={onMediaUploaded}
         hint="optionnelle — affichée en tête de l'article"
         tone="cyan"
       />
@@ -733,6 +757,7 @@ function CoverImageField({
   onChange,
   fileName,
   onFileNameChange,
+  onMediaUploaded,
   hint,
   tone = "slate",
 }: {
@@ -740,13 +765,19 @@ function CoverImageField({
   onChange: (v: string) => void;
   fileName: string | undefined;
   onFileNameChange: (v: string | undefined) => void;
+  onMediaUploaded?: (url: string) => void;
   hint: string;
   tone?: Tone;
 }) {
   const trimmed = value.trim();
-  const isUploaded = /^data:image\//i.test(trimmed);
+  // "Uploaded" view: legacy data: URLs, OR a backend-served cover that the
+  // user just uploaded in this session (tracked via the filename state).
+  const isLegacyDataUrl = /^data:image\//i.test(trimmed);
+  const isFreshUpload = !!fileName && !!trimmed;
+  const isUploaded = isLegacyDataUrl || isFreshUpload;
   const isHttpUrl = /^https?:\/\//.test(trimmed);
-  const isPreviewable = isUploaded || isHttpUrl;
+  const isProxiedBackend = trimmed.startsWith("/api/tutorials/media/");
+  const isPreviewable = isUploaded || isHttpUrl || isProxiedBackend;
 
   return (
     <div className="space-y-1.5">
@@ -754,7 +785,7 @@ function CoverImageField({
 
       {isUploaded ? (
         <UploadedFileCard
-          dataUrl={value}
+          url={value}
           fileName={fileName}
           icon={FileImageIcon}
           tone={tone}
@@ -777,9 +808,14 @@ function CoverImageField({
             softLimitBytes={IMAGE_UPLOAD_SOFT_LIMIT_BYTES}
             label="Uploader"
             size="default"
-            onUpload={(dataUrl, file) => {
-              onChange(dataUrl);
+            uploader={async (file) => {
+              const res = await adminTutorialsService.uploadThumbnail(file);
+              return toProxiedMediaUrl(res.url);
+            }}
+            onUpload={(url, file) => {
+              onChange(url);
               onFileNameChange(file.name);
+              onMediaUploaded?.(url);
             }}
           />
         </div>
@@ -858,6 +894,43 @@ export function TutorialFormModal({
   const descRef = useRef<HTMLTextAreaElement>(null);
   const stepsRef = useRef<HTMLDivElement>(null);
   const audiencesRef = useRef<HTMLDivElement>(null);
+
+  // ─── Media cleanup tracking ─────────────────────────────────────────────
+  // Every URL the user uploaded during THIS modal session. If they close
+  // without saving, every entry here is an orphan and gets deleted from the
+  // backend on unmount. If they save, entries that didn't end up in the
+  // final tutorial are also deleted (e.g. uploaded then cleared then re-uploaded).
+  const sessionUploadsRef = useRef<Set<string>>(new Set());
+  // The pre-existing media URLs the modal was opened with. On save, if these
+  // have been replaced (URL changed) and they were backend-managed, we delete
+  // the old GridFS file so it doesn't linger.
+  const originalVideoUrlRef = useRef<string>(tutorial?.videoUrl ?? "");
+  const originalCoverImageRef = useRef<string>(tutorial?.coverImage ?? "");
+  // Flag set just before onSave() so the unmount cleanup knows to skip the
+  // session-uploads wipe (those URLs are now legitimately referenced).
+  const didSaveRef = useRef(false);
+
+  // Fire-and-forget DELETE — best-effort. We don't surface failures to the
+  // admin because they didn't initiate the delete, the cleanup did.
+  const deleteMediaIfBackend = (url: string) => {
+    if (!url || !url.startsWith("/api/tutorials/media/")) return;
+    const fileId = url.split("/").filter(Boolean).pop();
+    if (!fileId) return;
+    adminTutorialsService.deleteMedia(fileId).catch(() => { /* ignore */ });
+  };
+
+  // Unmount cleanup: if the modal closed without a save, every URL the user
+  // uploaded during this session is now orphan — best-effort DELETE each.
+  // Pre-existing media (originals) is kept since the tutorial still references it.
+  useEffect(() => {
+    return () => {
+      if (didSaveRef.current) return;
+      for (const url of sessionUploadsRef.current) {
+        deleteMediaIfBackend(url);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Lock body scroll while open + Esc to close + Cmd/Ctrl+Enter to save.
   useEffect(() => {
@@ -945,14 +1018,20 @@ export function TutorialFormModal({
     if (!trimmedTitle) return failWith("Le titre est obligatoire", "title");
     if (trimmedTitle.length < 5) return failWith("Le titre doit faire au moins 5 caractères", "title");
     if (!trimmedDescription) return failWith("La description est obligatoire", "description");
-    if (audiences.length === 0) return failWith("Sélectionne au moins un public cible (B2B ou B2C)", "audiences");
-    if (cleanSteps.length === 0) return failWith("Ajoute au moins une étape", "steps");
+    // Audience and steps are no longer validated — the backend doesn't have
+    // those fields yet (kept in the form for future use; not sent on save).
 
-    const slug = isEdit
-      ? tutorial!.slug
-      : uniqueSlug(trimmedTitle, existingTutorials);
+    // Slug is cosmetic only — derived from title for the form header chip.
+    // The backend uses `id` (UUID) as the real key.
+    const slug = isEdit ? tutorial!.slug : (slugify(trimmedTitle) || "tutoriel");
+
+    const finalVideoUrl = type === "video" && videoUrl.trim() ? videoUrl.trim() : undefined;
+    const finalArticleBody = type === "article" && articleBody.trim() ? articleBody.trim() : undefined;
+    const finalCoverImage = coverImage.trim() || undefined;
 
     const next: Tutorial = {
+      // Preserve the backend uuid on edit so the store knows which record to PUT.
+      id: tutorial?.id,
       slug,
       title: trimmedTitle,
       description: trimmedDescription,
@@ -964,13 +1043,34 @@ export function TutorialFormModal({
       audiences,
       // Only persist the field that matches the chosen type — switching from
       // video to article and back shouldn't leave orphan data behind.
-      videoUrl: type === "video" && videoUrl.trim() ? videoUrl.trim() : undefined,
-      articleBody: type === "article" && articleBody.trim() ? articleBody.trim() : undefined,
-      coverImage: coverImage.trim() || undefined,
+      videoUrl: finalVideoUrl,
+      articleBody: finalArticleBody,
+      coverImage: finalCoverImage,
       isFeatured: isFeatured || undefined,
       isNew: isNew || undefined,
     };
 
+    // ─── Orphan cleanup ────────────────────────────────────────────────────
+    // Build the set of media URLs that are no longer in the saved tutorial,
+    // then DELETE them from GridFS. We trigger this BEFORE onSave so that
+    // even if the parent unmounts the modal synchronously, the requests have
+    // already gone out. They're fire-and-forget so they don't block save.
+    const keep = new Set<string>();
+    if (finalVideoUrl) keep.add(finalVideoUrl);
+    if (finalCoverImage) keep.add(finalCoverImage);
+
+    const candidates = new Set<string>();
+    // Originals that have been replaced or cleared.
+    if (originalVideoUrlRef.current) candidates.add(originalVideoUrlRef.current);
+    if (originalCoverImageRef.current) candidates.add(originalCoverImageRef.current);
+    // Session uploads that didn't make it into the final form.
+    for (const url of sessionUploadsRef.current) candidates.add(url);
+
+    for (const url of candidates) {
+      if (!keep.has(url)) deleteMediaIfBackend(url);
+    }
+
+    didSaveRef.current = true;
     onSave(next);
   }
 
@@ -1301,7 +1401,7 @@ export function TutorialFormModal({
               <SectionHeader
                 number={6}
                 title="Étapes"
-                hint={`${stepCount} étape${stepCount > 1 ? "s" : ""} — apparaît dans le drawer de détail`}
+                hint={`${stepCount} étape${stepCount > 1 ? "s" : ""} — pas encore synchronisé avec le backend (session uniquement)`}
               />
               <div
                 ref={stepsRef}
@@ -1338,6 +1438,7 @@ export function TutorialFormModal({
                   onCoverImageChange={setCoverImage}
                   coverFileName={coverFileName}
                   onCoverFileNameChange={setCoverFileName}
+                  onMediaUploaded={(url) => sessionUploadsRef.current.add(url)}
                   tone={tone}
                 />
               ) : (
@@ -1348,6 +1449,7 @@ export function TutorialFormModal({
                   onCoverImageChange={setCoverImage}
                   coverFileName={coverFileName}
                   onCoverFileNameChange={setCoverFileName}
+                  onMediaUploaded={(url) => sessionUploadsRef.current.add(url)}
                 />
               )}
             </section>

@@ -24,7 +24,6 @@ import {
   ArchiveRestoreIcon,
   EyeOffIcon,
   DownloadIcon,
-  UploadIcon,
   AlertTriangleIcon,
   Settings2Icon,
   ArrowUpIcon,
@@ -722,6 +721,7 @@ function TutorialCard({
   onArchive,
   onRepublish,
   onHardDelete,
+  onToggleFeatured,
 }: {
   tutorial: Tutorial;
   onOpen: (t: Tutorial) => void;
@@ -735,6 +735,8 @@ function TutorialCard({
   onRepublish: (t: Tutorial) => void;
   /** Hard delete from the catalog (irreversible). Only used in the archive view. */
   onHardDelete: (t: Tutorial) => void;
+  /** Toggle the À LA UNE flag — backend handles the single-featured invariant. */
+  onToggleFeatured: (t: Tutorial) => void;
 }) {
   const tone = getCategoryTone(tutorial.category);
   const TypeIcon = tutorial.type === "video" ? PlayCircleIcon : FileTextIcon;
@@ -760,6 +762,25 @@ function TutorialCard({
         <div className="absolute right-3 top-3 z-30 flex gap-1.5">
           {!isArchived ? (
             <>
+              <motion.button
+                whileHover={{ scale: 1.15 }}
+                whileTap={{ scale: 0.9 }}
+                onClick={(e) => { e.stopPropagation(); onToggleFeatured(tutorial); }}
+                className={cn(
+                  "inline-flex h-8 w-8 items-center justify-center rounded-full backdrop-blur-sm border shadow-md transition-colors",
+                  tutorial.isFeatured
+                    ? "bg-amber-500/15 border-amber-500/50 text-amber-500"
+                    : "bg-background/95 hover:bg-amber-500/15 hover:text-amber-500 hover:border-amber-500/40",
+                )}
+                title={tutorial.isFeatured ? "Retirer de la une" : "Mettre à la une"}
+                aria-label={tutorial.isFeatured ? "Retirer de la une" : "Mettre à la une"}
+                aria-pressed={!!tutorial.isFeatured}
+              >
+                <StarIcon
+                  className="h-3.5 w-3.5"
+                  fill={tutorial.isFeatured ? "currentColor" : "none"}
+                />
+              </motion.button>
               <motion.button
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
@@ -1178,9 +1199,8 @@ export function AdminTutorialsPage() {
     deleteTutorial,
     archiveTutorial,
     republishTutorial,
-    resetToDefaults,
+    toggleFeatured,
     exportCatalog,
-    importCatalog,
   } = useTutorialsStore();
 
   const [search, setSearch] = useState("");
@@ -1196,7 +1216,6 @@ export function AdminTutorialsPage() {
   // Admin-mode state
   const [formModal, setFormModal] = useState<{ open: boolean; tutorial?: Tutorial }>({ open: false });
   const [deleteModal, setDeleteModal] = useState<Tutorial | null>(null);
-  const [resetModal, setResetModal] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
 
   // Search input ref — focused by the "/" keyboard shortcut.
@@ -1266,12 +1285,12 @@ export function AdminTutorialsPage() {
 
   // ─── Admin handlers ─────────────────────────────────────────────────────────
   const handleSaveTutorial = (next: Tutorial) => {
-    const isEdit = !!formModal.tutorial;
-    if (isEdit) {
-      updateTutorial(next.slug, next);
+    const isEdit = !!formModal.tutorial?.id;
+    if (isEdit && formModal.tutorial?.id) {
+      updateTutorial(formModal.tutorial.id, next);
       toast.success("Tutoriel mis à jour", { description: next.title });
     } else {
-      // New tutorials are published by default.
+      // New tutorials are published by default — backend assigns the uuid.
       addTutorial({ ...next, status: next.status ?? "published" });
       toast.success("Tutoriel créé et publié", { description: next.title });
     }
@@ -1279,43 +1298,49 @@ export function AdminTutorialsPage() {
   };
 
   const handleArchive = (t: Tutorial) => {
-    archiveTutorial(t.slug);
+    if (!t.id) return;
+    archiveTutorial(t.id);
     toast.success("Tutoriel dépublié", {
       description: `"${t.title}" est maintenant dans l'archive.`,
       action: {
         label: "Annuler",
-        onClick: () => republishTutorial(t.slug),
+        onClick: () => t.id && republishTutorial(t.id),
       },
     });
   };
 
   const handleRepublish = (t: Tutorial) => {
-    republishTutorial(t.slug);
+    if (!t.id) return;
+    republishTutorial(t.id);
     toast.success("Tutoriel republié", {
       description: `"${t.title}" est de nouveau visible côté client.`,
     });
   };
 
-  const handleDeleteFromForm = (slug: string) => {
-    const t = tutorials.find(x => x.slug === slug);
+  const handleToggleFeatured = (t: Tutorial) => {
+    if (!t.id) return;
+    toggleFeatured(t.id);
+    toast.success(
+      t.isFeatured ? "Tutoriel retiré de la une" : "Tutoriel mis à la une",
+      { description: t.title },
+    );
+  };
+
+  // The form-modal "delete" button hands us the slug-or-id of the tutorial
+  // being edited. Resolve back to the local record so the confirm modal
+  // can show the title; falls back to id lookup if slug is missing.
+  const handleDeleteFromForm = (idOrSlug: string) => {
+    const t = tutorials.find(x => x.id === idOrSlug) ?? tutorials.find(x => x.slug === idOrSlug);
     if (!t) return;
     setFormModal({ open: false });
     setDeleteModal(t);
   };
 
   const handleConfirmDelete = () => {
-    if (!deleteModal) return;
-    deleteTutorial(deleteModal.slug);
+    if (!deleteModal?.id) return;
+    deleteTutorial(deleteModal.id);
     toast.success("Tutoriel supprimé définitivement", { description: deleteModal.title });
     setDeleteModal(null);
-  };
-
-  const handleResetCatalog = () => {
-    resetToDefaults();
-    toast.success("Catalogue réinitialisé", {
-      description: "Le catalogue par défaut a été restauré.",
-    });
-    setResetModal(false);
   };
 
   const handleExport = () => {
@@ -1330,22 +1355,6 @@ export function AdminTutorialsPage() {
     a.remove();
     URL.revokeObjectURL(url);
     toast.success("Catalogue exporté");
-    setAdminMenuOpen(false);
-  };
-
-  const handleImportClick = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "application/json,.json";
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-      const text = await file.text();
-      const ok = importCatalog(text);
-      if (ok) toast.success("Catalogue importé");
-      else toast.error("Fichier invalide", { description: "JSON malformé ou shape incorrect" });
-    };
-    input.click();
     setAdminMenuOpen(false);
   };
 
@@ -1411,21 +1420,6 @@ export function AdminTutorialsPage() {
               >
                 <DownloadIcon className="h-3.5 w-3.5 text-muted-foreground" />
                 Exporter le catalogue (JSON)
-              </button>
-              <button
-                onClick={handleImportClick}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-muted text-left transition-colors"
-              >
-                <UploadIcon className="h-3.5 w-3.5 text-muted-foreground" />
-                Importer un catalogue
-              </button>
-              <div className="my-1 h-px bg-border/60" />
-              <button
-                onClick={() => { setAdminMenuOpen(false); setResetModal(true); }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium hover:bg-amber-500/10 hover:text-amber-600 text-left transition-colors"
-              >
-                <RotateCcwIcon className="h-3.5 w-3.5" />
-                Réinitialiser au catalogue par défaut
               </button>
             </PopoverContent>
           </Popover>
@@ -1701,7 +1695,7 @@ export function AdminTutorialsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((t, i) => (
             <TutorialCard
-              key={t.slug}
+              key={t.id ?? t.slug}
               tutorial={t}
               onOpen={setOpenTutorial}
               index={i}
@@ -1710,6 +1704,7 @@ export function AdminTutorialsPage() {
               onArchive={handleArchive}
               onRepublish={handleRepublish}
               onHardDelete={(tt) => setDeleteModal(tt)}
+              onToggleFeatured={handleToggleFeatured}
             />
           ))}
         </div>
@@ -1765,28 +1760,6 @@ export function AdminTutorialsPage() {
         )}
       </AnimatePresence>
 
-      {/* Reset confirmation modal */}
-      <AnimatePresence>
-        {resetModal && (
-          <ConfirmModal
-            icon={<RotateCcwIcon className="h-5 w-5" />}
-            tone="amber"
-            title="Réinitialiser le catalogue ?"
-            body={
-              <>
-                Tous tes ajouts et modifications vont être <strong>écrasés</strong>. Le catalogue par défaut sera restauré.
-                <br />
-                <span className="text-[11px] text-muted-foreground">
-                  La progression de complétion n'est pas affectée.
-                </span>
-              </>
-            }
-            confirmLabel="Réinitialiser"
-            onConfirm={handleResetCatalog}
-            onClose={() => setResetModal(false)}
-          />
-        )}
-      </AnimatePresence>
     </div>
   );
 }

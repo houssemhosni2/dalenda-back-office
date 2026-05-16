@@ -1,74 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { TUTORIALS as SEED, type Tutorial } from "./tutorials-data";
+import { toast } from "sonner";
+import { adminTutorialsService } from "@/lib/services/admin-tutorials-service";
+import { adaptTutorial, tutorialToCreateInput, tutorialToUpdateInput } from "./adapt-tutorial";
+import type { Tutorial } from "./tutorials-data";
 
 /**
- * In-browser tutorial catalog backed by localStorage.
+ * Tutorial catalog backed by the tutorials microservice (proxy at /api/tutorials).
  *
- * Why not call an API: the back-office doesn't have a tutorials endpoint yet
- * (decided 2026-04-30). When it ships, swap loadCatalog/saveCatalog for fetch
- * calls — the consumer hook signature stays identical.
+ * Mutations are async under the hood but return void from the store's
+ * perspective so the existing fire-and-forget call-sites in the page keep
+ * working. Each mutation refetches the canonical catalog from the backend
+ * on success, and surfaces errors via sonner toast.
  *
- * Featured invariant: at most ONE tutorial may have isFeatured=true. The
- * mutators below enforce this so a careless edit doesn't break the hero card.
+ * The featured invariant (at most one featured) is enforced server-side
+ * by POST /tutorials/{uuid}/feature — the client just calls the toggle.
  */
 
-// v2: catalog now mirrors the CLIENT-facing learning center (was admin-internal in v1).
-// Bumping the version forces a reseed for users with the v1 catalog cached.
-const STORAGE_KEY = "jaido.admin.tutorials.catalog.v2";
+// ─── Slug helper (cosmetic only — backend uses UUID for keys) ───────────────
 
-function loadCatalog(): Tutorial[] {
-  if (typeof window === "undefined") return SEED;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return SEED;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return SEED;
-    return parsed as Tutorial[];
-  } catch {
-    return SEED;
-  }
-}
-
-function saveCatalog(tutorials: Tutorial[]) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tutorials));
-  } catch (err) {
-    // The most common failure here is QuotaExceededError — usually caused by
-    // a recently-uploaded video pushing the total past the ~5 MB browser cap.
-    // Surface it loudly so the admin can swap the upload for a YouTube link.
-    const isQuota =
-      err instanceof DOMException &&
-      (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
-    if (typeof window !== "undefined") {
-      // Lazy-import sonner so this module can be used in non-toast contexts.
-      import("sonner").then(({ toast }) => {
-        toast.error(
-          isQuota ? "Stockage local saturé" : "Sauvegarde impossible",
-          {
-            description: isQuota
-              ? "Le catalogue dépasse la limite localStorage (~5 Mo). Remplace une vidéo importée par une URL YouTube/Vimeo, ou supprime un tutoriel."
-              : err instanceof Error ? err.message : "Erreur inconnue",
-          },
-        );
-      }).catch(() => { /* ignore */ });
-    }
-  }
-}
-
-/** Force at most one isFeatured=true across the whole list. */
-function enforceSingleFeatured(list: Tutorial[], featuredSlug?: string): Tutorial[] {
-  return list.map(t => {
-    if (featuredSlug && t.slug !== featuredSlug && t.isFeatured) {
-      return { ...t, isFeatured: false };
-    }
-    return t;
-  });
-}
-
-/** Slugify a title — used for auto-generating slugs on create. */
 export function slugify(s: string): string {
   return s
     .toLowerCase()
@@ -80,132 +31,171 @@ export function slugify(s: string): string {
     .slice(0, 60);
 }
 
-/** Build a slug that doesn't collide with anything in the current list. */
-export function uniqueSlug(base: string, list: Tutorial[]): string {
-  const seed = slugify(base) || "tutoriel";
-  if (!list.some(t => t.slug === seed)) return seed;
-  let i = 2;
-  while (list.some(t => t.slug === `${seed}-${i}`)) i++;
-  return `${seed}-${i}`;
-}
+// ─── Store ──────────────────────────────────────────────────────────────────
 
 export interface TutorialsStore {
   tutorials: Tutorial[];
-  /** True after the first client-side hydration from localStorage. */
+  /** True after the first successful fetch from the backend. */
   hydrated: boolean;
   addTutorial: (t: Tutorial) => void;
-  updateTutorial: (slug: string, patch: Partial<Tutorial>) => void;
+  updateTutorial: (id: string, patch: Partial<Tutorial>) => void;
   /** Hard-delete a tutorial (irreversible). Use archiveTutorial for soft-delete. */
-  deleteTutorial: (slug: string) => void;
+  deleteTutorial: (id: string) => void;
   /** Move a published tutorial into the archive (reversible). */
-  archiveTutorial: (slug: string) => void;
+  archiveTutorial: (id: string) => void;
   /** Bring an archived tutorial back to published. */
-  republishTutorial: (slug: string) => void;
-  /** Wipe localStorage and reload from the SEED catalog. */
-  resetToDefaults: () => void;
+  republishTutorial: (id: string) => void;
+  /** Toggle the featured flag — backend handles single-featured invariant. */
+  toggleFeatured: (id: string) => void;
+  /** Refetch the catalog from the backend — exposed for explicit reloads. */
+  refresh: () => Promise<void>;
   /** Returns the catalog as pretty-printed JSON for download/copy. */
   exportCatalog: () => string;
-  /** Replace the catalog with parsed JSON. Returns true on success. */
-  importCatalog: (raw: string) => boolean;
 }
 
 export function useTutorialsStore(): TutorialsStore {
-  // Use SEED for the very first render to avoid SSR/CSR mismatch on first
-  // paint — useEffect below replaces it with the real localStorage state.
-  const [tutorials, setTutorials] = useState<Tutorial[]>(SEED);
+  const [tutorials, setTutorials] = useState<Tutorial[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
-  useEffect(() => {
-    setTutorials(loadCatalog());
-    setHydrated(true);
+  const refresh = useCallback(async () => {
+    try {
+      // Fetch published + archived in parallel so the "Archivés" tab works
+      // without an additional round-trip when the user switches view mode.
+      const [published, deleted] = await Promise.all([
+        adminTutorialsService.listTutorials({ size: 100 }),
+        adminTutorialsService.listDeleted({ size: 100 }).catch(() => [] as never[]),
+      ]);
+      const all = [
+        ...published.items.map(dto => adaptTutorial(dto, "published")),
+        ...(Array.isArray(deleted) ? deleted.map(dto => adaptTutorial(dto, "deleted")) : []),
+      ];
+      setTutorials(all);
+      setHydrated(true);
+    } catch (err) {
+      toast.error("Chargement impossible", {
+        description: err instanceof Error ? err.message : "Le service tutoriels est injoignable.",
+      });
+      setHydrated(true);
+    }
   }, []);
 
-  const persist = useCallback((next: Tutorial[]) => {
-    setTutorials(next);
-    saveCatalog(next);
-  }, []);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const addTutorial = useCallback((t: Tutorial) => {
-    setTutorials(prev => {
-      const next = enforceSingleFeatured([...prev, t], t.isFeatured ? t.slug : undefined);
-      saveCatalog(next);
-      return next;
-    });
-  }, []);
+    (async () => {
+      try {
+        const created = await adminTutorialsService.createTutorial(tutorialToCreateInput(t));
+        // The backend handles the single-featured invariant when `featured`
+        // is set on create, so no extra toggle call is needed here.
+        await refresh();
+        // Surface the assigned uuid back through the state so the just-created
+        // tutorial can be acted on (edit/archive) without another fetch.
+        if (created.id) {
+          setTutorials(prev =>
+            prev.some(p => p.id === created.id)
+              ? prev
+              : [...prev, adaptTutorial(created, "published")],
+          );
+        }
+      } catch (err) {
+        toast.error("Création impossible", {
+          description: err instanceof Error ? err.message : "Erreur inconnue",
+        });
+      }
+    })();
+  }, [refresh]);
 
-  const updateTutorial = useCallback((slug: string, patch: Partial<Tutorial>) => {
-    setTutorials(prev => {
-      const updated = prev.map(t => (t.slug === slug ? { ...t, ...patch } : t));
-      // If the patch promotes a tutorial to featured, demote the others.
-      const featuredSlug = patch.isFeatured === true ? slug : undefined;
-      const next = enforceSingleFeatured(updated, featuredSlug);
-      saveCatalog(next);
-      return next;
-    });
-  }, []);
+  const updateTutorial = useCallback((id: string, patch: Partial<Tutorial>) => {
+    (async () => {
+      const current = tutorials.find(t => t.id === id);
+      if (!current) {
+        toast.error("Tutoriel introuvable", { description: `id "${id}" absent du catalogue local.` });
+        return;
+      }
+      try {
+        const merged: Tutorial = { ...current, ...patch };
+        await adminTutorialsService.updateTutorial(id, tutorialToUpdateInput(merged));
+        // The PUT payload carries `featured` so we don't need a separate
+        // toggle call — backend will handle the single-featured invariant.
+        await refresh();
+      } catch (err) {
+        toast.error("Mise à jour impossible", {
+          description: err instanceof Error ? err.message : "Erreur inconnue",
+        });
+      }
+    })();
+  }, [tutorials, refresh]);
 
-  const deleteTutorial = useCallback((slug: string) => {
-    setTutorials(prev => {
-      const next = prev.filter(t => t.slug !== slug);
-      saveCatalog(next);
-      return next;
-    });
-  }, []);
+  const deleteTutorial = useCallback((id: string) => {
+    (async () => {
+      try {
+        await adminTutorialsService.hardDeleteTutorial(id);
+        await refresh();
+      } catch (err) {
+        toast.error("Suppression impossible", {
+          description: err instanceof Error ? err.message : "Erreur inconnue",
+        });
+      }
+    })();
+  }, [refresh]);
 
-  const archiveTutorial = useCallback((slug: string) => {
-    const archivedAt = new Date().toISOString();
-    setTutorials(prev => {
-      const next = prev.map(t =>
-        t.slug === slug
-          // Archiving also drops the featured flag — a hidden featured tutorial
-          // would just leave the hero card empty without explanation.
-          ? { ...t, status: "archived" as const, archivedAt, isFeatured: undefined }
+  const archiveTutorial = useCallback((id: string) => {
+    (async () => {
+      // Optimistic: flip the local status immediately, reconcile after refetch.
+      setTutorials(prev => prev.map(t =>
+        t.id === id
+          ? { ...t, status: "archived" as const, archivedAt: new Date().toISOString(), isFeatured: undefined }
           : t,
-      );
-      saveCatalog(next);
-      return next;
-    });
-  }, []);
+      ));
+      try {
+        await adminTutorialsService.archiveTutorial(id);
+        await refresh();
+      } catch (err) {
+        toast.error("Archivage impossible", {
+          description: err instanceof Error ? err.message : "Erreur inconnue",
+        });
+        await refresh();
+      }
+    })();
+  }, [refresh]);
 
-  const republishTutorial = useCallback((slug: string) => {
-    setTutorials(prev => {
-      const next = prev.map(t =>
-        t.slug === slug ? { ...t, status: "published" as const, archivedAt: undefined } : t,
-      );
-      saveCatalog(next);
-      return next;
-    });
-  }, []);
+  const republishTutorial = useCallback((id: string) => {
+    (async () => {
+      setTutorials(prev => prev.map(t =>
+        t.id === id
+          ? { ...t, status: "published" as const, archivedAt: undefined }
+          : t,
+      ));
+      try {
+        await adminTutorialsService.restoreTutorial(id);
+        await refresh();
+      } catch (err) {
+        toast.error("Republication impossible", {
+          description: err instanceof Error ? err.message : "Erreur inconnue",
+        });
+        await refresh();
+      }
+    })();
+  }, [refresh]);
 
-  const resetToDefaults = useCallback(() => {
-    persist(SEED);
-  }, [persist]);
+  const toggleFeatured = useCallback((id: string) => {
+    (async () => {
+      try {
+        await adminTutorialsService.toggleFeatured(id);
+        await refresh();
+      } catch (err) {
+        toast.error("Mise en avant impossible", {
+          description: err instanceof Error ? err.message : "Erreur inconnue",
+        });
+      }
+    })();
+  }, [refresh]);
 
   const exportCatalog = useCallback(() => {
     return JSON.stringify(tutorials, null, 2);
   }, [tutorials]);
-
-  const importCatalog = useCallback((raw: string): boolean => {
-    try {
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return false;
-      // Light shape check — bail if the first item doesn't have the basics.
-      if (parsed.length > 0) {
-        const sample = parsed[0];
-        if (
-          typeof sample?.slug !== "string" ||
-          typeof sample?.title !== "string" ||
-          typeof sample?.category !== "string"
-        ) {
-          return false;
-        }
-      }
-      persist(parsed as Tutorial[]);
-      return true;
-    } catch {
-      return false;
-    }
-  }, [persist]);
 
   return {
     tutorials,
@@ -215,8 +205,8 @@ export function useTutorialsStore(): TutorialsStore {
     deleteTutorial,
     archiveTutorial,
     republishTutorial,
-    resetToDefaults,
+    toggleFeatured,
+    refresh,
     exportCatalog,
-    importCatalog,
   };
 }
