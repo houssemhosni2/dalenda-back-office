@@ -14,7 +14,6 @@ import {
   SparklesIcon,
   AlertTriangleIcon,
   ClockIcon,
-  PlayCircleIcon,
   MicIcon,
   MicOffIcon,
   VideoIcon,
@@ -34,29 +33,59 @@ import {
   SendIcon,
   CoffeeIcon,
   BatteryMediumIcon,
+  HistoryIcon,
+  ReceiptIcon,
+  ArrowUpRightIcon,
+  CreditCardIcon,
+  UserCheckIcon,
+  PlayIcon,
+  SquareIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
+  ArrowUpCircleIcon,
+  UserXIcon,
+  BellIcon,
+  ClipboardCheckIcon,
+  PaperclipIcon,
+  FileTextIcon,
+  CalendarPlusIcon,
+  Volume2Icon,
+  Mic2Icon,
+  SearchIcon,
+  XIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   AGENT_PRESENCE,
   INCOMING_REQUESTS,
   AGENT_TODAY,
-  ASYNC_INBOX,
+  MEETING_HISTORY,
+  getMeetingTransactions,
   AGENT_KPIS,
   AGENT_ACTIVITY,
   RESPONSE_TEMPLATES,
   MEETING_FORMATS,
   SUPPORT_AGENTS,
   TEAM_PRESENCE,
-  REQUEST_MOOD,
-  MOODS,
   type AgentPresence,
   type IncomingRequest,
   type AgentSlot,
-  type AsyncMessage,
+  type MeetingHistoryEntry,
+  type MeetingOutcome,
+  type MeetingTransaction,
+  type TransactionType,
+  type AudioClip,
   type AgentKPI,
   type ResponseTemplate,
   type MeetingFormat,
@@ -68,7 +97,6 @@ import {
   SectionReveal,
   useTimeGreeting,
   HeartbeatDot,
-  Shimmer,
   MagneticBtn,
 } from "./reunions-fx";
 
@@ -476,11 +504,8 @@ function IncomingQueue({
     >
       <div className="flex items-center justify-between px-5 py-4 border-b">
         <div>
-          <h2 className="text-base font-bold tracking-tight flex items-center gap-2">
+          <h2 className="text-base font-bold tracking-tight">
             File d'attente
-            <Badge className="bg-rose-500 hover:bg-rose-500 text-white animate-pulse">
-              {INCOMING_REQUESTS.filter(r => r.urgency === "critical").length} critique{INCOMING_REQUESTS.filter(r => r.urgency === "critical").length > 1 ? "s" : ""}
-            </Badge>
           </h2>
           <p className="text-[11px] text-muted-foreground">
             Triée par urgence × match IA · le client attend en temps réel
@@ -531,9 +556,9 @@ function IncomingRow({
   const slaBreached = req.slaMinutesLeft < 0;
   const slaTight = req.slaMinutesLeft >= 0 && req.slaMinutesLeft < 10;
   const urgencyMeta = {
-    critical: { label: "🚨 CRITIQUE", bg: "bg-rose-500/10", text: "text-rose-600", border: "border-rose-500/30", ring: "ring-rose-500/40" },
-    high: { label: "⚡ HAUTE", bg: "bg-amber-500/10", text: "text-amber-600", border: "border-amber-500/30", ring: "ring-amber-500/40" },
-    normal: { label: "🌿 NORMAL", bg: "bg-emerald-500/10", text: "text-emerald-600", border: "border-emerald-500/30", ring: "ring-emerald-500/40" },
+    critical: { label: "High",   sla: "Réponse en 12h", dot: "bg-orange-500", text: "text-orange-600", border: "border-orange-500/30", ring: "ring-rose-500/40" },
+    high:     { label: "Medium", sla: "Réponse en 24h", dot: "bg-amber-400",  text: "text-amber-600",  border: "border-amber-500/30",  ring: "ring-amber-500/40" },
+    normal:   { label: "Low",    sla: "Réponse en 48h", dot: "bg-slate-400",  text: "text-slate-600",  border: "border-slate-300",     ring: "ring-emerald-500/40" },
   }[req.urgency];
   const planMeta = {
     Enterprise: { color: "text-violet-700 bg-violet-500/10 border-violet-500/30", crown: true },
@@ -592,10 +617,17 @@ function IncomingRow({
             {req.topic}
           </p>
           <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-            <span className={cn("inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[9px] font-bold uppercase", urgencyMeta.bg, urgencyMeta.text, urgencyMeta.border)}>
-              {urgencyMeta.label}
+            <span className={cn("inline-flex items-center gap-1.5 rounded-lg border bg-card/40 px-2 py-1", urgencyMeta.border)}>
+              <span className={cn("h-2 w-2 rounded-full shrink-0", urgencyMeta.dot)} />
+              <span className="flex flex-col leading-tight">
+                <span className={cn("text-[10px] font-semibold", urgencyMeta.text)}>
+                  {urgencyMeta.label}
+                </span>
+                <span className="text-[8px] text-muted-foreground/80">
+                  {urgencyMeta.sla}
+                </span>
+              </span>
             </span>
-            <MoodChip requestId={req.id} />
             <span className="inline-flex items-center gap-1 rounded-full bg-muted/60 px-1.5 py-0 text-[10px]">
               <format.icon className="h-2.5 w-2.5" />
               {format.label}
@@ -901,9 +933,74 @@ function ActivityFeed() {
   );
 }
 
-// ─── Section: Async inbox ───────────────────────────────────────────────────
+// ─── Section: Meeting history ───────────────────────────────────────────────
 
-function AsyncInbox() {
+const OUTCOME_META: Record<MeetingOutcome, { label: string; bg: string; text: string; ring: string; icon: typeof CheckCircle2Icon }> = {
+  resolved:    { label: "Résolu",       bg: "bg-emerald-500/10", text: "text-emerald-600", ring: "ring-emerald-500/20", icon: CheckCircle2Icon },
+  rescheduled: { label: "Reprogrammé",  bg: "bg-blue-500/10",    text: "text-blue-600",    ring: "ring-blue-500/20",    icon: CalendarClockIcon },
+  escalated:   { label: "Escaladé",     bg: "bg-amber-500/10",   text: "text-amber-600",   ring: "ring-amber-500/20",   icon: AlertTriangleIcon },
+  no_show:     { label: "Absent",       bg: "bg-rose-500/10",    text: "text-rose-600",    ring: "ring-rose-500/20",    icon: XCircleIcon },
+};
+
+// Icon + tone per transaction type — drives the timeline bullet.
+const TX_META: Record<TransactionType, { label: string; icon: typeof CheckCircle2Icon; bg: string; text: string; ring: string }> = {
+  booking_created:         { label: "Réservation créée",     icon: CalendarClockIcon,  bg: "bg-blue-500/10",    text: "text-blue-600",    ring: "ring-blue-500/20" },
+  payment_received:        { label: "Paiement reçu",          icon: CreditCardIcon,     bg: "bg-emerald-500/10", text: "text-emerald-600", ring: "ring-emerald-500/20" },
+  agent_assigned:          { label: "Agent assigné",          icon: UserCheckIcon,      bg: "bg-violet-500/10",  text: "text-violet-600",  ring: "ring-violet-500/20" },
+  reminder_sent:           { label: "Rappel envoyé",          icon: BellIcon,           bg: "bg-amber-500/10",   text: "text-amber-600",   ring: "ring-amber-500/20" },
+  questionnaire_submitted: { label: "Pré-questionnaire reçu", icon: ClipboardCheckIcon, bg: "bg-violet-500/10",  text: "text-violet-600",  ring: "ring-violet-500/20" },
+  voice_note_received:     { label: "Note vocale reçue",      icon: Mic2Icon,           bg: "bg-fuchsia-500/10", text: "text-fuchsia-600", ring: "ring-fuchsia-500/20" },
+  session_started:         { label: "Session démarrée",       icon: PlayIcon,           bg: "bg-cyan-500/10",    text: "text-cyan-600",    ring: "ring-cyan-500/20" },
+  recording_started:       { label: "Enregistrement lancé",   icon: VideoIcon,          bg: "bg-rose-500/10",    text: "text-rose-600",    ring: "ring-rose-500/20" },
+  screen_share_started:    { label: "Partage d'écran",        icon: ScreenShareIcon,    bg: "bg-purple-500/10",  text: "text-purple-600",  ring: "ring-purple-500/20" },
+  file_shared:             { label: "Fichier partagé",        icon: PaperclipIcon,      bg: "bg-blue-500/10",    text: "text-blue-600",    ring: "ring-blue-500/20" },
+  session_ended:           { label: "Session terminée",       icon: SquareIcon,         bg: "bg-slate-500/10",   text: "text-slate-600",   ring: "ring-slate-500/20" },
+  transcript_generated:    { label: "Transcription IA",       icon: FileTextIcon,       bg: "bg-indigo-500/10",  text: "text-indigo-600",  ring: "ring-indigo-500/20" },
+  follow_up_scheduled:     { label: "Suivi programmé",        icon: CalendarPlusIcon,   bg: "bg-teal-500/10",    text: "text-teal-600",    ring: "ring-teal-500/20" },
+  escalated:               { label: "Escaladé niveau 2",      icon: ArrowUpCircleIcon,  bg: "bg-amber-500/10",   text: "text-amber-700",   ring: "ring-amber-500/30" },
+  rescheduled:             { label: "Reprogrammée",           icon: RefreshCwIcon,      bg: "bg-blue-500/10",    text: "text-blue-600",    ring: "ring-blue-500/20" },
+  no_show_charge:          { label: "Frais d'absence",        icon: UserXIcon,          bg: "bg-rose-500/10",    text: "text-rose-600",    ring: "ring-rose-500/20" },
+  credit_refunded:         { label: "Crédit remboursé",       icon: RotateCcwIcon,      bg: "bg-emerald-500/10", text: "text-emerald-600", ring: "ring-emerald-500/20" },
+};
+
+function MeetingHistory() {
+  const [openEntry, setOpenEntry] = useState<MeetingHistoryEntry | null>(null);
+  const [search, setSearch] = useState("");
+  const [issueFilter, setIssueFilter] = useState<MeetingOutcome | "all">("all");
+
+  // Pre-compute per-outcome counts once — used in the chip labels.
+  const countByOutcome = useMemo(() => ({
+    all:         MEETING_HISTORY.length,
+    resolved:    MEETING_HISTORY.filter(m => m.outcome === "resolved").length,
+    rescheduled: MEETING_HISTORY.filter(m => m.outcome === "rescheduled").length,
+    escalated:   MEETING_HISTORY.filter(m => m.outcome === "escalated").length,
+    no_show:     MEETING_HISTORY.filter(m => m.outcome === "no_show").length,
+  }), []);
+
+  // Filter the catalog by search query (client + topic + agent) and outcome.
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return MEETING_HISTORY.filter(m => {
+      if (issueFilter !== "all" && m.outcome !== issueFilter) return false;
+      if (q) {
+        const haystack = `${m.clientName} ${m.topic} ${m.agentName}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [search, issueFilter]);
+
+  const resolved = countByOutcome.resolved;
+  const totalMinutes = MEETING_HISTORY.reduce((sum, m) => sum + m.durationMinutes, 0);
+
+  const issueChips: { id: MeetingOutcome | "all"; label: string; count: number; activeClasses: string }[] = [
+    { id: "all",         label: "Toutes",      count: countByOutcome.all,         activeClasses: "bg-foreground text-background border-foreground" },
+    { id: "resolved",    label: "Résolu",      count: countByOutcome.resolved,    activeClasses: "bg-emerald-500/15 text-emerald-700 border-emerald-500/40 dark:text-emerald-400" },
+    { id: "rescheduled", label: "Reprogrammé", count: countByOutcome.rescheduled, activeClasses: "bg-blue-500/15 text-blue-700 border-blue-500/40 dark:text-blue-400" },
+    { id: "escalated",   label: "Escaladé",    count: countByOutcome.escalated,   activeClasses: "bg-amber-500/15 text-amber-700 border-amber-500/40 dark:text-amber-400" },
+    { id: "no_show",     label: "Absent",      count: countByOutcome.no_show,     activeClasses: "bg-rose-500/15 text-rose-700 border-rose-500/40 dark:text-rose-400" },
+  ];
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -912,119 +1009,384 @@ function AsyncInbox() {
     >
       <div className="mb-3 flex items-end justify-between">
         <div>
-          <h2 className="text-base font-bold tracking-tight">Messages vidéo en attente</h2>
+          <h2 className="text-base font-bold tracking-tight">Historique des réunions</h2>
           <p className="text-[11px] text-muted-foreground">
-            Réponds en vidéo · SLA 4h ouvrées
+            Sessions terminées · 7 derniers jours
           </p>
         </div>
-        <Badge variant="outline" className="gap-1">
-          <PlayCircleIcon className="h-3 w-3" />
-          {ASYNC_INBOX.filter(m => !m.watched).length} non lus
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="gap-1 border-emerald-500/30 bg-emerald-500/5 text-emerald-600">
+            <CheckCircle2Icon className="h-3 w-3" />
+            {resolved} résolus
+          </Badge>
+          <Badge variant="outline" className="gap-1">
+            <HistoryIcon className="h-3 w-3" />
+            {Math.round(totalMinutes / 60)}h cumulées
+          </Badge>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {ASYNC_INBOX.map((msg, i) => (
-          <AsyncCard key={msg.id} msg={msg} index={i} />
-        ))}
+      {/* Filter bar — search + outcome chips */}
+      <div className="mb-3 space-y-2.5 rounded-2xl border bg-card p-3 shadow-sm">
+        <div className="relative">
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher un client, un sujet, un agent…"
+            className="w-full rounded-lg border bg-background pl-9 pr-9 py-2 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-foreground/15 focus:border-foreground/40 transition-all"
+          />
+          {search && (
+            <button
+              onClick={() => setSearch("")}
+              aria-label="Effacer la recherche"
+              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <XIcon className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {issueChips.map((chip) => {
+            const active = issueFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                onClick={() => setIssueFilter(chip.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all",
+                  active
+                    ? chip.activeClasses
+                    : "bg-background text-muted-foreground border-border hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {chip.label}
+                <span
+                  className={cn(
+                    "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums",
+                    active ? "bg-background/25" : "bg-muted text-muted-foreground/80",
+                  )}
+                >
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
+
+      <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+        {/* Header row — hidden on mobile, the cards stack instead */}
+        <div className="hidden md:grid grid-cols-[1.2fr_1.8fr_0.7fr_0.9fr_0.6fr] gap-3 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground border-b bg-muted/30">
+          <span>Client · Date</span>
+          <span>Sujet</span>
+          <span>Durée</span>
+          <span>Issue</span>
+          <span className="text-right">Action</span>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+            <SearchIcon className="mx-auto mb-2 h-6 w-6 opacity-40" />
+            Aucune réunion ne correspond à ces filtres.
+          </div>
+        ) : (
+          <ul>
+            {filtered.map((m, i) => (
+              <HistoryRow
+                key={m.id}
+                entry={m}
+                index={i}
+                onOpen={() => setOpenEntry(m)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <TransactionsDrawer
+        entry={openEntry}
+        onClose={() => setOpenEntry(null)}
+      />
     </motion.div>
   );
 }
 
-function AsyncCard({ msg, index }: { msg: AsyncMessage; index: number }) {
-  const slaBreach = msg.slaHoursLeft <= 0;
-  const slaTight = msg.slaHoursLeft > 0 && msg.slaHoursLeft < 1.5;
-  const mm = Math.floor(msg.durationSeconds / 60).toString().padStart(2, "0");
-  const ss = (msg.durationSeconds % 60).toString().padStart(2, "0");
+function HistoryRow({ entry, index, onOpen }: { entry: MeetingHistoryEntry; index: number; onOpen: () => void }) {
+  const meta = OUTCOME_META[entry.outcome];
+  const format = MEETING_FORMATS.find(f => f.id === entry.formatId);
+  const StatusIcon = meta.icon;
+  const hasDuration = entry.durationMinutes > 0;
 
   return (
-    <Shimmer className="rounded-2xl">
-    <motion.article
-      initial={{ opacity: 0, y: 14 }}
+    <motion.li
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.2 + index * 0.05 }}
-      whileHover={{ y: -3 }}
-      className={cn(
-        "group relative overflow-hidden rounded-2xl border bg-card shadow-sm transition-shadow hover:shadow-xl",
-        !msg.watched && "ring-1 ring-rose-500/20",
-      )}
+      transition={{ delay: 0.05 + index * 0.04 }}
+      className="grid grid-cols-1 md:grid-cols-[1.2fr_1.8fr_0.7fr_0.9fr_0.6fr] gap-3 items-center px-4 py-3 text-xs border-b last:border-b-0 hover:bg-muted/30 transition-colors"
     >
-      {/* Unwatched badge */}
-      {!msg.watched && (
-        <span className="absolute top-2 right-2 z-10 inline-flex items-center gap-1 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow-md">
-          <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-white" />
-          </span>
-          Nouveau
-        </span>
-      )}
-
-      {/* Thumbnail */}
-      <button className={cn("relative block h-24 w-full overflow-hidden bg-gradient-to-br", msg.thumbGradient)}>
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_40%,rgba(255,255,255,0.3),transparent_55%)]" />
-        <motion.span
-          animate={{ scale: [1, 1.05, 1] }}
-          transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute inset-0 flex items-center justify-center"
-        >
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-foreground shadow-xl transition-transform group-hover:scale-110">
-            <PlayCircleIcon className="h-7 w-7 fill-current" />
-          </span>
-        </motion.span>
-        <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/50 px-1.5 py-0.5 text-[10px] font-mono text-white backdrop-blur-sm">
-          {mm}:{ss}
-        </span>
-      </button>
-
-      {/* Body */}
-      <div className="p-3 space-y-2">
-        <div className="flex items-center gap-2">
-          <Avatar className="h-6 w-6 shrink-0">
-            <AvatarFallback className={cn("text-[8px] font-bold text-white bg-gradient-to-br", msg.clientAccent)}>
-              {msg.clientInitials}
-            </AvatarFallback>
-          </Avatar>
-          <span className="text-xs font-semibold truncate">{msg.clientName}</span>
-          <span className="text-[10px] text-muted-foreground/70">· {msg.hoursAgo}h</span>
-        </div>
-
-        <p className="text-[13px] font-semibold tracking-tight line-clamp-2">{msg.topic}</p>
-
-        {/* Transcript teaser */}
-        <p className="text-[11px] text-muted-foreground italic line-clamp-2">
-          « {msg.transcriptTeaser} »
-        </p>
-
-        {/* SLA + action */}
-        <div className="flex items-center justify-between gap-2 pt-1 border-t">
-          <span
-            className={cn(
-              "text-[10px] font-bold tabular-nums",
-              slaBreach ? "text-rose-600" : slaTight ? "text-amber-600" : "text-emerald-600",
-            )}
-          >
-            {slaBreach ? (
-              <span className="inline-flex items-center gap-1">
-                <AlertTriangleIcon className="h-2.5 w-2.5" />
-                SLA dépassé
-              </span>
-            ) : (
-              <>SLA {msg.slaHoursLeft.toFixed(1)}h</>
-            )}
-          </span>
-          <button
-            onClick={() => toast.message("Studio d'enregistrement vidéo en préparation…")}
-            className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-2.5 py-1 text-[10px] font-semibold text-white shadow-sm transition-all hover:shadow-md hover:-translate-y-0.5"
-          >
-            <VideoIcon className="h-2.5 w-2.5" />
-            Répondre
-          </button>
+      {/* Client + date */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <Avatar className="h-8 w-8 shrink-0">
+          <AvatarFallback className={cn("text-[10px] font-bold text-white bg-gradient-to-br", entry.clientAccent)}>
+            {entry.clientInitials}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <p className="font-semibold truncate">{entry.clientName}</p>
+          <p className="text-[10px] text-muted-foreground">{entry.startedAtLabel}</p>
         </div>
       </div>
-    </motion.article>
-    </Shimmer>
+
+      {/* Topic + agent */}
+      <div className="min-w-0">
+        <p className="font-medium text-foreground line-clamp-1">{entry.topic}</p>
+        <p className="text-[10px] text-muted-foreground inline-flex items-center gap-1.5 mt-0.5">
+          {format && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-muted/50 px-1.5 py-0.5 text-[9px] font-semibold">
+              {format.label}
+            </span>
+          )}
+          <span>· par {entry.agentName}</span>
+        </p>
+      </div>
+
+      {/* Duration */}
+      <div className="inline-flex items-center gap-1 text-muted-foreground tabular-nums">
+        <ClockIcon className="h-3 w-3" />
+        {hasDuration ? `${entry.durationMinutes} min` : "—"}
+      </div>
+
+      {/* Outcome */}
+      <div>
+        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1", meta.bg, meta.text, meta.ring)}>
+          <StatusIcon className="h-2.5 w-2.5" />
+          {meta.label}
+        </span>
+      </div>
+
+      {/* Action */}
+      <div className="md:text-right">
+        <button
+          onClick={onOpen}
+          className="inline-flex items-center gap-1 rounded-full border bg-background px-2.5 py-1 text-[10px] font-semibold transition-all hover:bg-muted hover:-translate-y-0.5 hover:shadow-sm"
+        >
+          <ReceiptIcon className="h-2.5 w-2.5" />
+          Transactions
+          <ArrowUpRightIcon className="h-2.5 w-2.5" />
+        </button>
+      </div>
+    </motion.li>
+  );
+}
+
+function TransactionsDrawer({ entry, onClose }: { entry: MeetingHistoryEntry | null; onClose: () => void }) {
+  // Only audio-bearing events surface in the drawer — voice notes, voice memos
+  // and the full call recording. The plain booking / payment / system events
+  // are still in the data model but intentionally hidden here.
+  const transactions = useMemo<MeetingTransaction[]>(
+    () => (entry ? getMeetingTransactions(entry).filter(tx => tx.audio) : []),
+    [entry],
+  );
+
+  return (
+    <Dialog open={!!entry} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent
+        className={cn(
+          // Full-screen on mobile, generous centered card on desktop.
+          "w-screen h-screen max-w-none sm:w-[92vw] sm:max-w-5xl sm:h-[88vh]",
+          "p-0 gap-0 overflow-hidden border-0 sm:border sm:rounded-3xl",
+          "flex flex-col bg-gradient-to-br from-background via-background to-muted/40",
+        )}
+      >
+        {/* Required by Radix for screen readers — visually hidden. */}
+        <VisuallyHidden>
+          <DialogTitle>Transactions de la réunion</DialogTitle>
+          <DialogDescription>Liste des événements liés à la session.</DialogDescription>
+        </VisuallyHidden>
+
+        {entry && (
+          <>
+            {/* Hero — large gradient lockup with avatar, client name and meeting topic. */}
+            <div className={cn("relative overflow-hidden px-6 py-8 sm:px-10 sm:py-10 text-white bg-gradient-to-br", entry.clientAccent)}>
+              {/* Soft light bloom */}
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(255,255,255,0.35),transparent_55%)]" />
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_120%,rgba(0,0,0,0.25),transparent_60%)]" />
+
+              <div className="relative flex items-center gap-4 sm:gap-6">
+                <Avatar className="h-16 w-16 sm:h-20 sm:w-20 shrink-0 ring-4 ring-white/30 shadow-xl">
+                  <AvatarFallback className="text-lg sm:text-xl font-bold text-white bg-black/25 backdrop-blur-sm">
+                    {entry.clientInitials}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">
+                    Client
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-bold leading-tight truncate">
+                    {entry.clientName}
+                  </h2>
+                  <p className="mt-1 text-sm sm:text-base text-white/90 line-clamp-2">
+                    {entry.topic}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Section heading */}
+            <div className="px-6 sm:px-10 pt-6 pb-3">
+              <h3 className="text-xs font-bold uppercase tracking-[0.15em] text-muted-foreground">
+                Transactions
+              </h3>
+            </div>
+
+            {/* Timeline */}
+            <div className="flex-1 overflow-y-auto px-6 sm:px-10 pb-10">
+              <ol className="relative max-w-3xl mx-auto space-y-4">
+                {/* Vertical guide line behind the bullets */}
+                <span aria-hidden className="absolute left-[22px] top-4 bottom-4 w-px bg-gradient-to-b from-transparent via-border to-transparent" />
+                {transactions.map((tx, i) => (
+                  <TransactionItem key={tx.id} tx={tx} index={i} />
+                ))}
+              </ol>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TransactionItem({ tx, index }: { tx: MeetingTransaction; index: number }) {
+  const meta = TX_META[tx.type];
+  const Icon = meta.icon;
+  const hasAmount = tx.amountEur !== undefined;
+  const isRefund = hasAmount && (tx.amountEur as number) < 0;
+
+  return (
+    <motion.li
+      initial={{ opacity: 0, x: -10 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: 0.05 * index, ease: [0.22, 1, 0.36, 1] }}
+      className="relative pl-16"
+    >
+      {/* Bullet — colored disc covering the guide line */}
+      <span
+        className={cn(
+          "absolute left-0 top-1 inline-flex h-11 w-11 items-center justify-center rounded-full ring-4 ring-background shadow-md",
+          meta.bg,
+          meta.text,
+        )}
+      >
+        <Icon className="h-5 w-5" />
+      </span>
+
+      <div className={cn(
+        "rounded-2xl border bg-card/80 backdrop-blur-sm p-4 transition-all hover:shadow-lg hover:-translate-y-0.5 ring-1",
+        meta.ring,
+      )}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className={cn("text-sm font-bold leading-tight", meta.text)}>{meta.label}</p>
+            <p className="text-[11px] text-muted-foreground mt-1 inline-flex items-center gap-1.5">
+              <ClockIcon className="h-3 w-3" />
+              {tx.timestampLabel}
+            </p>
+          </div>
+          {hasAmount && (
+            <span
+              className={cn(
+                "shrink-0 inline-flex items-center rounded-full px-3 py-1 text-sm font-bold tabular-nums",
+                isRefund ? "bg-rose-500/10 text-rose-600" : "bg-emerald-500/10 text-emerald-600",
+              )}
+            >
+              {isRefund ? "" : "+"}
+              {tx.amountEur} €
+            </span>
+          )}
+        </div>
+        {tx.note && (
+          <p className="text-xs text-muted-foreground mt-3 leading-relaxed">{tx.note}</p>
+        )}
+
+        {tx.audio && <AudioClipPlayer clip={tx.audio} />}
+      </div>
+    </motion.li>
+  );
+}
+
+function AudioClipPlayer({ clip }: { clip: AudioClip }) {
+  const [playing, setPlaying] = useState(false);
+
+  return (
+    <div className="mt-4 rounded-xl border border-dashed border-border/70 bg-gradient-to-br from-violet-500/5 via-background to-fuchsia-500/5 p-3 sm:p-4 space-y-3">
+      {/* Header — speaker + duration + audio badge */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Avatar className="h-8 w-8 shrink-0 ring-2 ring-background shadow-sm">
+            <AvatarFallback className={cn("text-[10px] font-bold text-white bg-gradient-to-br", clip.accent)}>
+              {clip.initials}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold truncate leading-tight">{clip.speaker}</p>
+            <p className="text-[10px] text-muted-foreground font-mono tabular-nums leading-tight mt-0.5">
+              {clip.duration}
+            </p>
+          </div>
+        </div>
+        <Badge variant="outline" className="gap-1 text-[9px] uppercase tracking-[0.12em] font-bold">
+          <Volume2Icon className="h-2.5 w-2.5" />
+          Audio
+        </Badge>
+      </div>
+
+      {/* Player row — play button + animated waveform */}
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => setPlaying(p => !p)}
+          aria-label={playing ? "Pause" : "Lire"}
+          className={cn(
+            "shrink-0 inline-flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-all hover:scale-110 active:scale-95",
+            "bg-foreground text-background",
+          )}
+        >
+          {playing ? <PauseIcon className="h-4 w-4" /> : <PlayIcon className="h-4 w-4 ml-0.5 fill-current" />}
+        </button>
+
+        <div className="flex-1 flex items-end gap-0.5 h-10">
+          {clip.waveform.map((h, i) => (
+            <motion.span
+              key={i}
+              aria-hidden
+              initial={{ scaleY: 0.1 }}
+              animate={
+                playing
+                  ? { scaleY: [h, Math.min(1, h * 1.5), h * 0.7, h] }
+                  : { scaleY: h }
+              }
+              transition={
+                playing
+                  ? { duration: 0.9, repeat: Infinity, delay: i * 0.04, ease: "easeInOut" }
+                  : { duration: 0.4, delay: i * 0.02 }
+              }
+              className={cn(
+                "flex-1 rounded-full origin-bottom bg-gradient-to-t",
+                clip.accent,
+              )}
+              style={{ height: "100%" }}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Transcription excerpt — what was said */}
+      <blockquote className="relative pl-3 border-l-2 border-foreground/20 text-xs italic text-muted-foreground leading-relaxed">
+        « {clip.excerpt} »
+      </blockquote>
+    </div>
   );
 }
 
@@ -1331,28 +1693,6 @@ function TeamPresenceRibbon() {
   );
 }
 
-// ─── MoodChip — sentiment of an incoming request, shown next to urgency ───
-
-function MoodChip({ requestId }: { requestId: string }) {
-  const moodId = REQUEST_MOOD[requestId];
-  if (!moodId) return null;
-  const mood = MOODS.find((m) => m.id === moodId);
-  if (!mood) return null;
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[9px] font-bold uppercase",
-        mood.ring.replace("ring-", "border-"),
-        "bg-muted/40",
-      )}
-      title={`Sentiment détecté par l'IA : ${mood.label} — ${mood.blurb}`}
-    >
-      <span>{mood.emoji}</span>
-      <span className="text-muted-foreground">{mood.label}</span>
-    </span>
-  );
-}
-
 // ─── Main page ───────────────────────────────────────────────────────────────
 
 export function ReunionsAgentContent() {
@@ -1478,9 +1818,9 @@ export function ReunionsAgentContent() {
         <ClientMirrorPanel presence={presence} />
       </SectionReveal>
 
-      {/* Async messages */}
+      {/* Past sessions */}
       <SectionReveal>
-        <AsyncInbox />
+        <MeetingHistory />
       </SectionReveal>
 
       {/* Performance footer */}

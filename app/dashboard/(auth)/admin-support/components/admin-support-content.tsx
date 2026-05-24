@@ -10,7 +10,6 @@ import {
   Clock,
   LifeBuoy,
   Shield,
-  Video,
   Headphones
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +19,6 @@ import { TicketDetail } from "./ticket-detail";
 import { SlaMonitoring } from "./sla-monitoring";
 import { KnowledgeBaseManager } from "./knowledge-base-manager";
 import { FaqManager } from "./faq-manager";
-import { ReunionsContent } from "../../reunions/components/reunions-content";
 import { ReunionsAgentContent } from "../../reunions/components/reunions-agent-content";
 
 const tabs = [
@@ -29,7 +27,6 @@ const tabs = [
   { id: "sla", label: "SLA", icon: Clock },
   { id: "knowledge", label: "Base de connaissances", icon: BookOpen },
   { id: "faq", label: "FAQ", icon: HelpCircle },
-  { id: "reunions-client", label: "Réunions Client", icon: Video },
   { id: "reunions-agent", label: "Réunions Support", icon: Headphones }
 ];
 
@@ -131,7 +128,6 @@ export function AdminSupportContent() {
           {activeTab === "sla" && <SlaMonitoring />}
           {activeTab === "knowledge" && <KnowledgeBaseManager />}
           {activeTab === "faq" && <FaqManager />}
-          {activeTab === "reunions-client" && <ReunionsContent />}
           {activeTab === "reunions-agent" && <ReunionsAgentContent />}
         </motion.div>
       </AnimatePresence>

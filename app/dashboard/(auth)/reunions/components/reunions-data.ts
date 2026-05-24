@@ -641,70 +641,554 @@ export const AGENT_TODAY: AgentSlot[] = [
   { id: "A9", startsAt: "17:00", durationMinutes: 60, kind: "buffer" },
 ];
 
-// ─── Async video inbox — clients who left a recording for the agent ──────────
+// ─── Meeting history — past sessions handled by the support team ────────────
 
-export interface AsyncMessage {
+export type MeetingOutcome = "resolved" | "rescheduled" | "escalated" | "no_show";
+
+export interface MeetingHistoryEntry {
   id: string;
   clientName: string;
   clientInitials: string;
   clientAccent: string;
-  /** Subject of the message. */
+  /** Human-readable timestamp shown as-is in the table. */
+  startedAtLabel: string;
+  /** Subject discussed. */
   topic: string;
-  /** Length of the recording. */
-  durationSeconds: number;
-  /** Hours since the message was sent. */
-  hoursAgo: number;
-  /** SLA target in hours (default 4). Negative diff = breached. */
-  slaHoursLeft: number;
-  /** Auto-transcribed first sentence — shown as a teaser. */
-  transcriptTeaser: string;
-  /** Decorative thumb gradient. */
-  thumbGradient: string;
-  /** Whether the agent has watched it yet. */
-  watched: boolean;
+  /** Total call length, including wrap-up notes. */
+  durationMinutes: number;
+  /** Format slug — matches a MeetingFormat.id ("quick" | "standard" | "deep" | …). */
+  formatId: string;
+  /** How the call ended — drives the status pill color. */
+  outcome: MeetingOutcome;
+  /** Client rating /5. null when no rating was submitted. */
+  rating: number | null;
+  /** Agent who handled the session. */
+  agentName: string;
+  agentInitials: string;
 }
 
-export const ASYNC_INBOX: AsyncMessage[] = [
+export const MEETING_HISTORY: MeetingHistoryEntry[] = [
   {
-    id: "ASY-441",
-    clientName: "Youssef Khelifi",
-    clientInitials: "YK",
-    clientAccent: "from-rose-500 to-pink-500",
-    topic: "Slack se déconnecte toutes les 10 min",
-    durationSeconds: 67,
-    hoursAgo: 1,
-    slaHoursLeft: 3,
-    transcriptTeaser: "Bonjour, c'est Youssef. On a un souci avec l'intégration Slack qui se déconnecte automatiquement…",
-    thumbGradient: "from-rose-500 via-pink-500 to-fuchsia-500",
-    watched: false,
+    id: "MTG-2147",
+    clientName: "Mootaz B.",
+    clientInitials: "MB",
+    clientAccent: "from-fuchsia-500 to-pink-500",
+    startedAtLabel: "Aujourd'hui · 09:00",
+    topic: "Daily team huddle",
+    durationMinutes: 28,
+    formatId: "standard",
+    outcome: "resolved",
+    rating: 5,
+    agentName: "Sara Martínez",
+    agentInitials: "SM",
   },
   {
-    id: "ASY-440",
+    id: "MTG-2146",
+    clientName: "Karim Daouadji",
+    clientInitials: "KD",
+    clientAccent: "from-amber-500 to-orange-500",
+    startedAtLabel: "Hier · 17:30",
+    topic: "Export CSV échoue avec erreur 500 sur les gros datasets",
+    durationMinutes: 52,
+    formatId: "deep",
+    outcome: "escalated",
+    rating: 4,
+    agentName: "Omar T.",
+    agentInitials: "OT",
+  },
+  {
+    id: "MTG-2145",
+    clientName: "Lina F.",
+    clientInitials: "LF",
+    clientAccent: "from-violet-500 to-purple-600",
+    startedAtLabel: "Hier · 14:15",
+    topic: "Stripe webhook 401 — quick fix",
+    durationMinutes: 12,
+    formatId: "quick",
+    outcome: "resolved",
+    rating: 5,
+    agentName: "Fatima Z.",
+    agentInitials: "FZ",
+  },
+  {
+    id: "MTG-2144",
+    clientName: "Nadia R.",
+    clientInitials: "NR",
+    clientAccent: "from-rose-500 to-pink-500",
+    startedAtLabel: "Hier · 11:00",
+    topic: "Premium vs Entreprise — comparaison commerciale",
+    durationMinutes: 22,
+    formatId: "standard",
+    outcome: "rescheduled",
+    rating: null,
+    agentName: "Sara Martínez",
+    agentInitials: "SM",
+  },
+  {
+    id: "MTG-2143",
+    clientName: "Ahmed B.",
+    clientInitials: "AB",
+    clientAccent: "from-blue-500 to-cyan-500",
+    startedAtLabel: "Il y a 2j · 15:45",
+    topic: "Onboarding workspace + setup équipe",
+    durationMinutes: 38,
+    formatId: "standard",
+    outcome: "resolved",
+    rating: 5,
+    agentName: "Mehdi K.",
+    agentInitials: "MK",
+  },
+  {
+    id: "MTG-2142",
+    clientName: "Imane Anouar",
+    clientInitials: "IA",
+    clientAccent: "from-emerald-500 to-teal-500",
+    startedAtLabel: "Il y a 2j · 10:00",
+    topic: "Agent IA hallucine sur les questions produit",
+    durationMinutes: 0,
+    formatId: "deep",
+    outcome: "no_show",
+    rating: null,
+    agentName: "Omar T.",
+    agentInitials: "OT",
+  },
+  {
+    id: "MTG-2141",
     clientName: "Rachid Mansouri",
     clientInitials: "RM",
     clientAccent: "from-cyan-500 to-blue-500",
+    startedAtLabel: "Il y a 3j · 16:20",
     topic: "Cron de minuit ne s'exécute plus depuis le déploiement",
-    durationSeconds: 134,
-    hoursAgo: 2,
-    slaHoursLeft: 2,
-    transcriptTeaser: "Salut l'équipe, depuis votre déploiement de dimanche notre cron de minuit ne tourne plus…",
-    thumbGradient: "from-cyan-500 via-blue-500 to-indigo-500",
-    watched: false,
-  },
-  {
-    id: "ASY-439",
-    clientName: "Hana M.",
-    clientInitials: "HM",
-    clientAccent: "from-emerald-500 to-teal-500",
-    topic: "Petit retour positif sur la dernière session",
-    durationSeconds: 28,
-    hoursAgo: 3,
-    slaHoursLeft: 1,
-    transcriptTeaser: "Juste un mot pour dire merci, la migration s'est super bien passée, l'équipe est ravie…",
-    thumbGradient: "from-emerald-500 via-teal-500 to-cyan-500",
-    watched: true,
+    durationMinutes: 47,
+    formatId: "deep",
+    outcome: "resolved",
+    rating: 4,
+    agentName: "Fatima Z.",
+    agentInitials: "FZ",
   },
 ];
+
+// ─── Meeting transactions — per-meeting audit log shown in the drawer ───────
+
+export type TransactionType =
+  | "booking_created"
+  | "payment_received"
+  | "agent_assigned"
+  | "reminder_sent"
+  | "questionnaire_submitted"
+  | "voice_note_received"
+  | "session_started"
+  | "recording_started"
+  | "screen_share_started"
+  | "file_shared"
+  | "session_ended"
+  | "transcript_generated"
+  | "follow_up_scheduled"
+  | "escalated"
+  | "rescheduled"
+  | "no_show_charge"
+  | "credit_refunded";
+
+export interface MeetingTransaction {
+  id: string;
+  type: TransactionType;
+  /** Relative timestamp shown next to the entry, e.g. "09:00" or "+18 min". */
+  timestampLabel: string;
+  /** Free-form one-liner explaining what happened. Optional — events with a
+   *  rich `audio` block can omit this since the player already conveys context. */
+  note?: string;
+  /** Signed amount in € — positive = client charged, negative = refunded. Omit for non-monetary events. */
+  amountEur?: number;
+  /**
+   * Optional voice clip attached to the event. When set, the drawer renders an
+   * inline audio player (play button, animated waveform, duration, transcript
+   * excerpt). Used on voice notes, voice memos, and call transcripts.
+   */
+  audio?: AudioClip;
+}
+
+export interface AudioClip {
+  /** Duration label, e.g. "1:24" or "0:45". */
+  duration: string;
+  /** Display name of the person who recorded the clip. */
+  speaker: string;
+  /** 1-3 letter initials for the avatar bubble. */
+  initials: string;
+  /** Tailwind gradient classes (e.g. "from-violet-500 to-purple-600") for the avatar tint. */
+  accent: string;
+  /** Quoted excerpt — the AI transcript of what was said. */
+  excerpt: string;
+  /**
+   * Pseudo-waveform — list of bar heights as floats between 0 and 1.
+   * ~22 values renders a balanced strip in the player. Hand-authored per
+   * clip so two clips don't look identical.
+   */
+  waveform: number[];
+}
+
+/**
+ * Hard-coded, story-driven transaction timelines per past meeting.
+ *
+ * Each entry is keyed by `MeetingHistoryEntry.id`. Real backend will replace
+ * this with `GET /meetings/{id}/transactions`; for now we hand-author a
+ * coherent narrative per session so the drawer feels grounded rather than
+ * templated.
+ */
+const TRANSACTIONS_BY_MEETING: Record<string, MeetingTransaction[]> = {
+  // ── MTG-2147 · Mootaz B. · Daily team huddle (resolved, standard 28 min) ──
+  "MTG-2147": [
+    { id: "MTG-2147-T1", type: "booking_created",     timestampLabel: "J-7 · 14:22", note: "Créneau récurrent (chaque lundi 09:00) ajouté à l'agenda partagé via l'API Calendar." },
+    { id: "MTG-2147-T2", type: "payment_received",    timestampLabel: "J-7 · 14:22", note: "Abonnement Support Pro — facturation mensuelle (cycle en cours).", amountEur: 49 },
+    { id: "MTG-2147-T3", type: "reminder_sent",       timestampLabel: "J · 08:30",   note: "Rappel envoyé par e-mail + Slack DM à l'équipe support." },
+    { id: "MTG-2147-T4", type: "agent_assigned",      timestampLabel: "J · 08:58",   note: "Sara Martínez attribuée automatiquement (lead Customer Success du créneau)." },
+    { id: "MTG-2147-T5", type: "session_started",     timestampLabel: "09:00",       note: "Démarrage à l'heure — 4 participants connectés sur 5 attendus." },
+    { id: "MTG-2147-T6", type: "recording_started",   timestampLabel: "09:01",       note: "Enregistrement activé après consentement explicite des participants." },
+    { id: "MTG-2147-T7", type: "session_ended",       timestampLabel: "09:28",       note: "Salle fermée après 28 min de huddle (objectif 30 min respecté)." },
+    {
+      id: "MTG-2147-T8",
+      type: "transcript_generated",
+      timestampLabel: "09:31",
+      audio: {
+        duration: "28:14",
+        speaker: "Conversation · 5 participants",
+        initials: "DH",
+        accent: "from-violet-500 to-purple-600",
+        excerpt: "Sara : « Mootaz, où en sont les escalades ? » — Mootaz : « 3 ouvertes, dont 2 sur les agents IA qui partent en boucle sur les questions produit. »",
+        waveform: [0.35, 0.55, 0.7, 0.6, 0.8, 0.5, 0.65, 0.45, 0.75, 0.85, 0.6, 0.5, 0.55, 0.7, 0.65, 0.8, 0.55, 0.45, 0.65, 0.55, 0.4, 0.5],
+      },
+    },
+    {
+      id: "MTG-2147-T9",
+      type: "transcript_generated",
+      timestampLabel: "09:32",
+      audio: {
+        duration: "5:12",
+        speaker: "Tour de table · ouverture",
+        initials: "TT",
+        accent: "from-cyan-500 to-blue-500",
+        excerpt: "Sara : « On démarre avec les nouveautés produit. Imane absente, je fais le point pour elle. » — Omar : « De mon côté, 4 tickets bloqués cette semaine, j'aurai besoin d'un coup de main sur la priorisation. »",
+        waveform: [0.4, 0.55, 0.65, 0.5, 0.75, 0.6, 0.45, 0.7, 0.55, 0.65, 0.5, 0.8, 0.55, 0.45, 0.7, 0.6, 0.5, 0.75, 0.55, 0.45, 0.4, 0.5],
+      },
+    },
+    {
+      id: "MTG-2147-T10",
+      type: "transcript_generated",
+      timestampLabel: "09:33",
+      audio: {
+        duration: "3:48",
+        speaker: "Synthèse · 3 actions retenues",
+        initials: "PA",
+        accent: "from-amber-500 to-orange-500",
+        excerpt: "Mootaz : « On récapitule : Omar audite le prompt produit, Sara prépare le brief client, je pousse le rapport bug à Imane d'ici demain. » — Sara : « Validé, je bloque les créneaux. »",
+        waveform: [0.5, 0.65, 0.45, 0.7, 0.55, 0.85, 0.5, 0.6, 0.45, 0.75, 0.55, 0.65, 0.5, 0.7, 0.45, 0.6, 0.55, 0.75, 0.5, 0.45, 0.4, 0.55],
+      },
+    },
+  ],
+
+  // ── MTG-2146 · Karim Daouadji · Export CSV erreur 500 (escalated, deep 52 min) ──
+  "MTG-2146": [
+    { id: "MTG-2146-T1", type: "booking_created",         timestampLabel: "J-1 · 11:05", note: "Réservation depuis le widget de support — ticket TK-1052 lié automatiquement." },
+    { id: "MTG-2146-T2", type: "payment_received",        timestampLabel: "J-1 · 11:06", note: "Paiement Stripe capturé (carte ****4242).", amountEur: 99 },
+    {
+      id: "MTG-2146-T3",
+      type: "voice_note_received",
+      timestampLabel: "J-1 · 11:08",
+      note: "Karim laisse une note vocale d'urgence pour décrire le bug avant le call.",
+      audio: {
+        duration: "0:52",
+        speaker: "Karim Daouadji",
+        initials: "KD",
+        accent: "from-amber-500 to-orange-500",
+        excerpt: "Salut, c'est urgent : depuis ce matin tous nos exports CSV au-delà de 200k lignes tombent en erreur 500. Le client commercial nous met la pression, faut absolument qu'on regarde ça aujourd'hui.",
+        waveform: [0.8, 0.65, 0.9, 0.55, 0.7, 0.85, 0.45, 0.6, 0.75, 0.5, 0.8, 0.65, 0.55, 0.7, 0.45, 0.6, 0.85, 0.5, 0.65, 0.4, 0.7, 0.55],
+      },
+    },
+    { id: "MTG-2146-T4", type: "questionnaire_submitted", timestampLabel: "J-1 · 11:45", note: "Pré-questionnaire complété : stack PHP 8.2 · 240k lignes · export à 14h00." },
+    { id: "MTG-2146-T5", type: "file_shared",             timestampLabel: "J-1 · 11:46", note: "Fichier joint : « stack_trace_2026-05-20.txt » (1.2 MB)." },
+    { id: "MTG-2146-T6", type: "agent_assigned",          timestampLabel: "J-1 · 12:10", note: "Omar T. assigné par l'IA (match 94 % — historique exports PHP)." },
+    { id: "MTG-2146-T7", type: "session_started",         timestampLabel: "17:30",       note: "Connexion immédiate, latence < 80 ms." },
+    { id: "MTG-2146-T8", type: "screen_share_started",    timestampLabel: "17:42",       note: "Karim partage sa console Symfony — reproduction de l'erreur 500 en direct." },
+    { id: "MTG-2146-T9", type: "session_ended",           timestampLabel: "18:22",       note: "Cause racine identifiée (timeout MySQL) mais correctif hors scope support." },
+    { id: "MTG-2146-T10", type: "escalated",              timestampLabel: "18:24",       note: "Escalade vers l'équipe Ingénierie niveau 2 — ticket ENG-4421 créé avec contexte." },
+    {
+      id: "MTG-2146-T11",
+      type: "transcript_generated",
+      timestampLabel: "18:30",
+      audio: {
+        duration: "52:14",
+        speaker: "Conversation · Omar + Karim",
+        initials: "OK",
+        accent: "from-blue-500 to-cyan-500",
+        excerpt: "Omar : « C'est un timeout MySQL backend, pas un bug applicatif. Je passe à l'équipe Ingé. » — Karim : « Vous pouvez prioriser ? Pression commerciale depuis 2 jours. »",
+        waveform: [0.55, 0.7, 0.6, 0.8, 0.5, 0.65, 0.45, 0.75, 0.55, 0.85, 0.6, 0.5, 0.7, 0.55, 0.65, 0.45, 0.8, 0.55, 0.7, 0.5, 0.4, 0.55],
+      },
+    },
+    {
+      id: "MTG-2146-T12",
+      type: "transcript_generated",
+      timestampLabel: "18:31",
+      audio: {
+        duration: "8:42",
+        speaker: "Highlight · reproduction du bug",
+        initials: "RB",
+        accent: "from-rose-500 to-pink-500",
+        excerpt: "Karim : « Regarde, je relance un export sur 250k lignes maintenant. » — Omar : « Voilà, ça pète à 4 min 32. C'est cohérent avec la stack trace, le timeout côté MySQL est confirmé. »",
+        waveform: [0.6, 0.45, 0.75, 0.55, 0.7, 0.85, 0.5, 0.6, 0.45, 0.7, 0.55, 0.8, 0.45, 0.65, 0.75, 0.5, 0.6, 0.45, 0.7, 0.55, 0.4, 0.5],
+      },
+    },
+    {
+      id: "MTG-2146-T13",
+      type: "transcript_generated",
+      timestampLabel: "18:32",
+      audio: {
+        duration: "4:15",
+        speaker: "Décision · escalade sev-2",
+        initials: "DE",
+        accent: "from-amber-500 to-orange-500",
+        excerpt: "Omar : « Je marque ENG-4421 en sev-2 et je tag Yann en direct sur Slack. » — Karim : « Ça nous va, du moment qu'on a un retour technique demain matin avant l'appel commercial. »",
+        waveform: [0.5, 0.65, 0.55, 0.75, 0.45, 0.7, 0.6, 0.5, 0.85, 0.55, 0.65, 0.45, 0.7, 0.5, 0.6, 0.75, 0.55, 0.45, 0.65, 0.5, 0.4, 0.55],
+      },
+    },
+  ],
+
+  // ── MTG-2145 · Lina F. · Stripe webhook 401 (resolved, quick 12 min) ──
+  "MTG-2145": [
+    { id: "MTG-2145-T1", type: "booking_created",      timestampLabel: "J-1 · 13:50", note: "Réservation flash via le chat « Diagnostic Stripe » — priorité auto HAUTE." },
+    { id: "MTG-2145-T2", type: "payment_received",     timestampLabel: "J-1 · 13:50", note: "Paiement instantané validé (Apple Pay).", amountEur: 25 },
+    {
+      id: "MTG-2145-T3",
+      type: "voice_note_received",
+      timestampLabel: "J-1 · 13:51",
+      note: "Lina laisse une note vocale courte pour décrire le contexte du webhook 401.",
+      audio: {
+        duration: "0:36",
+        speaker: "Lina F.",
+        initials: "LF",
+        accent: "from-violet-500 to-purple-600",
+        excerpt: "Salut, c'est Lina de Helio. Depuis hier soir on reçoit du 401 sur tous nos webhook events Stripe, alors qu'on n'a touché à rien. Faut qu'on regarde ça vite, on n'a plus aucun event qui passe.",
+        waveform: [0.7, 0.55, 0.85, 0.5, 0.65, 0.75, 0.45, 0.6, 0.8, 0.55, 0.7, 0.5, 0.65, 0.85, 0.45, 0.6, 0.7, 0.55, 0.5, 0.65, 0.4, 0.55],
+      },
+    },
+    { id: "MTG-2145-T4", type: "agent_assigned",       timestampLabel: "J-1 · 13:52", note: "Fatima Z. assignée — seule certifiée Stripe disponible dans le créneau." },
+    { id: "MTG-2145-T5", type: "session_started",      timestampLabel: "14:15",       note: "Salle prête en 4 s — connexion sur le 1er anneau européen (Paris)." },
+    { id: "MTG-2145-T6", type: "screen_share_started", timestampLabel: "14:16",       note: "Lina partage son dashboard Stripe — webhook secret manquant côté env." },
+    { id: "MTG-2145-T7", type: "session_ended",        timestampLabel: "14:27",       note: "Correctif appliqué en direct — webhook répond 200 en moins de 2 min." },
+    {
+      id: "MTG-2145-T8",
+      type: "transcript_generated",
+      timestampLabel: "14:28",
+      audio: {
+        duration: "12:04",
+        speaker: "Conversation · Fatima + Lina",
+        initials: "FL",
+        accent: "from-emerald-500 to-teal-500",
+        excerpt: "Fatima : « Il te manque le webhook signing secret dans tes variables d'env, Stripe l'a rendu obligatoire la semaine dernière. » — Lina : « Ah génial, ça marche, le webhook répond 200 maintenant ! »",
+        waveform: [0.45, 0.6, 0.75, 0.5, 0.7, 0.85, 0.55, 0.45, 0.6, 0.7, 0.5, 0.65, 0.8, 0.55, 0.45, 0.6, 0.75, 0.5, 0.65, 0.4, 0.55, 0.5],
+      },
+    },
+    {
+      id: "MTG-2145-T9",
+      type: "transcript_generated",
+      timestampLabel: "14:29",
+      audio: {
+        duration: "2:14",
+        speaker: "Highlight · validation correctif",
+        initials: "VC",
+        accent: "from-cyan-500 to-blue-500",
+        excerpt: "Fatima : « Tu peux relancer un event test depuis Stripe ? » — Lina : « C'est fait — 200 OK. Et le mode replay fonctionne aussi. Merci, vraiment, on a perdu 20 minutes là où je pensais perdre 2 heures. »",
+        waveform: [0.5, 0.7, 0.45, 0.65, 0.85, 0.55, 0.5, 0.7, 0.6, 0.75, 0.45, 0.65, 0.55, 0.5, 0.7, 0.45, 0.6, 0.55, 0.65, 0.5, 0.4, 0.55],
+      },
+    },
+    { id: "MTG-2145-T10", type: "follow_up_scheduled", timestampLabel: "14:30",       note: "Check-in automatique programmé dans 24 h pour confirmer la stabilité." },
+  ],
+
+  // ── MTG-2144 · Nadia R. · Premium vs Entreprise (rescheduled, 22 min) ──
+  "MTG-2144": [
+    { id: "MTG-2144-T1", type: "booking_created",   timestampLabel: "J-2 · 16:30", note: "Réservation via le widget commercial — formulaire « Comparer les plans »." },
+    { id: "MTG-2144-T2", type: "payment_received",  timestampLabel: "J-2 · 16:30", note: "Session commerciale offerte — code promo SALES-DISCOVERY appliqué.", amountEur: 0 },
+    { id: "MTG-2144-T3", type: "agent_assigned",    timestampLabel: "J-2 · 16:35", note: "Sara Martínez attribuée (référente Mid-Market FR)." },
+    { id: "MTG-2144-T4", type: "reminder_sent",     timestampLabel: "J · 10:30",   note: "SMS de rappel envoyé 30 min avant — accusé de réception confirmé." },
+    { id: "MTG-2144-T5", type: "session_started",   timestampLabel: "11:00",       note: "Connexion OK — discussion sur les besoins multi-équipes engagée." },
+    { id: "MTG-2144-T6", type: "rescheduled",       timestampLabel: "11:14",       note: "Nadia doit reporter — réunion interne urgente. Nouveau créneau : J+3 14:00." },
+    { id: "MTG-2144-T7", type: "session_ended",     timestampLabel: "11:22",       note: "Salle fermée — créneau de remplacement bloqué, aucun nouveau paiement requis." },
+    {
+      id: "MTG-2144-T8",
+      type: "transcript_generated",
+      timestampLabel: "11:24",
+      audio: {
+        duration: "22:08",
+        speaker: "Conversation · Sara + Nadia",
+        initials: "SN",
+        accent: "from-violet-500 to-purple-600",
+        excerpt: "Sara : « Vous souhaitez comparer Premium et Entreprise ? » — Nadia : « On est 12 et on hésite entre facturation par siège vs. usage. Je dois écourter, on peut reprogrammer pour creuser ? »",
+        waveform: [0.5, 0.65, 0.45, 0.7, 0.55, 0.8, 0.5, 0.45, 0.65, 0.55, 0.75, 0.45, 0.6, 0.7, 0.5, 0.65, 0.55, 0.45, 0.7, 0.55, 0.4, 0.5],
+      },
+    },
+    {
+      id: "MTG-2144-T9",
+      type: "transcript_generated",
+      timestampLabel: "11:25",
+      audio: {
+        duration: "1:42",
+        speaker: "Highlight · préparation report",
+        initials: "PR",
+        accent: "from-rose-500 to-pink-500",
+        excerpt: "Sara : « Pas de souci. D'ici J+3, je prépare un comparatif chiffré sur la facturation par siège vs. usage adapté à vos 12 sièges. » — Nadia : « Parfait, on revient avec le CFO pour la prochaine session. »",
+        waveform: [0.55, 0.7, 0.5, 0.65, 0.8, 0.45, 0.6, 0.5, 0.7, 0.55, 0.85, 0.5, 0.65, 0.45, 0.7, 0.55, 0.6, 0.5, 0.65, 0.45, 0.4, 0.55],
+      },
+    },
+  ],
+
+  // ── MTG-2143 · Ahmed B. · Onboarding workspace (resolved, standard 38 min) ──
+  "MTG-2143": [
+    { id: "MTG-2143-T1", type: "booking_created",         timestampLabel: "J-3 · 10:10", note: "Réservation lancée depuis l'onboarding du nouveau workspace « ab-corp »." },
+    { id: "MTG-2143-T2", type: "payment_received",        timestampLabel: "J-3 · 10:10", note: "Session offerte — code ONBOARDING-2026 (–100 %).", amountEur: 0 },
+    { id: "MTG-2143-T3", type: "questionnaire_submitted", timestampLabel: "J-2 · 09:00", note: "Stack déclarée : Notion · Slack · Linear · 12 utilisateurs à provisionner." },
+    { id: "MTG-2143-T4", type: "agent_assigned",          timestampLabel: "J-2 · 09:15", note: "Mehdi K. assigné — spécialiste onboarding multi-outils." },
+    { id: "MTG-2143-T6", type: "session_started",         timestampLabel: "15:45",       note: "Démarrage à l'heure — 3 membres côté client présents." },
+    { id: "MTG-2143-T7", type: "file_shared",             timestampLabel: "15:58",       note: "Templates Notion appliqués (3) + guide PDF onboarding envoyé." },
+    { id: "MTG-2143-T8", type: "session_ended",           timestampLabel: "16:23",       note: "Workspace configuré, équipe formée — Ahmed valide la prise en main." },
+    {
+      id: "MTG-2143-T9",
+      type: "transcript_generated",
+      timestampLabel: "16:24",
+      audio: {
+        duration: "38:21",
+        speaker: "Conversation · Mehdi + Ahmed",
+        initials: "MA",
+        accent: "from-blue-500 to-cyan-500",
+        excerpt: "Mehdi : « J'ai poussé 3 templates Notion qui couvrent les sprints, l'onboarding et le suivi clients. » — Ahmed : « Top, c'est beaucoup plus clair que je pensais. On peut se faire un point dans une semaine ? »",
+        waveform: [0.5, 0.65, 0.45, 0.7, 0.6, 0.8, 0.55, 0.5, 0.65, 0.75, 0.45, 0.6, 0.7, 0.55, 0.5, 0.65, 0.8, 0.55, 0.45, 0.6, 0.4, 0.5],
+      },
+    },
+    {
+      id: "MTG-2143-T10",
+      type: "transcript_generated",
+      timestampLabel: "16:25",
+      audio: {
+        duration: "11:28",
+        speaker: "Highlight · configuration permissions",
+        initials: "CP",
+        accent: "from-violet-500 to-purple-600",
+        excerpt: "Mehdi : « On configure les permissions multi-tenant maintenant. Tu veux que tes leads aient accès en écriture aux bases clients ? » — Ahmed : « Oui, mais pas aux finances — c'est sensible et je préfère garder le contrôle dessus. »",
+        waveform: [0.45, 0.6, 0.7, 0.55, 0.75, 0.5, 0.65, 0.85, 0.55, 0.45, 0.7, 0.6, 0.5, 0.75, 0.55, 0.45, 0.65, 0.7, 0.5, 0.55, 0.4, 0.5],
+      },
+    },
+    { id: "MTG-2143-T11", type: "follow_up_scheduled",    timestampLabel: "16:26",       note: "Check-in « 1 semaine » planifié automatiquement pour J+7 15:00." },
+  ],
+
+  // ── MTG-2142 · Imane Anouar · Agent IA hallucine (no_show, deep, 0 min) ──
+  "MTG-2142": [
+    { id: "MTG-2142-T1", type: "booking_created",   timestampLabel: "J-3 · 14:00", note: "Réservation Deep Dive — sujet « Hallucinations Agent IA produit »." },
+    { id: "MTG-2142-T2", type: "payment_received",  timestampLabel: "J-3 · 14:01", note: "Paiement Stripe capturé (CB).", amountEur: 99 },
+    {
+      id: "MTG-2142-T3",
+      type: "voice_note_received",
+      timestampLabel: "J-3 · 14:05",
+      note: "Imane laisse une note vocale détaillée pour cadrer le sujet du Deep Dive.",
+      audio: {
+        duration: "1:42",
+        speaker: "Imane Anouar",
+        initials: "IA",
+        accent: "from-emerald-500 to-teal-500",
+        excerpt: "Hello, c'est Imane. On a remarqué que notre agent IA produit hallucine systématiquement sur les questions liées au pricing entreprise — il invente des paliers qui n'existent pas. J'aimerais qu'on regarde le prompt et qu'on isole le pattern qui déclenche ça.",
+        waveform: [0.6, 0.45, 0.75, 0.55, 0.7, 0.85, 0.5, 0.6, 0.45, 0.7, 0.55, 0.8, 0.45, 0.65, 0.55, 0.7, 0.5, 0.6, 0.75, 0.45, 0.55, 0.5],
+      },
+    },
+    { id: "MTG-2142-T4", type: "agent_assigned",    timestampLabel: "J-3 · 14:20", note: "Omar T. assigné — spécialiste prompt tuning / fine-tuning." },
+    { id: "MTG-2142-T5", type: "reminder_sent",     timestampLabel: "J-1 · 19:00", note: "Rappel J-1 envoyé par e-mail (lu)." },
+    { id: "MTG-2142-T6", type: "reminder_sent",     timestampLabel: "J · 09:00",   note: "SMS de rappel envoyé 1 h avant — non lu." },
+    { id: "MTG-2142-T7", type: "session_started",   timestampLabel: "10:00",       note: "Omar rejoint la salle à l'heure. Client absent." },
+    { id: "MTG-2142-T8", type: "no_show_charge",    timestampLabel: "10:10",       note: "Politique no-show appliquée après 10 min d'attente — 50 % du tarif retenu.", amountEur: 50 },
+    { id: "MTG-2142-T9", type: "credit_refunded",   timestampLabel: "10:11",       note: "Remboursement partiel des 50 % restants sur la carte d'origine.", amountEur: -49 },
+    {
+      id: "MTG-2142-T10",
+      type: "transcript_generated",
+      timestampLabel: "10:12",
+      audio: {
+        duration: "1:42",
+        speaker: "Highlight · note vocale d'Imane",
+        initials: "IA",
+        accent: "from-emerald-500 to-teal-500",
+        excerpt: "Imane : « Notre agent IA hallucine systématiquement sur les questions liées au pricing entreprise — il invente des paliers qui n'existent pas. J'aimerais qu'on regarde le prompt et qu'on isole le pattern qui déclenche ça. »",
+        waveform: [0.6, 0.45, 0.75, 0.55, 0.7, 0.85, 0.5, 0.6, 0.45, 0.7, 0.55, 0.8, 0.45, 0.65, 0.55, 0.7, 0.5, 0.6, 0.75, 0.45, 0.55, 0.5],
+      },
+    },
+  ],
+
+  // ── MTG-2141 · Rachid Mansouri · Cron de minuit (resolved, deep 47 min) ──
+  "MTG-2141": [
+    { id: "MTG-2141-T1", type: "booking_created",         timestampLabel: "J-4 · 09:33", note: "Réservation Deep Dive en urgence — sévérité « incident production »." },
+    { id: "MTG-2141-T2", type: "payment_received",        timestampLabel: "J-4 · 09:33", note: "Paiement validé Stripe — facturation marquée comme « urgence support ».", amountEur: 99 },
+    {
+      id: "MTG-2141-T3",
+      type: "voice_note_received",
+      timestampLabel: "J-4 · 09:35",
+      note: "Rachid envoie une note vocale d'urgence pour décrire l'incident prod avant le call.",
+      audio: {
+        duration: "1:18",
+        speaker: "Rachid Mansouri",
+        initials: "RM",
+        accent: "from-cyan-500 to-blue-500",
+        excerpt: "Salut, c'est Rachid de Lumio. On a un incident prod chaud : notre cron de minuit ne s'exécute plus depuis le déploiement de dimanche, et on ne voit aucune erreur dans les logs. C'est silencieux mais bloquant, le batch de synchro client tourne plus. Faut qu'on regarde aujourd'hui si possible.",
+        waveform: [0.75, 0.55, 0.85, 0.6, 0.7, 0.5, 0.8, 0.65, 0.45, 0.7, 0.55, 0.85, 0.5, 0.65, 0.75, 0.45, 0.6, 0.7, 0.55, 0.5, 0.45, 0.6],
+      },
+    },
+    { id: "MTG-2141-T4", type: "questionnaire_submitted", timestampLabel: "J-3 · 12:00", note: "Pré-call : logs Datadog joints + plage horaire incident isolée." },
+    { id: "MTG-2141-T5", type: "file_shared",             timestampLabel: "J-3 · 12:01", note: "Pièces jointes : « cron.log », « env.staging.diff », « deploy_2026-05-18.txt »." },
+    { id: "MTG-2141-T6", type: "agent_assigned",          timestampLabel: "J-3 · 14:00", note: "Fatima Z. assignée — profil DevOps senior, expérience cron + timezones." },
+    { id: "MTG-2141-T7", type: "session_started",         timestampLabel: "16:20",       note: "Connexion établie + accès SSH read-only validé côté staging." },
+    { id: "MTG-2141-T8", type: "screen_share_started",    timestampLabel: "16:25",       note: "Rachid partage le pipeline CI — cron TZ=UTC mais host basculé sur Europe/Paris." },
+    { id: "MTG-2141-T9", type: "session_ended",           timestampLabel: "17:07",       note: "Correctif déployé en live (PR #4421) — cron exécuté avec succès en test." },
+    {
+      id: "MTG-2141-T10",
+      type: "transcript_generated",
+      timestampLabel: "17:10",
+      audio: {
+        duration: "47:06",
+        speaker: "Conversation · Fatima + Rachid",
+        initials: "FR",
+        accent: "from-emerald-500 to-teal-500",
+        excerpt: "Fatima : « Ton cron est en TZ=UTC mais ta machine vient de basculer sur Europe/Paris. Donc il s'exécute à 02:00 au lieu de minuit. » — Rachid : « Aaah donc le job tourne, mais 2 h trop tard ? »",
+        waveform: [0.55, 0.7, 0.45, 0.65, 0.8, 0.55, 0.5, 0.7, 0.6, 0.85, 0.5, 0.65, 0.55, 0.75, 0.45, 0.6, 0.7, 0.5, 0.65, 0.55, 0.4, 0.5],
+      },
+    },
+    {
+      id: "MTG-2141-T11",
+      type: "transcript_generated",
+      timestampLabel: "17:11",
+      audio: {
+        duration: "5:32",
+        speaker: "Highlight · déploiement live",
+        initials: "DL",
+        accent: "from-rose-500 to-pink-500",
+        excerpt: "Fatima : « PR mergée, on déclenche le run de test. » — Rachid : « Premier run à 00:00:01 pile, ça fonctionne ! Tu m'as sauvé la prod, sérieusement, je te dois une bière. »",
+        waveform: [0.5, 0.65, 0.55, 0.75, 0.45, 0.7, 0.6, 0.5, 0.8, 0.55, 0.65, 0.45, 0.7, 0.5, 0.6, 0.75, 0.55, 0.45, 0.65, 0.5, 0.4, 0.55],
+      },
+    },
+    {
+      id: "MTG-2141-T12",
+      type: "transcript_generated",
+      timestampLabel: "17:12",
+      audio: {
+        duration: "3:48",
+        speaker: "Highlight · post-mortem",
+        initials: "PM",
+        accent: "from-amber-500 to-orange-500",
+        excerpt: "Fatima : « Pour éviter ça à l'avenir : ajoute TZ=UTC en variable d'env système. » — Rachid : « Noté. Et je vais brancher une alerte Slack à H+1 minute pour avoir un radar dès qu'un cron rate. »",
+        waveform: [0.55, 0.45, 0.7, 0.5, 0.65, 0.8, 0.55, 0.5, 0.65, 0.45, 0.75, 0.55, 0.7, 0.5, 0.45, 0.65, 0.6, 0.5, 0.7, 0.55, 0.4, 0.5],
+      },
+    },
+  ],
+};
+
+/**
+ * Return the transaction timeline for a past meeting. Empty array if no entry
+ * has been hand-authored for that meeting id — the drawer renders gracefully.
+ */
+export function getMeetingTransactions(entry: MeetingHistoryEntry): MeetingTransaction[] {
+  return TRANSACTIONS_BY_MEETING[entry.id] ?? [];
+}
 
 // ─── Agent performance KPIs ──────────────────────────────────────────────────
 
@@ -785,7 +1269,7 @@ export interface AgentActivityItem {
 export const AGENT_ACTIVITY: AgentActivityItem[] = [
   { id: "EV1", type: "rating", minutesAgo: 4, text: "Karim t'a noté 5★ sur la session « Export CSV »", emoji: "🌟" },
   { id: "EV2", type: "joined", minutesAgo: 9, text: "Mootaz a rejoint la salle pour la migration Notion", emoji: "🟢" },
-  { id: "EV3", type: "escalation", minutesAgo: 23, text: "Demande critique d'Ahmed B. (Enterprise) — SLA 10 min", emoji: "🚨" },
+  { id: "EV3", type: "escalation", minutesAgo: 23, text: "Demande urgente d'Ahmed B. (Enterprise) — SLA 10 min", emoji: "🚨" },
   { id: "EV4", type: "resolved", minutesAgo: 41, text: "Ticket TK-1054 marqué résolu", emoji: "✅" },
   { id: "EV5", type: "schedule", minutesAgo: 88, text: "Lina F. a réservé un créneau pour Stripe à 11h30", emoji: "📅" },
 ];
