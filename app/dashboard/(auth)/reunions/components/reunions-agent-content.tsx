@@ -70,6 +70,7 @@ import {
   AGENT_PRESENCE,
   INCOMING_REQUESTS,
   AGENT_TODAY,
+  UPCOMING_MEETINGS,
   MEETING_HISTORY,
   getMeetingTransactions,
   AGENT_KPIS,
@@ -180,132 +181,6 @@ function useMinuteTick() {
     const id = setInterval(() => setTick((t) => t + 1), 60_000);
     return () => clearInterval(id);
   }, []);
-}
-
-// ─── Section: Presence + workload header ────────────────────────────────────
-
-function PresenceBar({
-  presence,
-  onChange,
-  workload,
-}: {
-  presence: AgentPresence;
-  onChange: (next: AgentPresence) => void;
-  workload: number;
-}) {
-  const active = AGENT_PRESENCE.find((p) => p.id === presence) ?? AGENT_PRESENCE[0];
-  // Donut for the workload — single arc, animated.
-  const donut = useMemo(() => {
-    const size = 60;
-    const r = size / 2 - 4;
-    const c = 2 * Math.PI * r;
-    const dash = c * (workload / 100);
-    return { size, r, c, dash };
-  }, [workload]);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="relative overflow-hidden rounded-3xl border bg-card shadow-sm"
-    >
-      {/* Soft tinted backdrop matching presence */}
-      <div className={cn("absolute inset-0 opacity-[0.04] bg-gradient-to-br pointer-events-none", active.gradient)} />
-
-      <div className="relative grid gap-4 p-5 md:grid-cols-[1fr_auto_auto] md:items-center">
-        {/* LEFT — presence pills */}
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm">
-              <HeadphonesIcon className="h-4 w-4" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="text-base font-bold tracking-tight">Cockpit Agent</h2>
-              <p className="text-[11px] text-muted-foreground">{active.sublabel}</p>
-            </div>
-            <div className="flex flex-col items-end gap-1.5 shrink-0">
-              <FlowStateBadge streak={5} />
-              <EnergyMeter value={Math.max(20, 100 - workload)} />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {AGENT_PRESENCE.map((p) => {
-              const isActive = p.id === presence;
-              return (
-                <motion.button
-                  key={p.id}
-                  whileTap={{ scale: 0.96 }}
-                  onClick={() => onChange(p.id)}
-                  className={cn(
-                    "relative inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
-                    isActive
-                      ? cn("text-white shadow-md border-transparent bg-gradient-to-r", p.gradient)
-                      : "bg-background hover:bg-muted/50 text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <span className={cn("relative flex h-2 w-2 rounded-full", isActive ? "bg-white" : p.dot)}>
-                    {isActive && (
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
-                    )}
-                  </span>
-                  {p.label}
-                </motion.button>
-              );
-            })}
-          </div>
-
-          {/* Mapping chip — what the CLIENT sees right now */}
-          <div className="inline-flex items-start gap-2 rounded-xl border border-dashed border-violet-500/30 bg-violet-500/[0.04] px-3 py-2 text-[11px]">
-            <EyeIcon className="h-3.5 w-3.5 text-violet-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-semibold text-violet-700 dark:text-violet-400">Le client voit : </span>
-              <span className="text-muted-foreground">{active.clientSeesAs}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* MIDDLE — workload donut */}
-        <div className="flex items-center gap-3">
-          <div className="relative flex items-center justify-center">
-            <svg width={donut.size} height={donut.size} className="-rotate-90">
-              <circle cx={donut.size / 2} cy={donut.size / 2} r={donut.r} className="fill-none stroke-muted" strokeWidth={5} />
-              <motion.circle
-                cx={donut.size / 2}
-                cy={donut.size / 2}
-                r={donut.r}
-                className={cn(
-                  "fill-none",
-                  workload > 80 ? "stroke-rose-500" : workload > 60 ? "stroke-amber-500" : "stroke-emerald-500",
-                )}
-                strokeWidth={5}
-                strokeLinecap="round"
-                initial={{ strokeDasharray: `0 ${donut.c}` }}
-                animate={{ strokeDasharray: `${donut.dash} ${donut.c}` }}
-                transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
-              />
-            </svg>
-            <span className="absolute text-sm font-bold tabular-nums">{workload}%</span>
-          </div>
-          <div className="text-left">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Charge</p>
-            <p className="text-xs font-medium">5 / 8 créneaux</p>
-            <p className="text-[10px] text-muted-foreground">Jusqu'à 18h00</p>
-          </div>
-        </div>
-
-        {/* RIGHT — mini KPIs */}
-        <div className="flex divide-x divide-border rounded-xl border bg-muted/30">
-          {AGENT_KPIS.slice(0, 3).map((k) => (
-            <div key={k.label} className="px-4 py-2 text-center">
-              <p className="text-base font-bold tabular-nums">{k.value}</p>
-              <p className="text-[9px] uppercase tracking-wider text-muted-foreground whitespace-nowrap">{k.label}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </motion.div>
-  );
 }
 
 // ─── Section: Live call hero (top) ──────────────────────────────────────────
@@ -482,9 +357,198 @@ function LiveCallHero({ slot, onExpand }: { slot: AgentSlot; onExpand: () => voi
   );
 }
 
-// ─── Section: Incoming queue ────────────────────────────────────────────────
+// ─── Section: Meetings hub — 3-tab cockpit (à confirmer / à venir / passées) ─
 
-function IncomingQueue({
+type MeetingsHubTab = "to-confirm" | "upcoming" | "past";
+
+function MeetingsHub({
+  onAccept,
+  onReschedule,
+  onDecline,
+  onJoinUpcoming,
+}: {
+  onAccept: (req: IncomingRequest) => void;
+  onReschedule: (req: IncomingRequest) => void;
+  onDecline: (req: IncomingRequest) => void;
+  onJoinUpcoming: (meeting: ScheduledMeeting) => void;
+}) {
+  useMinuteTick();
+  const [tab, setTab] = useState<MeetingsHubTab>("to-confirm");
+
+  // Counts feed the tab badges.
+  const counts = useMemo(
+    () => ({
+      "to-confirm": INCOMING_REQUESTS.length,
+      upcoming: UPCOMING_MEETINGS.length,
+      past: MEETING_HISTORY.length,
+    }),
+    [],
+  );
+
+  const tabs: {
+    id: MeetingsHubTab;
+    label: string;
+    sub: string;
+    icon: typeof ClockIcon;
+    activeText: string;
+    barFrom: string;
+    iconBg: string;
+    iconText: string;
+  }[] = [
+    {
+      id: "to-confirm",
+      label: "À confirmer",
+      sub: "Backoffice",
+      icon: ClockIcon,
+      activeText: "text-amber-700 dark:text-amber-400",
+      barFrom: "from-amber-500 to-orange-500",
+      iconBg: "bg-amber-500/10",
+      iconText: "text-amber-600",
+    },
+    {
+      id: "upcoming",
+      label: "À venir",
+      sub: "Planifiées & validées",
+      icon: CalendarClockIcon,
+      activeText: "text-blue-700 dark:text-blue-400",
+      barFrom: "from-blue-500 to-violet-500",
+      iconBg: "bg-blue-500/10",
+      iconText: "text-blue-600",
+    },
+    {
+      id: "past",
+      label: "Passées",
+      sub: "Historique 7 j",
+      icon: HistoryIcon,
+      activeText: "text-slate-800 dark:text-slate-200",
+      barFrom: "from-slate-600 to-slate-800",
+      iconBg: "bg-slate-500/10",
+      iconText: "text-slate-600 dark:text-slate-300",
+    },
+  ];
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="overflow-hidden rounded-2xl border bg-card shadow-sm"
+    >
+      {/* ─── Header: title ───────────────────────────────────────────── */}
+      <div className="flex items-end justify-between gap-3 px-5 pt-4 pb-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold tracking-tight">Réunions</h2>
+          <p className="text-[11px] text-muted-foreground">
+            Gestion centralisée · valide, rejoins, audite
+          </p>
+        </div>
+      </div>
+
+      {/* ─── Tab strip: segmented control with animated indicator ───── */}
+      <div className="grid grid-cols-3 gap-1 border-b border-border/60 bg-muted/20 px-3 pt-2 pb-0">
+        {tabs.map((t) => {
+          const active = tab === t.id;
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              aria-pressed={active}
+              className={cn(
+                "group relative flex items-center gap-2.5 rounded-t-xl px-3 py-2.5 text-left transition-all",
+                active
+                  ? "bg-background shadow-[0_-1px_0_0_rgba(0,0,0,0.04)] dark:shadow-[0_-1px_0_0_rgba(255,255,255,0.04)]"
+                  : "hover:bg-background/60",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+                  active ? cn(t.iconBg, t.iconText) : "bg-muted/40 text-muted-foreground/60 group-hover:bg-muted/60",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span
+                  className={cn(
+                    "truncate text-sm font-semibold transition-colors",
+                    active ? t.activeText : "text-muted-foreground group-hover:text-foreground",
+                  )}
+                >
+                  {t.label}
+                </span>
+                <span className="truncate text-[10px] text-muted-foreground/80">{t.sub}</span>
+              </span>
+              <span
+                className={cn(
+                  "inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums transition-all",
+                  active
+                    ? cn("bg-gradient-to-r text-white shadow-sm", t.barFrom)
+                    : "bg-muted text-muted-foreground/70",
+                )}
+              >
+                {counts[t.id]}
+              </span>
+              {active && (
+                <motion.span
+                  layoutId="meetings-hub-active-bar"
+                  className={cn("absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-gradient-to-r", t.barFrom)}
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ─── Animated tab content ──────────────────────────────────── */}
+      <AnimatePresence mode="wait" initial={false}>
+        {tab === "to-confirm" && (
+          <motion.div
+            key="to-confirm"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+          >
+            <ToConfirmTabBody
+              onAccept={onAccept}
+              onReschedule={onReschedule}
+              onDecline={onDecline}
+            />
+          </motion.div>
+        )}
+        {tab === "upcoming" && (
+          <motion.div
+            key="upcoming"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+          >
+            <UpcomingTabBody onJoin={onJoinUpcoming} />
+          </motion.div>
+        )}
+        {tab === "past" && (
+          <motion.div
+            key="past"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+          >
+            <PastTabBody />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
+// ─── Tab body 1/3: To confirm (backoffice) — uses existing IncomingRow ───────
+
+function ToConfirmTabBody({
   onAccept,
   onReschedule,
   onDecline,
@@ -493,45 +557,425 @@ function IncomingQueue({
   onReschedule: (req: IncomingRequest) => void;
   onDecline: (req: IncomingRequest) => void;
 }) {
-  useMinuteTick();
   const [expandedId, setExpandedId] = useState<string | null>(INCOMING_REQUESTS[0]?.id ?? null);
+
+  if (INCOMING_REQUESTS.length === 0) {
+    return (
+      <EmptyState
+        icon={CheckCircle2Icon}
+        title="Tout est validé"
+        description="Aucune demande ne t'attend en file. Profite-en pour passer un café ☕"
+        tone="emerald"
+      />
+    );
+  }
+
+  return (
+    <div className="divide-y">
+      <div className="flex items-center justify-between gap-2 bg-amber-500/[0.04] px-5 py-2 text-[11px] text-amber-700 dark:text-amber-400">
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <HeartbeatDot color="bg-amber-500" size="h-1.5 w-1.5" />
+          Trié par urgence × match IA · le client attend en temps réel
+        </span>
+        <span className="text-muted-foreground">
+          {INCOMING_REQUESTS.filter((r) => r.urgency === "critical").length} critique
+          {INCOMING_REQUESTS.filter((r) => r.urgency === "critical").length > 1 ? "s" : ""}
+        </span>
+      </div>
+      {INCOMING_REQUESTS.map((req, i) => (
+        <IncomingRow
+          key={req.id}
+          req={req}
+          index={i}
+          expanded={expandedId === req.id}
+          onExpand={() => setExpandedId(expandedId === req.id ? null : req.id)}
+          onAccept={() => onAccept(req)}
+          onReschedule={() => onReschedule(req)}
+          onDecline={() => onDecline(req)}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ─── Tab body 2/3: Upcoming meetings ─────────────────────────────────────────
+
+function UpcomingTabBody({ onJoin }: { onJoin: (meeting: ScheduledMeeting) => void }) {
+  if (UPCOMING_MEETINGS.length === 0) {
+    return (
+      <EmptyState
+        icon={CalendarClockIcon}
+        title="Pas de réunion planifiée"
+        description="Aucun RDV validé pour les prochains jours."
+        tone="blue"
+      />
+    );
+  }
+
+  return (
+    <div className="divide-y">
+      <div className="flex items-center justify-between gap-2 bg-blue-500/[0.04] px-5 py-2 text-[11px] text-blue-700 dark:text-blue-400">
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          <HeartbeatDot color="bg-blue-500" size="h-1.5 w-1.5" />
+          Triées par horaire · rejoins quand le client est prêt
+        </span>
+        <span className="text-muted-foreground">
+          {UPCOMING_MEETINGS.filter((m) => m.startsInMinutes <= 15 && m.status !== "ended").length}{" "}
+          imminente
+          {UPCOMING_MEETINGS.filter((m) => m.startsInMinutes <= 15 && m.status !== "ended").length > 1 ? "s" : ""}
+        </span>
+      </div>
+      {UPCOMING_MEETINGS.map((m, i) => (
+        <UpcomingMeetingRow key={m.id} meeting={m} index={i} onJoin={() => onJoin(m)} />
+      ))}
+    </div>
+  );
+}
+
+function UpcomingMeetingRow({
+  meeting,
+  index,
+  onJoin,
+}: {
+  meeting: ScheduledMeeting;
+  index: number;
+  onJoin: () => void;
+}) {
+  const agent = SUPPORT_AGENTS.find((a) => a.id === meeting.agentId);
+  const format = MEETING_FORMATS.find((f) => f.id === meeting.formatId) ?? MEETING_FORMATS[1];
+
+  const startsIn = meeting.startsInMinutes;
+  const isLive = meeting.status === "live" || (startsIn <= 0 && startsIn > -meeting.durationMinutes);
+  const isImminent = !isLive && startsIn > 0 && startsIn <= 15;
+
+  // Human-readable time-until-start.
+  let whenLabel: string;
+  if (isLive) {
+    whenLabel = "En cours";
+  } else if (startsIn <= 0) {
+    whenLabel = "Terminée";
+  } else if (startsIn < 60) {
+    whenLabel = `dans ${startsIn} min`;
+  } else if (startsIn < 60 * 24) {
+    const h = Math.floor(startsIn / 60);
+    const m = startsIn % 60;
+    whenLabel = `dans ${h}h${m > 0 ? ` ${m.toString().padStart(2, "0")}` : ""}`;
+  } else {
+    const d = Math.floor(startsIn / (60 * 24));
+    whenLabel = `dans ${d} j`;
+  }
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="rounded-2xl border bg-card"
+      initial={{ opacity: 0, x: -8 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: 0.04 * index }}
+      className={cn(
+        "relative px-5 py-4 transition-colors",
+        isLive && "bg-emerald-500/[0.04]",
+        isImminent && "bg-amber-500/[0.03]",
+      )}
     >
-      <div className="flex items-center justify-between px-5 py-4 border-b">
-        <div>
-          <h2 className="text-base font-bold tracking-tight">
-            File d'attente
-          </h2>
-          <p className="text-[11px] text-muted-foreground">
-            Triée par urgence × match IA · le client attend en temps réel
-          </p>
+      {isLive && (
+        <motion.span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-emerald-500"
+          animate={{ opacity: [0, 0.04, 0] }}
+          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        />
+      )}
+
+      <div className="relative flex items-center gap-4">
+        {/* Avatar — agent assigné */}
+        <div className="relative shrink-0">
+          <Avatar className="h-10 w-10">
+            <AvatarFallback
+              className={cn(
+                "bg-gradient-to-br text-xs font-bold text-white",
+                agent?.accent ?? "from-slate-400 to-slate-600",
+              )}
+            >
+              {agent?.initials ?? "?"}
+            </AvatarFallback>
+          </Avatar>
+          <span
+            className={cn(
+              "absolute -bottom-0.5 -right-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full ring-2 ring-card",
+              isLive ? "bg-emerald-500" : isImminent ? "bg-amber-500" : "bg-blue-500",
+            )}
+          />
         </div>
-        <Badge variant="outline" className="gap-1.5">
-          <HeartbeatDot color="bg-rose-500" size="h-2 w-2" />
-          {INCOMING_REQUESTS.length} en attente
-        </Badge>
+
+        {/* Main info */}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="truncate text-sm font-semibold">{meeting.title}</span>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                <SoundBars className="h-2.5" />
+                Live
+              </span>
+            )}
+            {isImminent && (
+              <motion.span
+                animate={{ scale: [1, 1.05, 1] }}
+                transition={{ duration: 1.4, repeat: Infinity }}
+                className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400"
+              >
+                <ZapIcon className="h-2.5 w-2.5" />
+                Imminent
+              </motion.span>
+            )}
+          </div>
+
+          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span className="font-medium text-foreground/80">{agent?.name ?? "Agent à assigner"}</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1">
+              <format.icon className="h-3 w-3" />
+              {format.label}
+            </span>
+            <span>·</span>
+            <span className="tabular-nums">{meeting.durationMinutes} min</span>
+          </div>
+
+          {meeting.tags && meeting.tags.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              {meeting.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full bg-muted/60 px-1.5 py-0 text-[9px] text-muted-foreground"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* When + actions */}
+        <div className="hidden shrink-0 items-center gap-4 sm:flex">
+          <div className="min-w-[88px] text-right">
+            <p
+              className={cn(
+                "text-xs font-bold tabular-nums",
+                isLive ? "text-emerald-600" : isImminent ? "text-amber-600" : "text-foreground",
+              )}
+            >
+              <ClockIcon className="-mt-0.5 mr-0.5 inline h-3 w-3" />
+              {whenLabel}
+            </p>
+            <p className="mt-0.5 text-[10px] text-muted-foreground">{meeting.durationMinutes} min prévues</p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <MagneticBtn strength={8}>
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={onJoin}
+              disabled={startsIn > 60 * 24}
+              className={cn(
+                "inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r px-3 text-xs font-semibold text-white shadow-md transition-all hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:shadow-md",
+                isLive
+                  ? "from-emerald-500 to-teal-500"
+                  : isImminent
+                    ? "from-amber-500 to-orange-500"
+                    : "from-blue-500 to-violet-500",
+              )}
+              title={isLive ? "Rejoindre la salle en cours" : "Ouvrir la salle"}
+            >
+              <VideoIcon className="h-3.5 w-3.5" />
+              {isLive ? "Rejoindre" : isImminent ? "Préparer" : "Ouvrir"}
+            </motion.button>
+          </MagneticBtn>
+          <button
+            type="button"
+            onClick={() => toast("Reprogrammation à venir", { description: "Choisis un nouveau créneau avec le client" })}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border bg-background text-muted-foreground transition-colors hover:border-blue-500/40 hover:bg-blue-500/10 hover:text-blue-600"
+            title="Reprogrammer"
+          >
+            <CalendarClockIcon className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
-      <div className="divide-y">
-        {INCOMING_REQUESTS.map((req, i) => (
-          <IncomingRow
-            key={req.id}
-            req={req}
-            index={i}
-            expanded={expandedId === req.id}
-            onExpand={() => setExpandedId(expandedId === req.id ? null : req.id)}
-            onAccept={() => onAccept(req)}
-            onReschedule={() => onReschedule(req)}
-            onDecline={() => onDecline(req)}
-          />
-        ))}
-      </div>
+      {meeting.brief && (
+        <div className="mt-3 ml-14 rounded-lg border bg-muted/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+          <span className="font-semibold text-foreground/80">Brief client : </span>
+          {meeting.brief}
+        </div>
+      )}
     </motion.div>
+  );
+}
+
+// ─── Tab body 3/3: Past meetings (history, with filters) ─────────────────────
+
+function PastTabBody() {
+  const [openEntry, setOpenEntry] = useState<MeetingHistoryEntry | null>(null);
+  const [search, setSearch] = useState("");
+  const [issueFilter, setIssueFilter] = useState<MeetingOutcome | "all">("all");
+
+  const countByOutcome = useMemo(
+    () => ({
+      all: MEETING_HISTORY.length,
+      resolved: MEETING_HISTORY.filter((m) => m.outcome === "resolved").length,
+      rescheduled: MEETING_HISTORY.filter((m) => m.outcome === "rescheduled").length,
+      escalated: MEETING_HISTORY.filter((m) => m.outcome === "escalated").length,
+      no_show: MEETING_HISTORY.filter((m) => m.outcome === "no_show").length,
+    }),
+    [],
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return MEETING_HISTORY.filter((m) => {
+      if (issueFilter !== "all" && m.outcome !== issueFilter) return false;
+      if (q) {
+        const haystack = `${m.clientName} ${m.topic} ${m.agentName}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [search, issueFilter]);
+
+  const totalMinutes = MEETING_HISTORY.reduce((sum, m) => sum + m.durationMinutes, 0);
+
+  const issueChips: {
+    id: MeetingOutcome | "all";
+    label: string;
+    count: number;
+    activeClasses: string;
+  }[] = [
+    { id: "all",         label: "Toutes",      count: countByOutcome.all,         activeClasses: "bg-foreground text-background border-foreground" },
+    { id: "resolved",    label: "Résolu",      count: countByOutcome.resolved,    activeClasses: "bg-emerald-500/15 text-emerald-700 border-emerald-500/40 dark:text-emerald-400" },
+    { id: "rescheduled", label: "Reprogrammé", count: countByOutcome.rescheduled, activeClasses: "bg-blue-500/15 text-blue-700 border-blue-500/40 dark:text-blue-400" },
+    { id: "no_show",     label: "Absent",      count: countByOutcome.no_show,     activeClasses: "bg-rose-500/15 text-rose-700 border-rose-500/40 dark:text-rose-400" },
+  ];
+
+  return (
+    <div>
+      {/* Filter bar — search + outcome chips + cumulative stats */}
+      <div className="space-y-2.5 border-b bg-muted/10 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="relative w-full sm:max-w-xs">
+            <SearchIcon className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher client, sujet, agent…"
+              className="w-full rounded-lg border bg-background py-1.5 pl-9 pr-9 text-xs transition-all placeholder:text-muted-foreground/70 focus:border-foreground/40 focus:outline-none focus:ring-2 focus:ring-foreground/15"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                aria-label="Effacer la recherche"
+                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <XIcon className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-[10px]">
+            <Badge variant="outline" className="gap-1 border-emerald-500/30 bg-emerald-500/5 text-emerald-600">
+              <CheckCircle2Icon className="h-3 w-3" />
+              {countByOutcome.resolved} résolus
+            </Badge>
+            <Badge variant="outline" className="gap-1">
+              <HistoryIcon className="h-3 w-3" />
+              {Math.round(totalMinutes / 60)}h cumulées
+            </Badge>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {issueChips.map((chip) => {
+            const active = issueFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                onClick={() => setIssueFilter(chip.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all",
+                  active
+                    ? chip.activeClasses
+                    : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {chip.label}
+                <span
+                  className={cn(
+                    "inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums",
+                    active ? "bg-background/25" : "bg-muted text-muted-foreground/80",
+                  )}
+                >
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Header row — hidden on mobile */}
+      <div className="hidden md:grid grid-cols-[1.2fr_1.8fr_0.7fr_0.9fr_0.6fr] gap-3 border-b bg-muted/30 px-5 py-2.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+        <span>Client · Date</span>
+        <span>Sujet</span>
+        <span>Durée</span>
+        <span>Issue</span>
+        <span className="text-right">Action</span>
+      </div>
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={SearchIcon}
+          title="Aucun résultat"
+          description="Aucune réunion ne correspond à ces filtres."
+          tone="slate"
+        />
+      ) : (
+        <ul>
+          {filtered.map((m, i) => (
+            <HistoryRow key={m.id} entry={m} index={i} onOpen={() => setOpenEntry(m)} />
+          ))}
+        </ul>
+      )}
+
+      <TransactionsDrawer entry={openEntry} onClose={() => setOpenEntry(null)} />
+    </div>
+  );
+}
+
+// ─── Shared empty state for the hub tabs ────────────────────────────────────
+
+function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  tone,
+}: {
+  icon: typeof CheckCircle2Icon;
+  title: string;
+  description: string;
+  tone: "emerald" | "blue" | "slate";
+}) {
+  const toneCls = {
+    emerald: "bg-emerald-500/10 text-emerald-600",
+    blue: "bg-blue-500/10 text-blue-600",
+    slate: "bg-slate-500/10 text-slate-500",
+  }[tone];
+
+  return (
+    <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
+      <div className={cn("mb-3 flex h-12 w-12 items-center justify-center rounded-2xl", toneCls)}>
+        <Icon className="h-5 w-5" />
+      </div>
+      <p className="text-sm font-semibold">{title}</p>
+      <p className="mt-1 max-w-xs text-[11px] text-muted-foreground">{description}</p>
+    </div>
   );
 }
 
@@ -963,157 +1407,6 @@ const TX_META: Record<TransactionType, { label: string; icon: typeof CheckCircle
   credit_refunded:         { label: "Crédit remboursé",       icon: RotateCcwIcon,      bg: "bg-emerald-500/10", text: "text-emerald-600", ring: "ring-emerald-500/20" },
 };
 
-function MeetingHistory() {
-  const [openEntry, setOpenEntry] = useState<MeetingHistoryEntry | null>(null);
-  const [search, setSearch] = useState("");
-  const [issueFilter, setIssueFilter] = useState<MeetingOutcome | "all">("all");
-
-  // Pre-compute per-outcome counts once — used in the chip labels.
-  const countByOutcome = useMemo(() => ({
-    all:         MEETING_HISTORY.length,
-    resolved:    MEETING_HISTORY.filter(m => m.outcome === "resolved").length,
-    rescheduled: MEETING_HISTORY.filter(m => m.outcome === "rescheduled").length,
-    escalated:   MEETING_HISTORY.filter(m => m.outcome === "escalated").length,
-    no_show:     MEETING_HISTORY.filter(m => m.outcome === "no_show").length,
-  }), []);
-
-  // Filter the catalog by search query (client + topic + agent) and outcome.
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return MEETING_HISTORY.filter(m => {
-      if (issueFilter !== "all" && m.outcome !== issueFilter) return false;
-      if (q) {
-        const haystack = `${m.clientName} ${m.topic} ${m.agentName}`.toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [search, issueFilter]);
-
-  const resolved = countByOutcome.resolved;
-  const totalMinutes = MEETING_HISTORY.reduce((sum, m) => sum + m.durationMinutes, 0);
-
-  const issueChips: { id: MeetingOutcome | "all"; label: string; count: number; activeClasses: string }[] = [
-    { id: "all",         label: "Toutes",      count: countByOutcome.all,         activeClasses: "bg-foreground text-background border-foreground" },
-    { id: "resolved",    label: "Résolu",      count: countByOutcome.resolved,    activeClasses: "bg-emerald-500/15 text-emerald-700 border-emerald-500/40 dark:text-emerald-400" },
-    { id: "rescheduled", label: "Reprogrammé", count: countByOutcome.rescheduled, activeClasses: "bg-blue-500/15 text-blue-700 border-blue-500/40 dark:text-blue-400" },
-    { id: "escalated",   label: "Escaladé",    count: countByOutcome.escalated,   activeClasses: "bg-amber-500/15 text-amber-700 border-amber-500/40 dark:text-amber-400" },
-    { id: "no_show",     label: "Absent",      count: countByOutcome.no_show,     activeClasses: "bg-rose-500/15 text-rose-700 border-rose-500/40 dark:text-rose-400" },
-  ];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.15 }}
-    >
-      <div className="mb-3 flex items-end justify-between">
-        <div>
-          <h2 className="text-base font-bold tracking-tight">Historique des réunions</h2>
-          <p className="text-[11px] text-muted-foreground">
-            Sessions terminées · 7 derniers jours
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="gap-1 border-emerald-500/30 bg-emerald-500/5 text-emerald-600">
-            <CheckCircle2Icon className="h-3 w-3" />
-            {resolved} résolus
-          </Badge>
-          <Badge variant="outline" className="gap-1">
-            <HistoryIcon className="h-3 w-3" />
-            {Math.round(totalMinutes / 60)}h cumulées
-          </Badge>
-        </div>
-      </div>
-
-      {/* Filter bar — search + outcome chips */}
-      <div className="mb-3 space-y-2.5 rounded-2xl border bg-card p-3 shadow-sm">
-        <div className="relative">
-          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Rechercher un client, un sujet, un agent…"
-            className="w-full rounded-lg border bg-background pl-9 pr-9 py-2 text-sm placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-foreground/15 focus:border-foreground/40 transition-all"
-          />
-          {search && (
-            <button
-              onClick={() => setSearch("")}
-              aria-label="Effacer la recherche"
-              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <XIcon className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {issueChips.map((chip) => {
-            const active = issueFilter === chip.id;
-            return (
-              <button
-                key={chip.id}
-                onClick={() => setIssueFilter(chip.id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all",
-                  active
-                    ? chip.activeClasses
-                    : "bg-background text-muted-foreground border-border hover:bg-muted hover:text-foreground",
-                )}
-              >
-                {chip.label}
-                <span
-                  className={cn(
-                    "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums",
-                    active ? "bg-background/25" : "bg-muted text-muted-foreground/80",
-                  )}
-                >
-                  {chip.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-        {/* Header row — hidden on mobile, the cards stack instead */}
-        <div className="hidden md:grid grid-cols-[1.2fr_1.8fr_0.7fr_0.9fr_0.6fr] gap-3 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground border-b bg-muted/30">
-          <span>Client · Date</span>
-          <span>Sujet</span>
-          <span>Durée</span>
-          <span>Issue</span>
-          <span className="text-right">Action</span>
-        </div>
-
-        {filtered.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-            <SearchIcon className="mx-auto mb-2 h-6 w-6 opacity-40" />
-            Aucune réunion ne correspond à ces filtres.
-          </div>
-        ) : (
-          <ul>
-            {filtered.map((m, i) => (
-              <HistoryRow
-                key={m.id}
-                entry={m}
-                index={i}
-                onOpen={() => setOpenEntry(m)}
-              />
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <TransactionsDrawer
-        entry={openEntry}
-        onClose={() => setOpenEntry(null)}
-      />
-    </motion.div>
-  );
-}
-
 function HistoryRow({ entry, index, onOpen }: { entry: MeetingHistoryEntry; index: number; onOpen: () => void }) {
   const meta = OUTCOME_META[entry.outcome];
   const format = MEETING_FORMATS.find(f => f.id === entry.formatId);
@@ -1448,255 +1741,9 @@ function PerformanceFooter() {
   );
 }
 
-// ─── Section: Mirror panel — show what client sees in real time ─────────────
-
-function ClientMirrorPanel({ presence }: { presence: AgentPresence }) {
-  const meta = AGENT_PRESENCE.find((p) => p.id === presence) ?? AGENT_PRESENCE[0];
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.25 }}
-      className="relative overflow-hidden rounded-2xl border border-dashed border-violet-500/30 bg-gradient-to-br from-violet-500/[0.04] via-purple-500/[0.05] to-fuchsia-500/[0.04] p-4"
-    >
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-sm shrink-0">
-          <EyeIcon className="h-5 w-5" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-sm font-bold tracking-tight">Vue client en temps réel</h3>
-            <Badge variant="outline" className="gap-1 bg-violet-500/10 text-violet-600 border-violet-500/30 text-[9px]">
-              <SparklesIcon className="h-2.5 w-2.5" />
-              MIRROR
-            </Badge>
-          </div>
-          <p className="text-[11px] text-muted-foreground">
-            Voici exactement ce que voit le client à propos de toi.
-          </p>
-
-          <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            <div className="rounded-lg border bg-background/80 p-3 backdrop-blur-sm">
-              <p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Ton statut</p>
-              <div className="mt-1 flex items-center gap-1.5">
-                <span className={cn("h-2 w-2 rounded-full", meta.dot)} />
-                <span className={cn("text-xs font-semibold", meta.text)}>{meta.label}</span>
-              </div>
-              <p className="text-[10px] text-muted-foreground mt-1">{meta.clientSeesAs}</p>
-            </div>
-            <div className="rounded-lg border bg-background/80 p-3 backdrop-blur-sm">
-              <p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Ton ETA visible</p>
-              <p className="mt-1 text-xs font-semibold">~ 8 min</p>
-              <p className="text-[10px] text-muted-foreground">Calculé depuis ta charge actuelle</p>
-            </div>
-            <div className="rounded-lg border bg-background/80 p-3 backdrop-blur-sm">
-              <p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Ton match-score affiché</p>
-              <p className="mt-1 text-xs font-semibold inline-flex items-center gap-1">
-                ⭐ 4.9 / 5 <span className="text-muted-foreground font-normal">· FR · EN · ES</span>
-              </p>
-              <p className="text-[10px] text-muted-foreground">Sur 217 sessions</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-// ─── Header ──────────────────────────────────────────────────────────────────
-
-function AgentHeader() {
-  const greeting = useTimeGreeting();
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex flex-wrap items-start justify-between gap-3"
-    >
-      <div className="flex items-center gap-3">
-        <motion.div
-          whileHover={{ rotate: -5, scale: 1.05 }}
-          transition={{ type: "spring", stiffness: 300 }}
-          className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/30"
-        >
-          <HeadphonesIcon className="h-5 w-5" />
-          {/* Live indicator dot */}
-          <span className="absolute -top-1 -right-1 inline-flex h-3 w-3">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-background" />
-          </span>
-        </motion.div>
-        <div>
-          <p className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
-            <span>{greeting.emoji}</span>
-            <span>{greeting.text}, Sara</span>
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <span className="bg-gradient-to-r from-emerald-600 to-teal-500 bg-clip-text text-transparent">
-              Cockpit Support
-            </span>
-            <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 text-[10px]">
-              <RouteIcon className="h-2.5 w-2.5 mr-1" />
-              Agent
-            </Badge>
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Ta file, ta journée, tes perfs — orchestrés pour toi.
-          </p>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <Badge variant="outline" className="gap-1">
-          <RadioIcon className="h-3 w-3 text-emerald-500" />
-          {INCOMING_REQUESTS.length} en file
-        </Badge>
-        <Badge variant="outline" className="gap-1 border-rose-500/30 bg-rose-500/10 text-rose-600">
-          <AlertTriangleIcon className="h-3 w-3" />
-          {INCOMING_REQUESTS.filter(r => r.slaMinutesLeft < 0).length} SLA dépassé
-        </Badge>
-      </div>
-    </motion.div>
-  );
-}
-
-// ─── FlowStateBadge — "you're on a streak" delight ────────────────────────
-
-function FlowStateBadge({ streak }: { streak: number }) {
-  const fire = streak >= 5;
-  return (
-    <motion.div
-      initial={{ scale: 0.9, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={{ delay: 0.2, type: "spring", stiffness: 280 }}
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-        fire
-          ? "border-orange-500/40 bg-gradient-to-r from-orange-500/15 to-amber-500/15 text-orange-600"
-          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-600",
-      )}
-    >
-      <motion.span
-        animate={fire ? { scale: [1, 1.2, 1], rotate: [0, -6, 6, 0] } : {}}
-        transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
-        className="text-sm"
-      >
-        {fire ? "🔥" : "✨"}
-      </motion.span>
-      <span>Série · {streak} résolu{streak > 1 ? "s" : ""}</span>
-    </motion.div>
-  );
-}
-
-// ─── EnergyMeter — gentle "take a break" hint when the day grinds on ──────
-
-function EnergyMeter({ value }: { value: number }) {
-  // value 0..100, lower = needs a break
-  const lowEnergy = value < 35;
-  return (
-    <div className="flex items-center gap-2">
-      <BatteryMediumIcon
-        className={cn(
-          "h-3.5 w-3.5 shrink-0",
-          lowEnergy ? "text-rose-500" : value < 65 ? "text-amber-500" : "text-emerald-500",
-        )}
-      />
-      <div className="relative h-1.5 w-20 rounded-full bg-muted overflow-hidden">
-        <motion.div
-          className={cn(
-            "absolute inset-y-0 left-0 rounded-full",
-            lowEnergy ? "bg-rose-500" : value < 65 ? "bg-amber-500" : "bg-emerald-500",
-          )}
-          initial={{ width: 0 }}
-          animate={{ width: `${value}%` }}
-          transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
-        />
-      </div>
-      <span className="text-[10px] font-semibold tabular-nums text-muted-foreground">{value}%</span>
-      {lowEnergy && (
-        <motion.span
-          animate={{ opacity: [0.6, 1, 0.6] }}
-          transition={{ duration: 2, repeat: Infinity }}
-          className="text-[10px] inline-flex items-center gap-1 text-rose-600"
-        >
-          <CoffeeIcon className="h-3 w-3" />
-          Pause ?
-        </motion.span>
-      )}
-    </div>
-  );
-}
-
-// ─── TeamPresenceRibbon — see your colleagues' status at a glance ─────────
-
-function TeamPresenceRibbon() {
-  const statusMeta = {
-    online: { label: "Disponible", dot: "bg-emerald-500", text: "text-emerald-600" },
-    busy: { label: "En appel", dot: "bg-amber-500", text: "text-amber-600" },
-    away: { label: "Pause", dot: "bg-slate-400", text: "text-slate-500" },
-    offline: { label: "Hors ligne", dot: "bg-rose-500", text: "text-rose-600" },
-  };
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.05 }}
-      className="relative overflow-hidden rounded-2xl border bg-card p-3"
-    >
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-500/[0.03] via-transparent to-violet-500/[0.03]" />
-      <div className="relative flex items-center gap-3">
-        <p className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Équipe
-        </p>
-        <div className="flex flex-1 items-center gap-2 overflow-x-auto scrollbar-none">
-          {TEAM_PRESENCE.map((p, i) => {
-            const agent = SUPPORT_AGENTS.find((a) => a.id === p.agentId);
-            if (!agent) return null;
-            const meta = statusMeta[p.status];
-            return (
-              <motion.div
-                key={p.agentId}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.08 + i * 0.05 }}
-                className="group flex shrink-0 items-center gap-2 rounded-full border border-border/60 bg-background/70 px-2 py-1 transition-shadow hover:shadow-md"
-                title={`${agent.name} · ${meta.label}`}
-              >
-                <div className="relative">
-                  <Avatar className="h-6 w-6">
-                    <AvatarFallback className={cn("text-[9px] font-bold text-white bg-gradient-to-br", agent.accent)}>
-                      {agent.initials}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span
-                    className={cn(
-                      "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-background",
-                      meta.dot,
-                    )}
-                  >
-                    {p.status === "online" && (
-                      <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400 opacity-75" />
-                    )}
-                  </span>
-                </div>
-                <span className="text-[11px] font-medium">{agent.name.split(" ")[0]}</span>
-                <span className={cn("text-[10px]", meta.text)}>·</span>
-                <span className="text-[10px] text-muted-foreground truncate max-w-[140px]">
-                  {p.context}
-                </span>
-              </motion.div>
-            );
-          })}
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
 // ─── Main page ───────────────────────────────────────────────────────────────
 
 export function ReunionsAgentContent() {
-  const [presence, setPresence] = useState<AgentPresence>("busy");
   const [confettiKey, setConfettiKey] = useState(0);
 
   // Live meeting room state. From the agent's perspective the CLIENT is the
@@ -1784,26 +1831,37 @@ export function ReunionsAgentContent() {
     });
   };
 
-  // Workload reflects current presence — busy = high, available = current capacity
-  const workload = presence === "busy" ? 78 : presence === "available" ? 62 : presence === "away" ? 30 : 0;
+  // Join an upcoming meeting → open the meeting room with the selected agent
+  // as the remote party (the support agent is local).
+  const handleJoinUpcoming = (meeting: ScheduledMeeting) => {
+    const remoteAgent = SUPPORT_AGENTS.find((a) => a.id === meeting.agentId);
+    setActiveRoom({
+      meeting,
+      remote: {
+        name: remoteAgent?.name ?? "Client",
+        initials: remoteAgent?.initials ?? "CL",
+        accent: remoteAgent?.accent ?? "from-slate-500 to-slate-600",
+        title: meeting.tags?.join(" · "),
+        roleLabel: "Client",
+      },
+    });
+  };
 
   return (
     <div className="relative space-y-5 pb-24">
       <MeshBackdrop />
-      <AgentHeader />
-      <TeamPresenceRibbon />
-      <PresenceBar presence={presence} onChange={setPresence} workload={workload} />
 
       {liveSlot && <LiveCallHero slot={liveSlot} onExpand={() => handleOpenLiveSlot(liveSlot)} />}
 
-      {/* Main grid: queue + right rail */}
+      {/* Main grid: unified meetings hub + right rail */}
       <SectionReveal>
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_320px]">
           <div className="space-y-4">
-            <IncomingQueue
+            <MeetingsHub
               onAccept={handleAccept}
               onReschedule={handleReschedule}
               onDecline={handleDecline}
+              onJoinUpcoming={handleJoinUpcoming}
             />
           </div>
           <div className="space-y-4">
@@ -1811,16 +1869,6 @@ export function ReunionsAgentContent() {
             <ActivityFeed />
           </div>
         </div>
-      </SectionReveal>
-
-      {/* Mirror panel — what the client sees */}
-      <SectionReveal>
-        <ClientMirrorPanel presence={presence} />
-      </SectionReveal>
-
-      {/* Past sessions */}
-      <SectionReveal>
-        <MeetingHistory />
       </SectionReveal>
 
       {/* Performance footer */}

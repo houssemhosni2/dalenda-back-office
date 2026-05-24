@@ -642,12 +642,14 @@ function LobbyScreen({
   const level = useAudioLevel(stream, micOn);
   const format = MEETING_FORMATS.find((f) => f.id === meeting.formatId) ?? MEETING_FORMATS[1];
 
-  // Attach stream to <video> when it lands.
+  // Attach stream to <video> when it lands — also re-runs when `camOn`
+  // flips, because the <video> is conditionally rendered (it unmounts on
+  // cam-off and remounts on cam-on, losing its srcObject otherwise).
   useEffect(() => {
     if (videoRef.current && stream) {
       videoRef.current.srcObject = stream;
     }
-  }, [stream]);
+  }, [stream, camOn]);
 
   const denied = status === "denied";
 
@@ -956,10 +958,12 @@ function InCallScreen({
     return () => window.removeEventListener("keydown", onKey);
   }, [onToggleMic, onToggleCam, chatOpen, setChatOpen]);
 
-  // Bind streams to video elements
+  // Bind streams to video elements — `camOn` is part of the deps because the
+  // local <video> is conditionally rendered: it unmounts on cam-off and
+  // remounts on cam-on, losing its srcObject if we only listen to `stream`.
   useEffect(() => {
     if (localVideoRef.current && stream) localVideoRef.current.srcObject = stream;
-  }, [stream]);
+  }, [stream, camOn]);
   useEffect(() => {
     if (screenVideoRef.current && screenStream) screenVideoRef.current.srcObject = screenStream;
   }, [screenStream]);

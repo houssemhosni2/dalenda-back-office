@@ -90,9 +90,11 @@ const securityHeaders = [
   // Minimize the referrer sent to third-party origins.
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Opt out of most legacy browser features we don't use.
+  // camera + microphone allowed for `self` so the support meeting room can
+  // call getUserMedia(); empty parens "()" would block our own origin too.
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+    value: "camera=(self), microphone=(self), geolocation=(), interest-cohort=()",
   },
   // Force HTTPS on every subsequent navigation (only effective over HTTPS).
   // 2 years + preload is the standard for production. Has NO effect on HTTP.
