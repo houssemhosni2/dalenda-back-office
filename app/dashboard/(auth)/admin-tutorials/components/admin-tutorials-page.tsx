@@ -432,6 +432,67 @@ function HeroBanner({
   );
 }
 
+// ─── Platform engagement strip — admin-only backend metrics ─────────────────
+
+/**
+ * Surfaces global engagement coming from `GET /progress/stats`. Distinct from
+ * the catalog stats above: those are derived from what the admin has authored,
+ * these come from what users are actually consuming.
+ */
+function PlatformEngagementStrip({
+  totalCompletions,
+  uniqueUsers,
+  topCompleted,
+}: {
+  totalCompletions: number;
+  uniqueUsers: number;
+  topCompleted: { title: string; completion_count: number } | null;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="grid grid-cols-1 gap-3 rounded-2xl border border-dashed border-violet-500/30 bg-gradient-to-br from-violet-500/[0.04] via-fuchsia-500/[0.03] to-blue-500/[0.04] p-3 sm:grid-cols-3"
+    >
+      <div className="flex items-center gap-3 px-2 py-1">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500/10 text-violet-600">
+          <CheckCircle2Icon className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Complétions totales</p>
+          <p className="text-base font-bold tabular-nums"><AnimatedCount to={totalCompletions} /></p>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 px-2 py-1">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-fuchsia-500/10 text-fuchsia-600">
+          <TargetIcon className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Utilisateurs uniques</p>
+          <p className="text-base font-bold tabular-nums"><AnimatedCount to={uniqueUsers} /></p>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 px-2 py-1">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600">
+          <ListChecksIcon className="h-4 w-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Top complété</p>
+          <p className="truncate text-sm font-semibold" title={topCompleted?.title ?? ""}>
+            {topCompleted?.title ?? "—"}
+          </p>
+          {topCompleted && (
+            <p className="text-[10px] text-muted-foreground tabular-nums">
+              {topCompleted.completion_count} complétion{topCompleted.completion_count > 1 ? "s" : ""}
+            </p>
+          )}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 // ─── Stats strip ──────────────────────────────────────────────────────────────
 
 function StatsStrip({
@@ -501,12 +562,39 @@ function StatsStrip({
 
 // ─── Category pills ───────────────────────────────────────────────────────────
 
+/**
+ * `countsBySlug` is keyed by the BACKEND category slug (e.g. "ai_chat"), not
+ * the frontend id (e.g. "chat-ia"). The adapter does the FE→BE mapping inline
+ * via `CATEGORY_FE_TO_BE_INLINE` below — kept here to avoid an import cycle.
+ */
+const FE_TO_BE_INLINE: Record<TutorialCategoryId, string> = {
+  dashboard: "dashboard",
+  "chat-ia": "ai_chat",
+  agents: "agents",
+  automation: "automation",
+  files: "file_manager",
+  images: "images",
+  email: "email",
+  audio: "speech_to_text",
+  notes: "notes",
+  kanban: "kanban",
+  agenda: "calendar",
+  community: "community",
+  ideas: "ideabox",
+};
+
 function CategoryPills({
   selected,
   onChange,
+  countsBySlug,
+  totalCount,
 }: {
   selected: TutorialCategoryId | "all";
   onChange: (id: TutorialCategoryId | "all") => void;
+  /** Map of backend slug → count, sourced from GET /tutorials/categories. */
+  countsBySlug?: Record<string, number>;
+  /** Total count across all categories (rendered on the "Toutes" chip). */
+  totalCount?: number;
 }) {
   const all: { id: TutorialCategoryId | "all"; label: string; tone: Tone; icon?: React.ElementType }[] = [
     { id: "all", label: "Toutes", tone: "slate" },
@@ -518,6 +606,10 @@ function CategoryPills({
       {all.map(c => {
         const Icon = c.id === "all" ? SparklesIcon : c.icon;
         const isActive = selected === c.id;
+        const count =
+          c.id === "all"
+            ? totalCount
+            : countsBySlug?.[FE_TO_BE_INLINE[c.id as TutorialCategoryId]];
         return (
           <button
             key={c.id}
@@ -535,6 +627,16 @@ function CategoryPills({
           >
             {Icon && <Icon className="h-3.5 w-3.5" />}
             <span>{c.label}</span>
+            {typeof count === "number" && count > 0 && (
+              <span
+                className={cn(
+                  "inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums",
+                  isActive ? "bg-white/20" : "bg-muted/60 text-muted-foreground",
+                )}
+              >
+                {count}
+              </span>
+            )}
           </button>
         );
       })}
@@ -1194,14 +1296,20 @@ function TutorialDetailDrawer({
 export function AdminTutorialsPage() {
   const {
     tutorials,
+    categories: backendCategories,
+    stats: platformStats,
     addTutorial,
     updateTutorial,
     deleteTutorial,
     archiveTutorial,
     republishTutorial,
     toggleFeatured,
+    // reorderTutorial is exposed to the page; drag-drop UI is the natural
+    // consumer (POST /tutorials/{uuid}/reorder is already wired in the store).
+    reorderTutorial: _reorderTutorial,
     exportCatalog,
   } = useTutorialsStore();
+  void _reorderTutorial;
 
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<TutorialCategoryId | "all">("all");
@@ -1259,6 +1367,18 @@ export function AdminTutorialsPage() {
     for (const t of tutorials) out[t.type]++;
     return out;
   }, [tutorials]);
+
+  // Backend-computed per-category counts (drives the chip badges). Keyed by
+  // backend slug ("ai_chat") — CategoryPills resolves FE→BE inline.
+  const categoryCountsBySlug = useMemo<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const c of backendCategories) map[c.slug] = c.count;
+    return map;
+  }, [backendCategories]);
+  const backendTotalCount = useMemo(
+    () => backendCategories.reduce((sum, c) => sum + c.count, 0),
+    [backendCategories],
+  );
 
   // Filtered list — current tab + filters. Featured is excluded (shown above).
   const filtered = useMemo(() => {
@@ -1445,6 +1565,15 @@ export function AdminTutorialsPage() {
         byType={byType}
       />
 
+      {/* Platform engagement strip — only when backend stats are available */}
+      {platformStats && (
+        <PlatformEngagementStrip
+          totalCompletions={platformStats.total_completions}
+          uniqueUsers={platformStats.total_unique_users}
+          topCompleted={platformStats.top_completed?.[0] ?? null}
+        />
+      )}
+
       {/* View mode toggle — Publiés / Archivés */}
       <div className="inline-flex rounded-lg border bg-muted/30 p-0.5">
         {([
@@ -1531,7 +1660,12 @@ export function AdminTutorialsPage() {
           </kbd>
         </div>
 
-        <CategoryPills selected={activeCategory} onChange={setActiveCategory} />
+        <CategoryPills
+          selected={activeCategory}
+          onChange={setActiveCategory}
+          countsBySlug={categoryCountsBySlug}
+          totalCount={backendTotalCount}
+        />
 
         {/* Type + level + hide-completed */}
         <div className="flex flex-wrap items-center gap-2">

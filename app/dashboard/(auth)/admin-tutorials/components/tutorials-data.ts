@@ -68,6 +68,22 @@ export interface Tutorial {
   articleBody?: string;
   /** Optional cover image URL displayed at the top of video/article. */
   coverImage?: string;
+
+  // ─── Optional cover gradient (backend `gradient_from`/`gradient_to`) ────────
+  /** Hex/tailwind start color for the cover gradient when no image is set. */
+  gradientFrom?: string | null;
+  /** Hex/tailwind end color for the cover gradient when no image is set. */
+  gradientTo?: string | null;
+
+  // ─── Ordering / numbering (backend `position`, `tutorial_number`) ──────────
+  /** Position in the guided tour (0-indexed). Drives drag-drop reorder. */
+  position?: number;
+  /** Auto-assigned display number from the backend (e.g. "#42"). */
+  tutorialNumber?: number;
+
+  // ─── Per-user completion (admin can see own progress) ──────────────────────
+  /** True when the currently-authenticated user has marked this tutorial done. */
+  completedByMe?: boolean;
 }
 
 export interface TutorialCategory {

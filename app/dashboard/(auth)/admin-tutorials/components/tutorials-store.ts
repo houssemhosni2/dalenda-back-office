@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { adminTutorialsService } from "@/lib/services/admin-tutorials-service";
+import {
+  adminTutorialsService,
+  type CategoryItem,
+  type GlobalStatsResponse,
+} from "@/lib/services/admin-tutorials-service";
 import { adaptTutorial, tutorialToCreateInput, tutorialToUpdateInput } from "./adapt-tutorial";
 import type { Tutorial } from "./tutorials-data";
 
@@ -37,6 +41,10 @@ export interface TutorialsStore {
   tutorials: Tutorial[];
   /** True after the first successful fetch from the backend. */
   hydrated: boolean;
+  /** Categories with backend-computed counts (for filter chips). */
+  categories: CategoryItem[];
+  /** Aggregate platform stats (admin-only, polled on hydrate). */
+  stats: GlobalStatsResponse | null;
   addTutorial: (t: Tutorial) => void;
   updateTutorial: (id: string, patch: Partial<Tutorial>) => void;
   /** Hard-delete a tutorial (irreversible). Use archiveTutorial for soft-delete. */
@@ -47,6 +55,8 @@ export interface TutorialsStore {
   republishTutorial: (id: string) => void;
   /** Toggle the featured flag — backend handles single-featured invariant. */
   toggleFeatured: (id: string) => void;
+  /** Persist a new position via POST /tutorials/{uuid}/reorder. */
+  reorderTutorial: (id: string, position: number) => void;
   /** Refetch the catalog from the backend — exposed for explicit reloads. */
   refresh: () => Promise<void>;
   /** Returns the catalog as pretty-printed JSON for download/copy. */
@@ -56,20 +66,34 @@ export interface TutorialsStore {
 export function useTutorialsStore(): TutorialsStore {
   const [tutorials, setTutorials] = useState<Tutorial[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [stats, setStats] = useState<GlobalStatsResponse | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      // Fetch published + archived in parallel so the "Archivés" tab works
-      // without an additional round-trip when the user switches view mode.
-      const [published, deleted] = await Promise.all([
+      // Fetch everything we want for the admin dashboard in parallel — keeps
+      // initial paint snappy. `categories` and `stats` failures are silent
+      // (they're nice-to-haves; the page still works without them).
+      const [published, deleted, cats, platformStats] = await Promise.all([
         adminTutorialsService.listTutorials({ size: 100 }),
         adminTutorialsService.listDeleted({ size: 100 }).catch(() => [] as never[]),
+        adminTutorialsService.listCategories().catch(() => [] as CategoryItem[]),
+        adminTutorialsService.getPlatformStats().catch(() => null),
       ]);
       const all = [
         ...published.items.map(dto => adaptTutorial(dto, "published")),
         ...(Array.isArray(deleted) ? deleted.map(dto => adaptTutorial(dto, "deleted")) : []),
       ];
+      // Sort published tutorials by backend `position` so drag-drop reorder
+      // edits are reflected on next refresh without extra client-side sorting.
+      all.sort((a, b) => {
+        const ap = a.position ?? Number.MAX_SAFE_INTEGER;
+        const bp = b.position ?? Number.MAX_SAFE_INTEGER;
+        return ap - bp;
+      });
       setTutorials(all);
+      setCategories(cats);
+      setStats(platformStats);
       setHydrated(true);
     } catch (err) {
       toast.error("Chargement impossible", {
@@ -193,6 +217,32 @@ export function useTutorialsStore(): TutorialsStore {
     })();
   }, [refresh]);
 
+  const reorderTutorial = useCallback((id: string, position: number) => {
+    // Optimistic local reorder — set the new position immediately, re-sort,
+    // then reconcile on refresh. Avoids the visible flicker that would
+    // otherwise occur while the backend round-trips.
+    setTutorials(prev => {
+      const cloned = prev.map(t => (t.id === id ? { ...t, position } : t));
+      cloned.sort((a, b) => {
+        const ap = a.position ?? Number.MAX_SAFE_INTEGER;
+        const bp = b.position ?? Number.MAX_SAFE_INTEGER;
+        return ap - bp;
+      });
+      return cloned;
+    });
+    (async () => {
+      try {
+        await adminTutorialsService.reorderTutorial(id, position);
+        await refresh();
+      } catch (err) {
+        toast.error("Réordonnancement impossible", {
+          description: err instanceof Error ? err.message : "Erreur inconnue",
+        });
+        await refresh();
+      }
+    })();
+  }, [refresh]);
+
   const exportCatalog = useCallback(() => {
     return JSON.stringify(tutorials, null, 2);
   }, [tutorials]);
@@ -200,12 +250,15 @@ export function useTutorialsStore(): TutorialsStore {
   return {
     tutorials,
     hydrated,
+    categories,
+    stats,
     addTutorial,
     updateTutorial,
     deleteTutorial,
     archiveTutorial,
     republishTutorial,
     toggleFeatured,
+    reorderTutorial,
     refresh,
     exportCatalog,
   };

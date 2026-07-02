@@ -2,7 +2,7 @@
 
 /**
  * Admin Tutoriels — typed client for the tutorials FastAPI microservice
- * (`http://51.210.11.219:8011/api/v1`, proxied via `/api/tutorials`).
+ * (`https://dev-filemanagement.devysia.eu/api/v1`, proxied via `/api/tutorials`).
  *
  * Field names and enums match the service's OpenAPI 3.1 spec exactly (see
  * /openapi.json on the service). Most responses come back as the raw schema,
@@ -297,16 +297,71 @@ async function request<T>(
 // ─── Media URL helpers ──────────────────────────────────────────────────────
 
 /**
- * Rewrite a backend media URL ("/api/v1/media/<id>") so the browser can fetch
- * it through our authenticated proxy ("/api/tutorials/media/<id>"). External
- * URLs (YouTube, Unsplash) pass through unchanged.
+ * Rewrite a backend media URL to a path the browser can fetch through our
+ * authenticated proxy at `/api/tutorials/media/<id>`. Handles every shape
+ * the backend has been observed to emit:
+ *
+ *   - "/api/v1/media/<id>"                   → standard backend-relative path
+ *   - "/media/<id>"                          → trimmed backend path
+ *   - "https://host/api/v1/media/<id>"       → absolute URL to our backend
+ *   - "https://minio.devysia.eu/bucket/<id>" → absolute MinIO URL (extract id)
+ *   - "<uuid-or-filename>"                   → bare file id from POST response
+ *   - "/api/tutorials/media/<id>"            → already proxied (passthrough)
+ *   - "https://images.unsplash.com/..."      → external image (passthrough)
+ *
+ * External URLs (Unsplash, YouTube, etc.) pass through unchanged so the form
+ * still accepts pasted public URLs without re-uploading.
  */
 export function toProxiedMediaUrl(backendUrl: string | null | undefined): string {
   if (!backendUrl) return "";
-  if (backendUrl.startsWith("/api/v1/")) {
-    return "/api/tutorials/" + backendUrl.slice("/api/v1/".length);
+  const url = backendUrl.trim();
+  if (!url) return "";
+
+  // Already proxied — leave as is.
+  if (url.startsWith("/api/tutorials/")) return url;
+
+  // Standard backend-relative path.
+  if (url.startsWith("/api/v1/")) {
+    return "/api/tutorials/" + url.slice("/api/v1/".length);
   }
-  return backendUrl;
+
+  // Backend path without the /api/v1 prefix (sometimes the response strips it).
+  if (url.startsWith("/media/")) {
+    return "/api/tutorials" + url;
+  }
+
+  // Absolute URL — try to extract the /api/v1/media/<id> segment or fall back
+  // to extracting the file id at the end of the path for known media hosts.
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return url;
+    }
+    const apiIdx = parsed.pathname.indexOf("/api/v1/");
+    if (apiIdx >= 0) {
+      return "/api/tutorials/" + parsed.pathname.slice(apiIdx + "/api/v1/".length);
+    }
+    // MinIO / S3 direct URL — pull the last segment as the file id and route
+    // through our authenticated proxy.
+    const lastSeg = parsed.pathname.replace(/\/+$/, "").split("/").pop();
+    if (lastSeg && /^[a-zA-Z0-9_.-]{8,}$/.test(lastSeg)) {
+      return `/api/tutorials/media/${lastSeg}`;
+    }
+    // Treat as external image (Unsplash, etc.).
+    return url;
+  }
+
+  // Bare identifier — UUID, filename, or short id. Proxy via /media/<id>.
+  if (
+    /^[a-f0-9-]{8,}$/i.test(url) ||
+    /^[a-zA-Z0-9_.-]+\.(jpg|jpeg|png|gif|webp|mp4|webm|mov)$/i.test(url)
+  ) {
+    return `/api/tutorials/media/${url}`;
+  }
+
+  return url;
 }
 
 export function fileIdFromMediaUrl(url: string | null | undefined): string | null {

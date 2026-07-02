@@ -122,6 +122,11 @@ export function adaptTutorial(
     videoUrl: dto.kind === "video" && dto.url ? toProxiedMediaUrl(dto.url) : undefined,
     articleBody: dto.kind === "article" && dto.content ? dto.content : undefined,
     coverImage: dto.thumbnail_url ? toProxiedMediaUrl(dto.thumbnail_url) : undefined,
+    gradientFrom: dto.gradient_from ?? undefined,
+    gradientTo: dto.gradient_to ?? undefined,
+    position: typeof dto.position === "number" ? dto.position : undefined,
+    tutorialNumber: typeof dto.tutorial_number === "number" ? dto.tutorial_number : undefined,
+    completedByMe: dto.completed_by_me === true,
   };
 }
 
@@ -139,6 +144,8 @@ export function tutorialToCreateInput(t: Tutorial): TutorialCreateInput {
     url: t.type === "video" ? t.videoUrl ?? null : null,
     content: t.type === "article" ? t.articleBody ?? null : null,
     thumbnail_url: t.coverImage ?? null,
+    gradient_from: t.gradientFrom ?? null,
+    gradient_to: t.gradientTo ?? null,
   };
 }
 
@@ -154,5 +161,7 @@ export function tutorialToUpdateInput(t: Tutorial): TutorialUpdateInput {
     url: t.type === "video" ? t.videoUrl ?? null : null,
     content: t.type === "article" ? t.articleBody ?? null : null,
     thumbnail_url: t.coverImage ?? null,
+    gradient_from: t.gradientFrom ?? null,
+    gradient_to: t.gradientTo ?? null,
   };
 }

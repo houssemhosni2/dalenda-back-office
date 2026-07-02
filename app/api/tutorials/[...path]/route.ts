@@ -8,7 +8,7 @@ import { getAccessTokenCookie } from "@/lib/auth-cookies";
 const TUTORIALS_API_URL =
   process.env.TUTORIALS_API_URL ||
   process.env.NEXT_PUBLIC_TUTORIALS_API_URL ||
-  "http://51.210.11.219:8011/api/v1";
+  "https://dev-filemanagement.devysia.eu/api/v1";
 
 // Dev escape hatch — the dashboard's user-auth JWT may not be accepted by the
 // tutorials service yet (same problem as ideas-box). Set TUTORIALS_DEV_TOKEN
@@ -28,8 +28,16 @@ async function proxyRequest(request: NextRequest, params: Promise<{ path: string
     const accessToken = TUTORIALS_DEV_TOKEN || (await getAccessTokenCookie());
 
     const headers = new Headers();
-    const contentType = request.headers.get("content-type");
-    if (contentType) headers.set("Content-Type", contentType);
+    const incomingContentType = request.headers.get("content-type") || "";
+    const isMultipart = incomingContentType.includes("multipart/form-data");
+
+    // For non-multipart requests, forward the original Content-Type as-is.
+    // For multipart, we let undici regenerate it from the re-encoded FormData
+    // below — otherwise the stored boundary header would no longer match the
+    // body bytes after re-encoding.
+    if (incomingContentType && !isMultipart) {
+      headers.set("Content-Type", incomingContentType);
+    }
     headers.set("Accept", "application/json");
     if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
 
@@ -39,11 +47,22 @@ async function proxyRequest(request: NextRequest, params: Promise<{ path: string
     };
 
     if (request.method !== "GET" && request.method !== "HEAD") {
-      fetchOptions.body = await request.text();
+      if (isMultipart) {
+        // Re-parse the multipart body and let undici re-encode it with a
+        // fresh boundary that matches the Content-Type it will emit. Raw-byte
+        // forwarding (arrayBuffer + original Content-Type) is fragile because
+        // any normalization step in Next/undici can desync the boundary.
+        const formData = await request.formData();
+        fetchOptions.body = formData;
+      } else {
+        // JSON / plain text — arrayBuffer preserves bytes exactly without
+        // the UTF-8 round-trip that text() does.
+        fetchOptions.body = await request.arrayBuffer();
+      }
     }
 
     console.log(
-      `[tutorials proxy] ${request.method} ${targetUrl} (token: ${accessToken ? `${accessToken.slice(0, 12)}…` : "MISSING"})`,
+      `[tutorials proxy] ${request.method} ${targetUrl} (token: ${accessToken ? `${accessToken.slice(0, 12)}…` : "MISSING"}${isMultipart ? ", multipart re-encoded" : ""})`,
     );
 
     let res = await fetch(targetUrl, { ...fetchOptions, redirect: "manual" });
@@ -56,14 +75,31 @@ async function proxyRequest(request: NextRequest, params: Promise<{ path: string
       if (!loc) break;
       const parsed = new URL(loc, targetUrl);
       const publicBase = new URL(TUTORIALS_API_URL);
-      const basePath = publicBase.pathname.replace(/\/$/, "");
-      const locPath =
-        parsed.pathname.startsWith(basePath + "/") || parsed.pathname === basePath
-          ? parsed.pathname
-          : `${basePath}${parsed.pathname.startsWith("/") ? parsed.pathname : `/${parsed.pathname}`}`;
-      const nextUrl = `${publicBase.protocol}//${publicBase.host}${locPath}${parsed.search}`;
+
+      // Cross-host redirect (e.g. backend → MinIO presigned URL): follow the
+      // location as-is. Rewriting it to the public API host would 404 because
+      // MinIO doesn't share that route. Don't forward the Authorization header
+      // either — presigned URLs already carry their own auth via the query.
+      let nextUrl: string;
+      let nextOptions: RequestInit = fetchOptions;
+      if (parsed.host !== publicBase.host) {
+        nextUrl = parsed.toString();
+        const stripped = new Headers(headers);
+        stripped.delete("Authorization");
+        nextOptions = { ...fetchOptions, headers: stripped };
+      } else {
+        // Same-host redirect — keep auth headers and normalize the path so
+        // FastAPI's internal redirects (trailing-slash, /docs, etc.) resolve
+        // through the public API base.
+        const basePath = publicBase.pathname.replace(/\/$/, "");
+        const locPath =
+          parsed.pathname.startsWith(basePath + "/") || parsed.pathname === basePath
+            ? parsed.pathname
+            : `${basePath}${parsed.pathname.startsWith("/") ? parsed.pathname : `/${parsed.pathname}`}`;
+        nextUrl = `${publicBase.protocol}//${publicBase.host}${locPath}${parsed.search}`;
+      }
       console.log(`[tutorials proxy]   → redirect ${res.status} to ${loc} → ${nextUrl}`);
-      res = await fetch(nextUrl, { ...fetchOptions, redirect: "manual" });
+      res = await fetch(nextUrl, { ...nextOptions, redirect: "manual" });
       hop++;
     }
 
